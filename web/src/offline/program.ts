@@ -24,6 +24,10 @@ export async function programServed(): Promise<"program" | "stop" | "neither" | 
 export const canInstall = (): boolean =>
   "serviceWorker" in navigator && "caches" in globalThis && globalThis.isSecureContext;
 
+/** The room the shell takes, at most (held by bench/smoke-horsligne.mjs): counted with the first
+ * commune kept. */
+export const SHELL_BYTES = 3_500_000;
+
 /** Past this, a shell that is not whole will not be: the network is too slow for it now. */
 const SHELL_MS = 90_000;
 /** Puts it in, and waits for the site's shell, which it reads by itself: until it is whole, what is

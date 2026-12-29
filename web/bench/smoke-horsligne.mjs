@@ -68,6 +68,11 @@ const CAM = "n1864927349";
 const CAM_AT = [2.23925, 48.89724];
 /** The API's part here: what anyone reads of the commune, and who is signed in by its cookie
  * (bench/parcours/p17-keep.mjs has the real one, for what is sent). */
+const SHELL_BYTES = Number(
+  /SHELL_BYTES = ([\d_]+);/
+    .exec(readFileSync(join(WEB, "src/offline/program.ts"), "utf8"))[1]
+    .replaceAll("_", ""),
+);
 const NAME = "pseudo-essai";
 const api = { build: BUILD, down: new Set(), off: false, busy: false };
 const LINES = { position: 1, shape: 1, owner: 1, height: 0, direction: 0, tilt: 0 };
@@ -894,6 +899,50 @@ const NOTICE = hook("shell.map-lost");
     await text(page, hook("commune.keep")),
   );
   await c.close();
+
+  // Room for the commune, not for the site itself, which comes last: the room is said, not the
+  // network, and neither is left half there. The page is told there is room, to go that far; WebKit
+  // has no quota to set, so there a file of the shell is missing and its writing here refused.
+  c = await browser("room-shell");
+  ({ page } = await visit(c, `/?insee=${CITY}`));
+  await page.locator(BUTTON).waitFor({ timeout: 30_000 });
+  await page.evaluate((real) => {
+    StorageManager.prototype.estimate = async () => ({ quota: 1e9, usage: 0 });
+    if (real) return;
+    const put = Cache.prototype.put;
+    Cache.prototype.put = function (path, r) {
+      if (path === "/essai") throw new DOMException("full", "QuotaExceededError");
+      return put.call(this, path, r);
+    };
+  }, engine === "chromium");
+  if (engine === "chromium") {
+    const cdp = await c.newCDPSession(page);
+    const quotaSize = KB * 1000 + 1_500_000;
+    await cdp.send("Storage.overrideQuotaForOrigin", { origin: site.url, quotaSize });
+  } else site.broken["/carte-chargement.js"] = 404;
+  site.asked.length = 0;
+  await press(page, BUTTON);
+  check(
+    "room for the commune, not for the site: the room is said, nothing left of either",
+    (await reads(page, hook("commune.keep"), /Pas assez de place/, 40_000)) &&
+      site.asked.some((a) => a.path.startsWith("/assets/")) &&
+      (await until(() => nothing(page))),
+    JSON.stringify([
+      await text(page, hook("commune.keep")),
+      await page.evaluate(() => caches.keys()),
+    ]),
+  );
+  site.broken = {};
+  await c.close();
+  const shell = JSON.parse(
+    /^const SHELL = (.*);$/m.exec(readFileSync(join(ONE, "sw.js"), "utf8"))[1],
+  );
+  const weight = shell.reduce((n, [path]) => n + statSync(join(ONE, path)).size, 0);
+  check(
+    "the site itself weighs no more than the room counted for it",
+    weight > 1e6 && weight < SHELL_BYTES,
+    `${weight} of ${SHELL_BYTES}`,
+  );
 
   // The server busy with other communes: asked again, then said, and gone on with at the next try.
   c = await browser("busy");

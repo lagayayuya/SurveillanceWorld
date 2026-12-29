@@ -33,7 +33,7 @@ import {
   writePlan,
   written,
 } from "./pack.ts";
-import { installProgram, programServed, removeProgram, shellKept } from "./program.ts";
+import { installProgram, programServed, removeProgram, SHELL_BYTES, shellKept } from "./program.ts";
 import { completed, known, type Shown } from "./shown.ts";
 
 /** The most asked in one request, and the longest useless stretch read over rather than ask twice. */
@@ -326,6 +326,14 @@ const today = (): string => new Date().toLocaleDateString("sv");
 const noRoom = (e: unknown): boolean =>
   e instanceof DOMException && (e.name === "QuotaExceededError" || e.code === 22);
 
+/** The shell did not come: for want of room, or of a network? No browser says which of a program that
+ * would not go in, but each refuses to write as much here (the error that `noRoom` knows). */
+async function roomForShell(cache: Cache): Promise<void> {
+  const path = "/essai";
+  await cache.put(path, new Response(new Uint8Array(SHELL_BYTES)));
+  await cache.delete(path);
+}
+
 /** One copy made at a time on this device, whatever the tabs open. */
 async function alone(f: () => Promise<void>): Promise<void> {
   if (!navigator.locks) return f();
@@ -353,7 +361,8 @@ async function make(w: Wanted, half: Half | null, asked: boolean): Promise<void>
     const served = await programServed();
     if (served !== "program") throw new Stop(served === null ? "network" : "off");
     const room = await navigator.storage?.estimate?.().catch(() => null);
-    if (room?.quota && room.quota - (room.usage ?? 0) < w.bytes * 1.1) throw new Stop("room");
+    const needs = w.bytes * 1.1 + ((await shellKept()) ? 0 : SHELL_BYTES);
+    if (room?.quota && room.quota - (room.usage ?? 0) < needs) throw new Stop("room");
     for (let turn = 0; ; turn++) {
       try {
         if ((await buildNow(signal)) !== h.build()) throw new Stop("failed");
@@ -367,6 +376,7 @@ async function make(w: Wanted, half: Half | null, asked: boolean): Promise<void>
         if ((await buildNow(signal)) !== plan.build) throw new Changed();
         // The program with it, or what is kept would not open.
         const program = await installProgram(signal);
+        if (program === "cut" && !signal.aborted) await roomForShell(cache);
         if (program !== "in") throw new Stop(program === "cut" ? "network" : "off");
         signal.throwIfAborted();
         // The archives' sizes, read on the way.

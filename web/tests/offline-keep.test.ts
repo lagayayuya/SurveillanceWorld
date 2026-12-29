@@ -52,6 +52,8 @@ const site = {
   registered: 0,
   /** The shell comes whole. */
   shell: true,
+  /** What the browser says this site may use. */
+  quota: 1e9,
   /** GET /api/area/shown's answer, when it is not that there is no camera. */
   shown: null as unknown,
 };
@@ -133,7 +135,7 @@ Object.defineProperty(globalThis, "navigator", {
       },
       getRegistration: async () => (site.registered ? registration : undefined),
     },
-    storage: { estimate: async () => ({ quota: 1e9, usage: 0 }) },
+    storage: { estimate: async () => ({ quota: site.quota, usage: 0 }) },
   },
   configurable: true,
 });
@@ -181,6 +183,7 @@ beforeEach(async () => {
     registered: 0,
     shell: true,
     shown: null,
+    quota: 1e9,
   });
   await readShelf();
 });
@@ -331,6 +334,30 @@ test("no room: said, and nothing left", async () => {
   assert.equal(kept().failed?.why, "room");
   assert.deepEqual(await saved(), []);
   assert.equal(site.registered, 0, "nothing kept, no program");
+});
+
+test("room for the commune, not for the site itself: said before anything is read", async () => {
+  site.quota = 1.5e6;
+  await keep(city);
+  assert.equal(kept().failed?.why, "room");
+  assert.deepEqual([await caches_.keys(), site.registered], [[], 0]);
+  assert.equal(site.asked.filter((a) => a.range).length, 0);
+  // The site there already, for another commune: only the commune has to fit.
+  site.quota = 1e9;
+  await keep({ ...city, insee: "92027" });
+  site.quota = 1.5e6;
+  await keep(city);
+  assert.equal(kept().kept.length, 2);
+});
+
+test("the disk full while the site itself comes: the room is said, not the network, nothing left", async () => {
+  site.shell = false;
+  caches_.before = () => {
+    if (site.registered) throw new DOMException("full", "QuotaExceededError");
+  };
+  await keep(city);
+  assert.equal(kept().failed?.why, "room");
+  assert.deepEqual([await caches_.keys(), site.registered], [[], 0]);
 });
 
 test("« arrêter » leaves nothing", async () => {
