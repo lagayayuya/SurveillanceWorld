@@ -391,7 +391,7 @@ figures.
     was placed, to a tiles' camera or another published add, neither removed nor hidden: the
     distance, the adds' accounts, whether an add's author said it was another camera, and
     each side (`camera`, its `name`, `added`, the `day` of its add);
-  - `name` (« nom retenu »): a camera's current name, published, or held (a `name` received
+  - `name` (« nom à vérifier »): a camera's current name, published, or held (a `name` received
     undone while « noms » is on, a rename's or an add's: « the game » below), that
     `lacarte_jeu.names.maybe_person` flags, and any name put back to decide, flagged or
     not (`facts.again`); not while its add is undone. One item per camera and text, however
@@ -664,7 +664,7 @@ line chosen beside it; on a phone (under 900 px) one or the other.
   administrator's. The address holds the tab (`vue`), the line (`ligne`, `compte`) and the
   filters (`quoi`, `ou`, `qui`); the old `vue=a-regarder` and `vue=journal` still open.
 - « à trancher » (`GET watch`): one row per question (rafale, suppression, désaccord, doublon,
-  nom retenu) with its sticker or its number, where, since when. No button in a row, of any
+  nom à vérifier) with its sticker or its number, where, since when. No button in a row, of any
   list: the gestures are the sheet's.
 - « changements » (`GET changes`): what, where and by whom, then « depuis votre passage · N »
   and « déjà vus · N », each member's own. A row is a camera, an account and a day, with each
