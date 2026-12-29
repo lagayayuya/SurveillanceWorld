@@ -16,7 +16,7 @@ from fastapi.testclient import TestClient
 from sessions import headers
 from test_api_app import TODAY, move, verify
 
-from lacarte import direction, participation
+from lacarte import direction, optics, participation
 from lacarte.api import app as api
 from lacarte.api import game, live, state
 from lacarte_jeu import rules
@@ -173,33 +173,60 @@ def test_from_afar_the_living_layer_gives_simplified_fields(client, cams, build_
     assert far == near and cam in {f["properties"]["c"] for f in far}
 
 
-def test_a_camera_that_films_nothing_says_so_unless_indoors(client, cams, build_id, pg_dsn):
-    """An empty field (`far: []`), at every zoom: a dot from afar. Nothing indoors."""
+def test_a_field_too_small_to_say_anything_says_so_unless_indoors(client, cams, build_id, pg_dsn):
+    """`unread`, at every zoom: the estimates in which the camera stands in a wall or looks at its
+    own (rules/reliability.yaml position_check). By estimate; an empty field is one. Nothing
+    indoors, nor of a field that says something."""
     at = lonlat(cams[1])
     _, cam = add(client, build_id, (at[0] + 0.0004, at[1]))
     _, r = send(client, cams[1], build_id, "shape", answer="dome")
     assert r.status_code == 200, r.text
     ids = [cam, cams[1].camera_id]
-    with psycopg.connect(pg_dsn) as conn:
-        conn.execute(
-            "UPDATE live_fields SET bands = jsonb_set(bands, '{features}', '[]')"
-            " WHERE camera_id = ANY(%s)",
-            (ids,),
-        )
-        was = conn.execute(
-            "UPDATE cameras SET indoor = true WHERE camera_id = %s RETURNING false", (ids[1],)
-        ).fetchone()[0]
-    try:
+
+    def said():
+        out = []
         for more in ({}, {"points": 1}):
             params = {"bbox": bbox_around(*at), **more}
-            said = {
-                f["properties"]["c"]: f["properties"].get("far")
+            seen = {
+                f["properties"]["c"]: f["properties"].get("unread")
                 for f in ok(client.get("/api/live", params=params))["features"]
             }
-            assert [said[c] for c in ids] == [[], None], more
+            out.append([seen[c] for c in ids])
+        assert out[0] == out[1]
+        return out[0]
+
+    def store(*fields):
+        """The fields of both cameras: (estimate, level, m2), a square each."""
+        features = []
+        for b, lv, m2 in fields:
+            half = m2**0.5 / 2
+            x, y = live.to_metres(*at)
+            ring = [(x - half, y - half), (x + half, y - half), (x + half, y + half)]
+            ring.append((x - half, y + half))
+            shape = shapely.Polygon([live.to_lonlat(*p) for p in ring])
+            features.append({"type": "Feature", "geometry": shapely.geometry.mapping(shape),
+                             "properties": {"lv": lv, "b": b, "r": 3}})  # fmt: skip
+        with psycopg.connect(pg_dsn) as conn:
+            conn.execute(
+                "UPDATE live_fields SET bands = jsonb_set(bands, '{features}', %s::jsonb)"
+                " WHERE camera_id = ANY(%s)",
+                (json.dumps(features), ids),
+            )
+
+    assert said() == [None, None]
+    least = live.min_field_m2()
+    first, last = optics.shown_estimates()
+    store((first, 1, least * 0.95), (first, 2, least * 0.95), (last, 1, least * 1.05))
+    assert said() == [[first], [first]]
+    store()
+    assert said() == [[first, last]] * 2
+    with psycopg.connect(pg_dsn) as conn:
+        conn.execute("UPDATE cameras SET indoor = true WHERE camera_id = %s", (ids[1],))
+    try:
+        assert said() == [[first, last], None]
     finally:
         with psycopg.connect(pg_dsn) as conn:
-            conn.execute("UPDATE cameras SET indoor = %s WHERE camera_id = %s", (was, ids[1]))
+            conn.execute("UPDATE cameras SET indoor = false WHERE camera_id = %s", (ids[1],))
 
 
 def test_the_same_send_again_is_a_no_op_and_another_body_a_conflict(client, cams, build_id, pg_dsn):

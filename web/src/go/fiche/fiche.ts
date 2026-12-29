@@ -1373,24 +1373,35 @@ class LegendView extends View<LegendProps, { n: number }> {
     const o = reaches[other] ?? [];
     const words = reachTexts(r, t);
     const num = (m: number | undefined) => (reachTexts(o, t) ? String(metres(m)) : wait);
-    return {
-      levels: LEVELS.map((l, i) => ({
-        glyph: GLYPHS[i],
-        word: t(`go.fiche.legend.${l}`),
-        // focus.ts cameraReaches: level 1 detects, 3 identifies.
-        reach: words ? words[2 - i] : wait,
-      })),
-      other: t("go.fiche.legend.other", {
-        est: t(`go.fiche.legend.est.${ctx.meta.estimates[other] ?? "cautious"}`),
-        a: num(o[2]),
-        b: num(o[1]),
-        c: num(o[0]),
-      }),
+    // In a wall, or turned to its own: its reaches would say what nobody knows.
+    const [unread, otherUnread] = [cmap.unread(est), cmap.unread(other)];
+    const said = [
+      otherUnread
+        ? ""
+        : t("go.fiche.legend.other", {
+            est: t(`go.fiche.legend.est.${ctx.meta.estimates[other] ?? "cautious"}`),
+            a: num(o[2]),
+            b: num(o[1]),
+            c: num(o[0]),
+          }),
       // The API's direction line first (a camera the living layer reshaped has no `d`).
-      noDirection: (answer ? answer.lines.direction?.status === "empty" : cmap.noDirection())
+      (answer ? answer.lines.direction?.status === "empty" : cmap.noDirection())
         ? t("go.fiche.legend.no_direction")
         : "",
+    ];
+    return {
+      unread,
+      levels: unread
+        ? []
+        : LEVELS.map((l, i) => ({
+            glyph: GLYPHS[i],
+            word: t(`go.fiche.legend.${l}`),
+            // focus.ts cameraReaches: level 1 detects, 3 identifies.
+            reach: words ? words[2 - i] : wait,
+          })),
+      said: said.filter(Boolean).join(" · "),
       t: {
+        unread: t("go.fiche.legend.unread"),
         mine: t("go.fiche.legend.street_mine"),
         other: t("go.fiche.legend.street_other"),
         infoLabel: t("go.fiche.legend.info_label"),

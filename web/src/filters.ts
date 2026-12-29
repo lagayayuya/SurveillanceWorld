@@ -781,7 +781,10 @@ export class FilterPanel {
     this.since.drawAll(
       levels.map(({ id, lv, bands }): Field => ({ id, lv, pieces: piecesOf(bands) })),
     );
-    this.bare = here.map((f) => ({ id: f.props.id, at: f.at, empty: f.empty }));
+    // A field too small to say what the camera films says nothing from afar, as the build's.
+    this.bare = here
+      .filter((f) => !f.unread.includes(this.est))
+      .map((f) => ({ id: f.props.id, at: f.at }));
     this.drawBare();
     // In focus as the build's others are (focusedPortionColour).
     const colours = [
@@ -798,11 +801,11 @@ export class FilterPanel {
   }
 
   /** Those whose field meets no way: a dot, below the cameras' own zoom. */
-  private bare: { id: string; at: [number, number]; empty: boolean }[] = [];
+  private bare: { id: string; at: [number, number] }[] = [];
   private drawBare(): void {
     bareCameras(
       this.map,
-      this.bare.filter(({ id, empty }) => empty || this.since?.missed(id)),
+      this.bare.filter(({ id }) => this.since?.missed(id)),
     );
   }
 
@@ -813,7 +816,7 @@ export class FilterPanel {
     const [w, s, e, n] = [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()];
     const [dx, dy] = [(e - w) / 4, (n - s) / 4];
     const view: Box = [w - dx, s - dy, e + dx, n + dy];
-    return liveFields().filter((f) => (f.bands.length || f.empty) && meets(f.box, view));
+    return liveFields().filter((f) => f.bands.length && meets(f.box, view));
   }
   private sinceKey = "";
   private keyOfSeen(): string {

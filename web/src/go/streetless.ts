@@ -3,7 +3,9 @@
 // that are no axis (a footpath beside a road, a sidewalk) or too short for the tiles, until the tiles
 // have them. Of every camera: the ways the map does not measure (lanes.ts), at every zoom. Never a
 // street guessed beside a camera; one with no way at all in its field is a dot, up to the cameras'
-// own zoom (user decision, 2026-12-29). From one file made with the build
+// own zoom, unless that field is so small that nobody knows what the camera films (it stands in a
+// wall, or looks at its own: the file has nothing of it, the living layer says it, live.ts isUnread):
+// it appears with the others, its sheet says why (user decisions, 2026-12-29). From one file made with the build
 // (/data/jeu/places/streetless.json, lacarte_jeu.streetless) and one per département in view, asked
 // for from just below that zoom, never by an opening farther out.
 //

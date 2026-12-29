@@ -1565,6 +1565,7 @@ const cameraMap: CameraMap = {
   fit: () => fitField(),
   reaches: () => (panel.focus ? cameraReaches(map, panel.focus.id, meta.estimates.length) : []),
   noDirection: () => (shown ? withoutDirection(meta, shown) : false),
+  unread: (est) => (shown ? live.unread(shown, est) : false),
   street: (at) =>
     nearestStreet(map.querySourceFeatures("protomaps", { sourceLayer: "roads" }), at) ?? null,
   communeAt: (at) =>
