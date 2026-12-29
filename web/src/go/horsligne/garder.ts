@@ -47,6 +47,7 @@ function draw(slot: HTMLElement, w: Wanted): void {
     button.type = "button";
     button.className = "bk";
     button.dataset.go = "commune.keep-button";
+    button.append("");
     slot.replaceChildren(said, button);
   }
   const words = why ? t(`go.horsligne.failed.${why}`) : "";
@@ -54,7 +55,9 @@ function draw(slot: HTMLElement, w: Wanted): void {
   if (said.textContent !== line) said.textContent = line;
   const state = mine ? "keeping" : own ? "kept" : "none";
   slot.dataset.state = state;
-  button.textContent = mine
+  // The same text node, its words alone changed: Safari drops a mouse's click when the text it was
+  // pressed on is gone at the release, and these words change with each piece read.
+  (button.firstChild as Text).data = mine
     ? `${progress(job.read, job.of)} · ${t("go.horsligne.stop")}`
     : own
       ? t("go.horsligne.remove")

@@ -298,11 +298,18 @@ const NOTICE = hook("shell.map-lost");
     await reads(page, BUTTON, /[\d,]+ sur [\d,]+ Mo · arrêter/),
     await text(page, BUTTON),
   );
-  await until(async () => Object.values(await packs(page)).some((p) => p.tiles > 0));
-  await press(page, BUTTON);
+  // A mouse's button held down while the words change: Safari drops the click where the text
+  // pressed is another by then.
+  const box = await page.locator(BUTTON).boundingBox();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  const words = await text(page, BUTTON);
+  await until(async () => (await text(page, BUTTON)) !== words);
+  const during = await page.locator(hook("commune.keep")).getAttribute("data-state");
+  await page.mouse.up();
   check(
-    "« arrêter » leaves nothing: no tile, no program",
-    await until(() => nothing(page)),
+    "« arrêter », its words changing under the mouse, leaves nothing: no tile, no program",
+    during === "keeping" && (await until(() => nothing(page))),
     JSON.stringify(await page.evaluate(() => caches.keys())),
   );
 
