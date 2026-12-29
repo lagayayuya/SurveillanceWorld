@@ -34,7 +34,7 @@ type Twist = { _isBelowThreshold?: (v: Vector) => boolean; _startVector?: Vector
 
 /** How far two fingers turn before the map does, in degrees. MapLibre's own threshold is a length
  * (25 px on the circle they draw): fingers 300 px apart turned it by 10°, which a hand that pinches
- * does without meaning to (bench/parcours/p18.mjs plays twenty). Past it the map turns from there on,
+ * does without meaning to (bench/parcours/p18-turn.mjs plays twenty). Past it the map turns from there on,
  * and an angle under 7° goes back to north by itself. */
 export const TWIST = 18;
 
