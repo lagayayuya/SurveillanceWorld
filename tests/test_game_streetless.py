@@ -243,14 +243,14 @@ def test_the_ways_its_field_meets_at_their_level_and_nothing_else(tmp_path):
         *field("n4", square(600_031, 10, y=6_800_204), bands=(1,)),
         *field("n4", square(600_031, 10, y=6_800_300), bands=(2,)),
     ]
-    build = part(tmp_path / "b", CAMERAS[:4], portions, levels={4: 3}, fields=fields)
+    build = part(tmp_path / "b", CAMERAS[:4], portions, fields=fields)
     data = streetless.streetless(build, BUILD_ID, [build], {})
     # n4's piece of 2 m is an axis no tile holds (write_tiles leaves it out).
     standard, prudent = films(data, "s"), films(data, "p")
     assert "n1" not in standard
     assert [w for w, _ in standard["n3"]] == [1]
     assert standard["n3"][0][1].hausdorff_distance(footpath) < 1.5
-    assert [w for w, _ in prudent["n3"]] == [1, 3]
+    assert [w for w, _ in prudent["n3"]] == [1, 1]
     assert prudent["n3"][1][1].hausdorff_distance(street(3, 2)) < 1.5
     assert [w for w, _ in standard["n4"]] == [1]
     assert standard["n4"][0][1].hausdorff_distance(short) < 1.5
@@ -259,7 +259,7 @@ def test_the_ways_its_field_meets_at_their_level_and_nothing_else(tmp_path):
 
 
 def said(data):
-    """A département's pieces: (level, class, cameras, the line in metres)."""
+    """A département's pieces: (class, {camera: its level}, the line in metres)."""
     x = y = n = at = 0
     ids = []
     for code in data["id"]:
@@ -267,13 +267,14 @@ def said(data):
         ids.append(f"n{at}" if isinstance(code, int) else code)
     numbers = [n := n + d for d in data["n"]]
     out = []
-    for level, c, cams, dx, dy, *moves in data["l"]:
-        x, y = x + dx, y + dy
-        points = np.reshape([0, 0, *moves], (-1, 2)).cumsum(axis=0) + [x, y]
-        out.append((level, c, [ids[i] for i in cams], LineString(points / data["scale"])))
-    shapes = gpd.GeoSeries([p[3] for p in out], crs=4326).to_crs(2154)
+    for c, cams, *moves in data["l"]:
+        points = np.reshape(moves, (-1, 2)).cumsum(axis=0) + [x, y]
+        x, y = points[-1]
+        films = {ids[v // 4]: v % 4 for v in cams}
+        out.append((c, films, LineString(points / data["scale"])))
+    shapes = gpd.GeoSeries([p[2] for p in out], crs=4326).to_crs(2154)
     areas = [data["areas"][a] if a >= 0 else None for a in data["a"]]
-    pieces = [(*p[:3], shape) for p, shape in zip(out, shapes, strict=True)]
+    pieces = [(*p[:2], shape) for p, shape in zip(out, shapes, strict=True)]
     return dict(zip(ids, zip(numbers, areas, strict=True), strict=True)), pieces
 
 
@@ -312,19 +313,55 @@ def test_the_ways_the_map_does_not_measure_where_a_field_is(tmp_path):
     assert one == {"n1": (0, "14001")}
     assert both == {"n1": (0, "14001"), "n4": (3, "14001")}
     minor = lanes.CLASSES.index("minor")
-    short = [
-        sorted((lv, c, tuple(cams), round(g.length)) for lv, c, cams, g in some)
-        for some in (standard, prudent)
-    ]
-    assert short == [
-        [(1, minor, ("n1",), 60)],
-        [(1, minor, ("n1",), 20), (1, minor, ("n1",), 20), (2, minor, ("n1", "n4"), 20)],
+    short = [[(c, films, round(g.length)) for c, films, g in some] for some in (standard, prudent)]
+    assert short[0] == [(minor, {"n1": 1}, 60)]
+    # n4, in the middle, films as far as « recognition »; a level of n1's own: each says its own.
+    assert short[1] == [
+        (minor, {"n1": 1}, 20),
+        (minor, {"n1": 1, "n4": 2}, 20),
+        (minor, {"n1": 1}, 20),
     ]
     assert all(g.distance(aisle) < 1.5 for *_, g in standard + prudent)
     assert found.cameras == {1: {"n1"}, 2: {"n1", "n4"}}
     west, south, east, north = found.boxes["14"]
     lon, lat = gpd.GeoSeries([aisle.centroid], crs=2154).to_crs(4326)[0].coords[0]
     assert west - 0.001 < lon < east + 0.001 and south - 0.001 < lat < north + 0.001
+
+
+def test_a_way_is_cut_where_a_camera_starts_or_stops_filming_it(tmp_path):
+    """Two fields end to end over one way, at the same level: with one of the cameras alone, no
+    more than its own part. A camera that films a scrap of it keeps the scrap."""
+    way = [(70, {"highway": "service", "service": "driveway"}, street(0, 1))]
+    fields = [
+        *field("n1", square(600_020, 20)),
+        *field("n2", square(600_060, 21)),  # over the first by a metre
+        *field("n4", square(600_090, 0.4)),
+    ]
+    build = part(tmp_path / "b", CAMERAS, [], drawn=False, fields=fields, ways=way)
+    found, files = write_lanes(build, tmp_path / "jeu", communes={"14001": ["n1", "n2", "n4"]})
+    _, pieces = said(files["14-lanes.json"])
+    for camera, x, half in (("n1", 600_020, 20), ("n2", 600_060, 21), ("n4", 600_090, 0.4)):
+        own = [g for _, films, g in pieces if camera in films]
+        assert own and sum(g.length for g in own) == pytest.approx(2 * half, abs=2.5)
+        assert all(g.distance(square(x, half)) < 1.5 for g in own)
+        assert max(abs(at[0] - x) for g in own for at in g.coords) < half + 2
+    assert found.cameras[1] == {"n1", "n2", "n4"}
+
+
+def test_each_camera_s_own_level(tmp_path):
+    """A portion's level is the best of all that film it; a camera's piece has its own."""
+    portions = [(1, 1, ["n3:1", "n9:1"], street(0, 1)), (1, 2, ["n3:1"], street(0, 1))]
+    fields = [
+        *field("n3", square(600_050, 40)),
+        *field("n3", square(600_050, 10), bands=(2,), level="recognition"),
+    ]
+    build = part(
+        tmp_path / "b", CAMERAS[:4], portions, levels={0: 3, 1: 3}, drawn=False, fields=fields
+    )
+    write_tiles(build, [(0, 1, [], street(0, 1))])
+    data = streetless.streetless(build, BUILD_ID, [build], {})
+    assert [(lv, round(g.length)) for lv, g in films(data, "s")["n3"]] == [(1, 80)]
+    assert [(lv, round(g.length)) for lv, g in films(data, "p")["n3"]] == [(1, 80), (2, 20)]
 
 
 def test_the_lanes_by_departement_and_by_part(tmp_path):
@@ -338,7 +375,7 @@ def test_the_lanes_by_departement_and_by_part(tmp_path):
     owners = pd.DataFrame({"camera_id": ["n1", "n2"], "rank": [0, 1]})
     owners.to_parquet(whole / "camera_owners.parquet")
     _, files = write_lanes(whole, tmp_path / "jeu", [one, two])
-    films = {k: [p[2] for p in said(f)[1]] for k, f in files.items()}
+    films = {k: [sorted(p[1]) for p in said(f)[1]] for k, f in files.items()}
     assert films == {
         "14-lanes.json": [["n1"]],
         "14-lanes-prudent.json": [["n1"]],
@@ -346,7 +383,7 @@ def test_the_lanes_by_departement_and_by_part(tmp_path):
         "27-lanes-prudent.json": [["n2"]],
     }
     _, files = write_lanes(one, tmp_path / "jeu")
-    assert [p[2] for p in said(files["27-lanes.json"])[1]] == [["n1", "n2"]]
+    assert [sorted(p[1]) for p in said(files["27-lanes.json"])[1]] == [["n1", "n2"]]
     (one / "ways.parquet").unlink()
     found, files = write_lanes(one, tmp_path / "jeu")
     assert files == {} and found.boxes == {}

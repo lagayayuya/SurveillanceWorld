@@ -6,18 +6,18 @@ field, they read as not filmed.
 
 They are the ways of a part's extract (`ways.parquet`) that are not among its segments
 (`edges.parquet`), but those under the ground, under a roof, indoors or not built yet; each is cut
-where the fields cut it, at the highest level reached, by the build's own code
-(exposure.street_portions). France is built in parts that overlap: a camera's own part answers for
-it (merge.camera_owners).
+wherever a camera starts or stops filming it, or films it better: with one camera kept, or one
+open, what is coloured is what that camera films. France is built in parts that overlap: a
+camera's own part answers for it (merge.camera_owners).
 
     {version, build_id, scale, n: […], id: […], areas: […], a: […],
-     l: [[level, class, [camera, …], x, y, dx, dy, …], …]}
+     l: [[class, [camera, …], x, y, dx, dy, …], …]}
 
 A file has the cameras of its département, by compact number: `n`, `id`, `areas` and `a` as in
-places/streetless.json. `l`: the pieces they film, the weakest level first: the rank in CLASSES of
-the width they are drawn with (tiles.street_classes), the ranks of the cameras that film some of
-it, then its points, in 1/scale of a degree, each from the one before (the first from the first of
-the piece before)."""
+places/streetless.json. `l`: the pieces they film, those of a way one after the other: the rank in
+CLASSES of the width they are drawn with (tiles.street_classes); the cameras that film all of it,
+each 4 × its rank + the level it reaches there (1 to 3); then its points, in 1/scale of a degree,
+each from the one before (the first from the last of the piece before)."""
 
 from __future__ import annotations
 
@@ -32,10 +32,13 @@ import shapely
 
 from lacarte_jeu.positions import id_steps, steps
 
-VERSION = 1
+VERSION = 2
 SCALE = 100_000
 # A line's points are kept this close to it, m.
 SIMPLER = 2.0
+# Two cameras that start or stop filming a way this close to each other do so together, m.
+TOGETHER = 1.0
+LEVELS = {"detection": 1, "recognition": 2, "identification": 3}
 # As web/src/streetwidth.ts has them.
 CLASSES = ["other", "minor", "minor_service", "major", "link", "highway"]
 # The ways no camera films: under the ground, under a roof, indoors.
@@ -60,7 +63,8 @@ class Lanes:
 
 
 def portions(part: Path, own: set[str] | None) -> Any:
-    """The unmeasured ways' filmed pieces in this part, of the cameras `own` (None: all)."""
+    """The unmeasured ways' filmed pieces in this part, of the cameras `own` (None: all): `band`,
+    `cameras` ({camera: its level there}), `c` (the width class), `way` and `at`, their order."""
     import geopandas as gpd
 
     from lacarte import exposure, optics, tiles
@@ -73,15 +77,63 @@ def portions(part: Path, own: set[str] | None) -> Any:
     drawn = ways.highway.isin(exposure._rules()["drawn_highways"]["highways"])
     ways = ways[~hidden & drawn & ~ways.way_id.isin(measured) & ways.geom_type.eq("LineString")]
     fields = gpd.read_parquet(part / "bands.parquet")
-    fields = fields[fields.band.isin(optics.shown_estimates())]
+    fields = fields[fields.band.isin(optics.shown_estimates()) & fields.level.isin(LEVELS)]
     if own is not None:
         fields = fields[fields.camera_id.isin(own)]
     met, _ = fields.sindex.query(ways.geometry, predicate="intersects")
-    ways = ways.iloc[np.unique(met)].reset_index(drop=True).assign(edge_id=lambda w: w.way_id)
+    ways = ways.iloc[np.unique(met)].reset_index(drop=True)
     if not len(ways):
         return None
-    out = exposure.street_portions(ways, exposure.edge_band_pairs(ways, fields))
-    return out.assign(c=tiles.street_classes(ways)[out.e.to_numpy()]) if len(out) else None
+    pairs = exposure.edge_band_pairs(ways, fields)
+    lines = ways.geometry.values
+    e, lo, hi, owner = exposure.part_intervals(lines, pairs.e.to_numpy(), pairs.piece.to_list())
+    filmed = pd.DataFrame({
+        "e": e, "lo": lo, "hi": hi, "cam": pairs.cam.to_numpy()[owner],
+        "band": pairs.band.to_numpy()[owner],
+        "level": pairs.level.map(LEVELS).to_numpy()[owner],
+    })  # fmt: skip
+    filmed = filmed[filmed.hi - filmed.lo >= exposure.PORTION_MIN_M]
+    rows = [
+        (band, e, a, b, cameras, shapely.ops.substring(lines[e], a, b))
+        for (band, e), some in filmed.groupby(["band", "e"])
+        for a, b, cameras in cut(some)
+    ]
+    if not rows:
+        return None
+    out = gpd.GeoDataFrame(
+        rows, columns=["band", "e", "at", "to", "cameras", "geometry"], crs=ways.crs
+    )
+    rank = out.e.to_numpy()
+    return out.assign(c=tiles.street_classes(ways)[rank], way=ways.way_id.to_numpy()[rank])
+
+
+def cut(filmed: pd.DataFrame) -> list[tuple[float, float, dict[str, int]]]:
+    """A way's pieces, (from, to, {camera: its level}), from what each camera films of it (`lo`,
+    `hi`, `cam`, `level`): cut wherever that changes, but for changes TOGETHER; a camera that
+    would film nothing any more keeps its own pieces, over the others'."""
+    lo, hi, cam, level = (filmed[k].to_numpy() for k in ("lo", "hi", "cam", "level"))
+    ends = np.unique(np.r_[lo, hi])
+    cuts = [ends[0]]
+    for x in ends[1:]:
+        if x - cuts[-1] >= TOGETHER:
+            cuts.append(x)
+    at = np.array(cuts)
+    first, last = (np.searchsorted(at, x, side="right") - 1 for x in (lo, hi))
+    out: list[tuple[float, float, dict[str, int]]] = []
+    for k in range(len(at) - 1):
+        here = (first <= k) & (last > k)
+        cameras: dict[str, int] = {}
+        for c, lv in zip(cam[here], level[here], strict=True):
+            cameras[c] = max(int(lv), cameras.get(c, 0))
+        if out and out[-1][1] == at[k] and out[-1][2] == cameras:
+            out[-1] = (out[-1][0], at[k + 1], cameras)
+        elif cameras:
+            out.append((at[k], at[k + 1], cameras))
+    lost = set(cam) - {c for _, _, cameras in out for c in cameras}
+    own = [
+        (a, b, {c: int(lv)}) for a, b, c, lv in zip(lo, hi, cam, level, strict=True) if c in lost
+    ]
+    return out + own
 
 
 def write_lanes(
@@ -118,12 +170,13 @@ def write_lanes(
     if not rows:
         return found
     every = pd.concat(rows, ignore_index=True)
-    every["cameras"] = [[c.rsplit(":", 1)[0] for c in some] for some in every.cameras]
     for b, some in every.groupby("band").cameras:
         found.cameras[b] = set().union(*some)
     every["geometry"] = every.geometry.simplify(SIMPLER)
+    # A way's pieces follow each other, and the ways their neighbours.
     every["near"] = every.hilbert_distance()
-    every = every.to_crs("EPSG:4326").sort_values(["band", "level", "near"])
+    every["near"] = every.groupby("way").near.transform("min")
+    every = every.to_crs("EPSG:4326").sort_values(["band", "near", "way", "at"])
     commune = {c: code for code, ids in communes.items() for c in ids}
     # A piece is in the file of every département one of its cameras stands in.
     deps = every.cameras.map(
@@ -155,9 +208,9 @@ def file_of(pieces: Any, compact: dict[str, int], commune: dict[str, str]) -> di
         kept[0] = True
         if kept.sum() < 2:
             continue
-        before = at[0]
-        ids = sorted(rank[c] for c in p.cameras)
-        lines.append([p.level, CLASSES.index(p.c), ids, *moves[kept].ravel().tolist()])
+        before = at[-1]
+        films = sorted(4 * rank[c] + lv for c, lv in p.cameras.items())
+        lines.append([CLASSES.index(p.c), films, *moves[kept].ravel().tolist()])
     return {
         "scale": SCALE,
         "n": steps([compact[c] for c in cameras]),

@@ -24,8 +24,9 @@ tiles'). `n`, `x`, `y` (1/scale of a degree, as places/positions.json) are each 
 before, and so is `id` for an OSM node (« n123 »: a whole number), the others written whole. `a`:
 the rank in `areas` of its commune (or municipal arrondissement), -1 for none: an open commune
 shows its own, its neighbours keep their colours. `s` and `p`: each camera's pieces in « Standard »
-and in « Prudent », whole numbers: the level (1 to 3), then the piece's points, each from the one
-before (the first from the camera's `x`, `y`), in 1/(scale × fine) of a degree; 0 alone, a dot.
+and in « Prudent », whole numbers: the level it reaches there (1 to 3), then the piece's points,
+each from the one before (the first from the camera's `x`, `y`), in 1/(scale × fine) of a degree;
+0 alone, a dot.
 `lanes`: the départements that have a file of the ways the map does not measure, and where these
 lie. A page of the version before reads all but the pieces, and draws a dot for each camera."""
 
@@ -39,7 +40,7 @@ import numpy as np
 import pandas as pd
 import shapely
 
-from lacarte_jeu.lanes import Lanes
+from lacarte_jeu.lanes import LEVELS, Lanes
 from lacarte_jeu.positions import SCALE, id_steps, steps
 
 VERSION = 2
@@ -145,13 +146,12 @@ def drawn(streets: Path, rows: pd.DataFrame, bands: list[int]) -> dict[int, set[
 
 def filmed(part: Path, cams: set[str], bands: list[int]) -> dict[int, dict[str, list]]:
     """Per estimate, what each of `cams` films in this part's build, of the ways the map measures:
-    [(level, line)]."""
+    [(level, line)], its own level (a portion's is the best of all that film it), the weakest
+    first: the others are drawn over it."""
     import geopandas as gpd
 
-    from lacarte.optics import DISPLAYED_LEVELS
-
     ways = gpd.read_parquet(
-        part / "street_portions.parquet", columns=["band", "level", "cameras", "geometry"]
+        part / "street_portions.parquet", columns=["band", "cameras", "geometry"]
     )
     ways = ways[ways.band.isin(bands)].explode("cameras")
     ways = ways.assign(camera=ways.cameras.astype(str).str.rsplit(":", n=1).str[0])
@@ -162,17 +162,17 @@ def filmed(part: Path, cams: set[str], bands: list[int]) -> dict[int, dict[str, 
         filters=[
             ("camera_id", "in", sorted(cams)),
             ("band", "in", bands),
-            ("level", "==", DISPLAYED_LEVELS[0]),
+            ("level", "in", list(LEVELS)),
         ],
     )
-    own = {key: g.union_all() for key, g in fields.groupby(["band", "camera_id"]).geometry}
+    fields = fields.assign(lv=fields.level.map(LEVELS))
+    streets = {key: g.union_all() for key, g in ways.groupby(["band", "camera"]).geometry}
     out: dict[int, dict[str, list]] = {b: {} for b in bands}
-    # The weakest level first: the others are drawn over it.
-    for (b, lv, camera), some in ways.groupby(["band", "level", "camera"]).geometry:
-        if (b, camera) not in own:
+    for (b, camera, lv), field in fields.groupby(["band", "camera_id", "lv"]).geometry:
+        if (b, camera) not in streets:
             continue
         # A portion names every camera that films some of it: what this one films, no more.
-        inside = shapely.intersection(shapely.union_all(some.values), own[b, camera])
+        inside = shapely.intersection(streets[b, camera], field.union_all())
         parts = [g for g in shapely.get_parts(inside) if g.geom_type == "LineString"]
         if parts:
             whole = shapely.get_parts(shapely.line_merge(shapely.multilinestrings(parts)))
