@@ -24,7 +24,7 @@ import { AdvancedFilters, type FilterMeta } from "./advanced";
 import { setAreaFilter } from "./areafilter";
 import { type CameraProps, type Cameras, inside, mercator, readCameras } from "./cameratable";
 import { type Focus, type LabelRoom, NO_POINTS, reachLabelPoints } from "./focus";
-import { type Field, FilmedStreets, LIVE_STREETS, piecesOf } from "./go/filmedstreets";
+import { FAR_STREETS, type Field, FilmedStreets, LIVE_STREETS, piecesOf } from "./go/filmedstreets";
 import { drawKept, keptAt, leftOf, paintKept } from "./go/filtres/points";
 import { franceUnder } from "./go/france";
 import { numericId } from "./go/live";
@@ -38,7 +38,7 @@ import {
   liveSince,
   onLiveSince,
 } from "./go/livelayers";
-import { type Dot, streetlessUnder } from "./go/streetless";
+import { type Asked, bareCameras, drawnFar, streetlessUnder } from "./go/streetless";
 import { t } from "./i18n";
 import { KINDS, type Kind, MARKS } from "./icons";
 import {
@@ -193,6 +193,8 @@ export type MyCamera = { id: string; at: [number, number] | null };
 /** « État de la fiche » (punk, mockup 20a): what a key hides when released. */
 type SheetState = "maybe_gone" | "pending";
 const MAYBE_GONE_BIT = 4;
+/** The basemap has a town's streets from here: below, none in a field may be one not told yet. */
+const ROADS_WHOLE = 12;
 const maybeGone = (fl: number) => Math.floor(fl / MAYBE_GONE_BIT) % 2 === 1;
 
 /** The filters of a map (main.ts makes one per map): a screen reaches them by its map. */
@@ -247,9 +249,11 @@ export class FilterPanel {
     this.adv.fromParams(readParam("f"), readParam("op"));
     const listed = (name: string) => (readParam(name) ?? "").split(",");
     this.keep(listed("qui"), listed("forme"));
-    // A camera deleted, restored, added or moved since the build: its dot and the numbers.
+    // A camera deleted, restored, added or moved since the build: its dot, the numbers, and its
+    // streets with its field.
     onLiveSince(() => {
       this.applyKept();
+      this.drawSince();
       this.render();
     });
     map.on("idle", () => this.render());
@@ -593,19 +597,22 @@ export class FilterPanel {
     } else paintKept(this.map);
   }
 
-  /** The cameras that colour no street, those the filters keep (go/streetless.ts). */
+  /** What the cameras that colour no street film, those the filters keep (go/streetless.ts). */
   private applyStreetless(): void {
     const cams = this.cameras === "failed" ? null : this.cameras;
     const opIds = new Set(this.adv.operatorIds());
     // The account's alone: known by their ids, with no table.
     const mineOnly = this.mine && this.activeCount === 1;
-    const keeps = (d: Dot): boolean => {
+    const keeps: NonNullable<Asked["keeps"]> = (d) => {
       if (mineOnly) return this.mine?.has(d.id) ?? false;
-      if (d.live) return this.keeps(d.live, opIds);
       const p = cams?.props(d.n);
       return !!p && this.keeps(Object.assign(p, { id: d.id }), opIds);
     };
-    streetlessUnder(this.map, { est: this.est, keeps: this.activeCount ? keeps : null });
+    streetlessUnder(this.map, {
+      est: this.est,
+      keeps: this.activeCount ? keeps : null,
+      focus: this.focus !== null,
+    });
   }
 
   /** passes(), and the camera is drawn: one verified gone only with its own row. */
@@ -746,33 +753,55 @@ export class FilterPanel {
   }
 
   /** The streets of the cameras added or changed since the build, in view, that the filters keep:
-   * the build has none for them. Under its own (go/filmedstreets.ts). */
+   * the build has none for them. Under its own (go/filmedstreets.ts), from the streets' first zoom;
+   * below the cameras' own, a dot for those that meet none (go/streetless.ts). */
   private drawSince(): void {
     const m = this.map;
-    const b = m.getZoom() >= DETAIL_MIN ? m.getBounds() : null;
+    const z = m.getZoom();
+    const b = z >= CITY_FADE[1] ? m.getBounds() : null;
     const opIds = new Set(this.adv.operatorIds());
-    const fields: Field[] = !b
+    const drawn = z < DETAIL_MIN ? drawnFar(m) : () => true;
+    const here = !b
       ? []
-      : liveFields()
-          .filter((f) => b.contains(f.at) && this.passes(f.props, opIds))
-          .flatMap((f) =>
-            FIELD_LEVELS.map((lv) => ({
-              lv,
-              pieces: piecesOf(
-                f.bands.filter((x) => x.properties?.lv === lv && x.properties.b === this.est),
-              ),
-            })),
-          )
-          .filter((f) => f.pieces.length);
-    if (!this.since && !fields.length) return;
-    this.since ??= new FilmedStreets(m, LIVE_STREETS);
-    this.since.drawAll(fields);
+      : liveFields().filter(
+          (f) => f.bands.length && b.contains(f.at) && drawn(f.at) && this.passes(f.props, opIds),
+        );
+    const levels = here.flatMap((f) =>
+      FIELD_LEVELS.map((lv) => ({
+        id: f.props.id,
+        lv,
+        bands: f.bands.filter((x) => x.properties?.lv === lv && x.properties.b === this.est),
+      })).filter((x) => x.bands.length),
+    );
+    if (!this.since && !levels.length) return;
+    this.since ??= new FilmedStreets(m, LIVE_STREETS, () => this.drawBare());
+    this.since.drawAll(
+      levels.map(({ id, lv, bands }): Field => ({ id, lv, pieces: piecesOf(bands) })),
+    );
+    this.bare = here.map((f) => ({ id: f.props.id, at: f.at }));
+    this.drawBare();
     // In focus as the build's others are (focusedPortionColour).
-    if (!m.getLayer(LIVE_STREETS)) return;
-    const colour = this.focus ? palette().level[0] : levelColour();
+    const colours = [
+      [LIVE_STREETS, this.focus ? palette().level[0] : levelColour()],
+      [FAR_STREETS, this.activeCount ? palette().kept : levelColour()],
+    ] as const;
     // Only when it changes: called at rest, the same colour set again would draw the map for good.
-    if (JSON.stringify(m.getPaintProperty(LIVE_STREETS, "line-color")) !== JSON.stringify(colour))
-      m.setPaintProperty(LIVE_STREETS, "line-color", colour);
+    for (const [id, colour] of colours)
+      if (
+        m.getLayer(id) &&
+        JSON.stringify(m.getPaintProperty(id, "line-color")) !== JSON.stringify(colour)
+      )
+        m.setPaintProperty(id, "line-color", colour);
+  }
+
+  /** Those whose field meets no way: a dot, below the cameras' own zoom. */
+  private bare: { id: string; at: [number, number] }[] = [];
+  private drawBare(): void {
+    const none = this.map.getZoom() < ROADS_WHOLE ? [] : this.bare;
+    bareCameras(
+      this.map,
+      none.filter(({ id }) => this.since?.missed(id)),
+    );
   }
 
   /** Colour breaks of one kind of area: on the high end of its "between X % and Y %",

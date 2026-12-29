@@ -50,7 +50,7 @@ import { mountMissing } from "./go/pages/missing";
 import type { Params } from "./go/router";
 import { type Arrival, browserEnv, type Mounted, type RouteMatch, Router } from "./go/router";
 import { Shell } from "./go/shell";
-import { STREETLESS_HIT, watchStreetless } from "./go/streetless";
+import { ALONE, watchStreetless } from "./go/streetless";
 import { ROUTES, resolve, resolver, route } from "./go/views";
 import { onHandover, paintHandover, watchHandover } from "./handover";
 import { hitWhenShown, skipHitsIf } from "./hit";
@@ -1228,10 +1228,19 @@ const selectAt = (point: { x: number; y: number }, how: string) => {
     openCamera(f, how);
     return;
   }
-  // A camera that colours no street, a dot below the cameras' level (go/streetless.ts).
+  // One with no way in its field, a dot below the cameras' level (go/streetless.ts).
+  const r = how === "tap" ? 22 : 12;
   const dot =
-    map.getLayer(STREETLESS_HIT) &&
-    nearest(map.queryRenderedFeatures([point.x, point.y], { layers: [STREETLESS_HIT] }));
+    map.getLayer(ALONE) &&
+    nearest(
+      map.queryRenderedFeatures(
+        [
+          [point.x - r, point.y - r],
+          [point.x + r, point.y + r],
+        ],
+        { layers: [ALONE] },
+      ),
+    );
   if (dot) {
     void openById(String(dot.properties.id), how);
     return;

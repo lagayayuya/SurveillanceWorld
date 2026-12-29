@@ -6,7 +6,7 @@ import { test } from "node:test";
 import type { Pieces } from "../src/go/filmed.ts";
 
 register("./index-flag-hooks.mjs", import.meta.url);
-const { FilmedStreets, roadClass } = await import("../src/go/filmedstreets.ts");
+const { FilmedStreets, laneClass, roadClass } = await import("../src/go/filmedstreets.ts");
 
 type Line = [number, number][];
 /** A map of one street per tile, 0.01° wide, seen 0.004° around where it stands. */
@@ -14,8 +14,9 @@ function fakeMap() {
   let at = 0;
   const heard = new Map<string, (() => void)[]>();
   const drawn = { features: [] as GeoJSON.Feature[], sets: 0, reads: 0 };
-  /** The streets' tiles have none here (« bare »), or are still on their way. */
-  const world = { bare: false, loaded: true, zoom: 15 };
+  /** The streets' tiles have none here (« bare »), or are still on their way; `lane`: the basemap's
+   * road is a car park's. */
+  const world = { bare: false, loaded: true, zoom: 15, lane: false };
   const tile = (x: number) => Math.floor(x / 0.01);
   const at0 = (t: number, share: number): [number, number] => [(t + share) * 0.01, 0];
   return {
@@ -45,7 +46,7 @@ function fakeMap() {
       getNorth: () => 0.004,
     }),
     querySourceFeatures: (source: string) => {
-      const road = { kind: "minor_road", kind_detail: "residential" };
+      const road = { kind: "minor_road", kind_detail: world.lane ? "parking_aisle" : "residential" };
       const line = [
         [0, 0.0002],
         [0.01, 0.0002],
@@ -181,15 +182,12 @@ test("removed, it hears the map no more", () => {
   assert.equal(m.listening(), 0);
 });
 
-test("no segment of the tiles around: the basemap's roads, once the tiles are known to have none", () => {
+test("no segment of the tiles around, or none yet: the basemap's roads, at once", () => {
   const m = fakeMap();
   const s = streets(m);
   m.go(0.005);
   Object.assign(m.world, { bare: true, loaded: false });
   s.drawAll([{ pieces: field(0.005), lv: 2 }]);
-  assert.equal(m.drawn.features.length, 0, "the streets' tiles may still say");
-  m.world.loaded = true;
-  m.rest();
   const [road] = m.drawn.features;
   // Cut to the field, as the others.
   assert.deepEqual((road.geometry as GeoJSON.LineString).coordinates, [
@@ -197,8 +195,44 @@ test("no segment of the tiles around: the basemap's roads, once the tiles are kn
     [0.006, 0.0002],
   ]);
   assert.deepEqual(road.properties, { c: "minor", lv: 2 });
+  m.world.loaded = true;
+  m.rest();
+  assert.equal(m.drawn.features.length, 1, "the tiles have none: the road stays");
+  // The tiles' own take its place once they are all there.
+  m.world.bare = false;
+  s.drawAll([]);
+  m.go(0.025);
+  s.drawAll([{ pieces: field(0.025), lv: 2 }]);
+  assert.deepEqual(m.drawn.features.map(ours), [true]);
   s.drawAll([]);
   assert.equal(m.drawn.features.length, 0);
+});
+
+test("what is drawn stays while the tiles of another level come", () => {
+  const m = fakeMap();
+  const s = streets(m);
+  m.go(0.005);
+  s.drawAll([{ pieces: field(0.005), lv: 1, id: "c1" }]);
+  const before = m.drawn.features;
+  assert.equal(before.length, 1);
+  assert.equal(s.missed("c1"), false);
+  Object.assign(m.world, { bare: true, loaded: false, zoom: 16 });
+  m.rest();
+  assert.deepEqual(m.drawn.features, before);
+  assert.equal(m.drawn.sets, 1, "nothing drawn again");
+  Object.assign(m.world, { bare: false, loaded: true });
+  m.rest();
+  assert.equal(m.drawn.features.length, 3, "the halves and the sidewalk of z16");
+});
+
+test("a field that meets no street says so", () => {
+  const m = fakeMap();
+  const s = streets(m);
+  m.go(0.005);
+  const [[ring]] = field(0.005, 0.00001);
+  s.drawAll([{ pieces: [[ring.map(([x, y]) => [x, y + 0.001])] as Pieces[number]], lv: 1, id: "c1" }]);
+  assert.equal(s.missed("c1"), true);
+  assert.equal(s.missed("c2"), false);
 });
 
 test("the basemap's roads that are streets, by their width class", () => {
@@ -214,4 +248,32 @@ test("the basemap's roads that are streets, by their width class", () => {
     { kind: "minor_road", kind_detail: "service", service: "driveway" },
   ])
     assert.equal(of(p), null);
+});
+
+test("those the map does not measure: a car park's aisle, a private road", () => {
+  assert.deepEqual(laneClass({ kind: "minor_road", kind_detail: "driveway" }), { c: "minor" });
+  assert.deepEqual(laneClass({ kind: "minor_road", kind_detail: "service", service: "parking_aisle" }), { c: "minor" });
+  assert.deepEqual(laneClass({ kind: "minor_road", kind_detail: "service", access: "private" }), { c: "minor_service" });
+  assert.equal(roadClass({ kind: "minor_road", kind_detail: "service", access: "private" }), null);
+  assert.deepEqual(laneClass({ kind: "path", kind_detail: "footway", access: "no" }), {});
+  for (const p of [
+    { kind: "minor_road", kind_detail: "residential" },
+    { kind: "path", kind_detail: "sidewalk", access: "private" },
+    { kind: "minor_road", kind_detail: "driveway", is_tunnel: true },
+    { kind: "rail", service: "yard", access: "private" },
+  ])
+    assert.equal(laneClass(p), null, JSON.stringify(p));
+});
+
+test("a way the map does not measure is coloured beside its streets, and alone", () => {
+  const m = fakeMap();
+  const s = streets(m);
+  m.world.lane = true;
+  m.go(0.005);
+  s.drawAll([{ pieces: field(0.005), lv: 1, id: "c1" }]);
+  assert.deepEqual(m.drawn.features.map(ours), [true, false]);
+  const [[ring]] = field(0.005, 0.0001);
+  s.drawAll([{ pieces: [[ring.map(([x, y]) => [x, y + 0.0002])] as Pieces[number]], lv: 1, id: "c2" }]);
+  assert.deepEqual(m.drawn.features.map(ours), [false]);
+  assert.equal(s.missed("c2"), false);
 });

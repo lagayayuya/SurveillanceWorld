@@ -1,13 +1,15 @@
-// The cameras that colour no street (src/go/streetless.ts): the file read as lacarte_jeu.streetless
-// writes it (tests/test_game_streetless.py), and which of them are dots.
+// What the cameras that colour no street film (src/go/streetless.ts): the file read as
+// lacarte_jeu.streetless writes it (tests/test_game_streetless.py), and which of them are drawn.
 //   node --test --experimental-strip-types tests/
 import assert from "node:assert/strict";
 import { register } from "node:module";
 import { test } from "node:test";
+import type { LanesFile } from "../src/go/lanes.ts";
 import type { StreetlessFile } from "../src/go/streetless.ts";
 
 register("./index-flag-hooks.mjs", import.meta.url);
-const { dotsOf, dotsShown } = await import("../src/go/streetless.ts");
+const { lanesIn, lanesOf } = await import("../src/go/lanes.ts");
+const { camerasOf, camerasShown, lanesShown } = await import("../src/go/streetless.ts");
 const { keptAt } = await import("../src/go/filtres/points.ts");
 const { Cameras } = await import("../src/cameratable.ts");
 const { sinceBuild } = await import("../src/go/live.ts");
@@ -23,10 +25,14 @@ const FILE: StreetlessFile = {
   y: [980_000, -40, 0, 0],
   areas: ["14001", "27067"],
   a: [-1, 0, 1, 1],
+  fine: 5,
+  s: [[[1, -10, 20, 100, 0, 0, -50], [3, 0, 0, 100, 0]], [[0]], [[2, 0, 0, 1, 0]], []],
+  p: [[[0]], [], [], [[1, 0, 0, 1, 0]]],
+  lanes: { "14": [-1, 48, 1, 50] },
 };
 
 test("each camera's id, number, place and commune, from the differences", () => {
-  assert.deepEqual(dotsOf(FILE), [
+  assert.deepEqual(camerasOf(FILE).map(({ films: _, ...d }) => d), [
     { id: "n30", n: 2, at: [2, 49], area: null, in: "both" },
     { id: "n40", n: 3, at: [2.001, 48.998], area: "14001", in: "both" },
     { id: "c0123456789ab", n: 6, at: [2, 48.998], area: "27067", in: "standard" },
@@ -34,17 +40,72 @@ test("each camera's id, number, place and commune, from the differences", () => 
   ]);
 });
 
-test("a dot follows the estimate, the open commune, the filters, and leaves with its camera", () => {
-  const dots = dotsOf(FILE);
-  const all = { est: 1, keeps: null };
-  const ids = (...a: Parameters<typeof dotsShown> extends [unknown, ...infer R] ? R : never) =>
-    dotsShown(dots, ...a).map((d) => d.id);
+test("what each films, by estimate: pieces of way, or a dot", () => {
+  const [a, b, , d] = camerasOf(FILE);
+  assert.deepEqual(a.films(1), [
+    { lv: 1, line: [[1.9999, 49.0002], [2.0009, 49.0002], [2.0009, 48.9997]] },
+    { lv: 3, line: [[2, 49], [2.001, 49]] },
+  ]);
+  assert.equal(a.films(2), "dot");
+  assert.equal(b.films(1), "dot");
+  assert.deepEqual(b.films(2), []);
+  assert.deepEqual(d.films(2), [{ lv: 1, line: [[2.00025, 48.998], [2.00026, 48.998]] }]);
+});
+
+const LANES: LanesFile = {
+  build_id: "b",
+  scale: 100_000,
+  n: [2, 1],
+  id: [30, 10],
+  areas: ["14001"],
+  a: [0, -1],
+  l: [
+    [1, 0, [0, 1], 200_000, 4_900_000, 10, 0, 0, 10],
+    [3, 1, [1], 5, 5, 1, 1],
+    [2, 2, [0], -5, -5, 3, 0],
+  ],
+};
+
+test("a way the map does not measure is drawn while one camera that films it is", () => {
+  const all = lanesOf(LANES);
+  assert.deepEqual(all[0].line, [[2, 49], [2.0001, 49], [2.0001, 49.0001]]);
+  assert.deepEqual([all[1].line[0], all[1].c, all[0].c], [[2.00005, 49.00005], "minor", undefined]);
+  assert.deepEqual(all[0].cameras, [{ id: "n30", n: 2, area: "14001" }, { id: "n40", n: 3, area: null }]);
+  const shown = (...a: Parameters<typeof lanesShown> extends [unknown, ...infer R] ? R : never) =>
+    lanesShown(all, ...a).map((l) => all.indexOf(l));
   const none = new Set<string>();
-  assert.deepEqual(ids(all, none, []), ["n30", "n40", "c0123456789ab"]);
+  const every = { est: 1, keeps: null };
+  assert.deepEqual(shown(every, none, []), [0, 1, 2]);
+  // One of the two that film the first removed or moved: the other still does.
+  assert.deepEqual(shown(every, new Set(["n40"]), []), [0, 2]);
+  assert.deepEqual(shown(every, new Set(["n30", "n40"]), []), []);
+  assert.deepEqual(shown(every, none, ["14001"]), [0, 2]);
+  assert.deepEqual(shown({ est: 1, keeps: (c) => c.n === 3 }, none, []), [0, 1]);
+});
+
+test("the files of lanes asked for: those whose ways may be in view", () => {
+  const all = { "14": [-1, 48.7, 0.5, 49.5], "27": [0.2, 48.6, 1.8, 49.5] } as Record<string, [number, number, number, number]>;
+  assert.deepEqual(lanesIn(all, [0.3, 49, 0.4, 49.1]), ["14", "27"]);
+  assert.deepEqual(lanesIn(all, [1, 49, 1.1, 49.1]), ["27"]);
+  assert.deepEqual(lanesIn(all, [3, 49, 3.1, 49.1]), []);
+});
+
+test("a file of before, the cameras' places alone, draws nothing and breaks nothing", () => {
+  const { fine: _, s: __, p: ___, lanes: ____, ...before } = FILE;
+  assert.deepEqual(camerasOf(before).flatMap((c) => [c.films(1), c.films(2)]).flat(), []);
+});
+
+test("a camera follows the estimate, the open commune, the filters, and leaves once gone", () => {
+  const all = camerasOf(FILE);
+  const every = { est: 1, keeps: null };
+  const ids = (...a: Parameters<typeof camerasShown> extends [unknown, ...infer R] ? R : never) =>
+    camerasShown(all, ...a).map((d) => d.id);
+  const none = new Set<string>();
+  assert.deepEqual(ids(every, none, []), ["n30", "n40", "c0123456789ab"]);
   // « Prudent » colours a street for the added one, and loses the one « Standard » colours for n20.
   assert.deepEqual(ids({ est: 2, keeps: null }, none, []), ["n30", "n40", "n20"]);
-  assert.deepEqual(ids(all, none, ["27067"]), ["c0123456789ab"]);
-  assert.deepEqual(ids(all, new Set(["n40", "n20"]), []), ["n30", "c0123456789ab"]);
+  assert.deepEqual(ids(every, none, ["27067"]), ["c0123456789ab"]);
+  assert.deepEqual(ids(every, new Set(["n40", "n20"]), []), ["n30", "c0123456789ab"]);
   assert.deepEqual(ids({ est: 1, keeps: (d) => d.n === 3 }, none, []), ["n40"]);
 });
 

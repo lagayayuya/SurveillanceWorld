@@ -1,7 +1,9 @@
 // Surveillance Go's static files, served beside the map: the game tables
 // (/data/jeu/tables.json), a département's panels (/data/jeu/places/<dép>.json) and its communes'
 // outlines (/data/jeu/places/<dép>-outlines.json), where each camera stands
-// (/data/jeu/places/positions.json), those that colour no street (streetless.json), made by
+// (/data/jeu/places/positions.json), what those that colour no street film (streetless.json) and of the ways it does not
+// measure (<dép>-lanes.json,
+// by estimate), made by
 // `lacarte-jeu tables` with the build; the coats of arms (/data/blasons/: index.json, c/<insee>.png,
 // d/<code>.png), made offline by `lacarte-blasons build` and possibly absent. Each file is asked
 // once per page, with the served build's id (?v=), and kept. One that does not come (no network, a
@@ -14,6 +16,7 @@ import { parentCommune } from "../arrondissements.ts";
 import type { PositionsFile } from "../cameratable.ts";
 import type { Outlines } from "./compte/outlines.ts";
 import type { Tables } from "./game/rarity.ts";
+import type { LanesFile } from "./lanes.ts";
 import type { StreetlessFile } from "./streetless.ts";
 import type { Topology } from "./topology.ts";
 
@@ -127,8 +130,10 @@ export type GoData = {
   france(): Promise<FranceFile | null>;
   francePublic(): Promise<Topology | null>;
   border(): Promise<Topology | null>;
-  /** The cameras that colour no street (go/streetless.ts). */
+  /** What the cameras that colour no street film (go/streetless.ts). */
   streetless(): Promise<StreetlessFile | null>;
+  /** What is filmed of a département's ways the map does not measure (go/lanes.ts). */
+  lanes(dep: string, est: number): Promise<LanesFile | null>;
   /** The coat of arms' image address for a commune (5 characters; an arrondissement is its
    * city's) or a département, or null when it has none (or the index cannot be read). */
   blason(code: string): Promise<string | null>;
@@ -171,6 +176,7 @@ const SHAPES = {
     areas: "list",
     a: "list",
   },
+  lanes: { scale: "number", n: "list", id: "list", areas: "list", a: "list", l: "list" },
   blasons: { c: "list", d: "list" },
   credits: { c: "object", d: "object" },
 } satisfies Record<string, Shape>;
@@ -190,6 +196,9 @@ const POSITIONS_FORM = 2;
 /** A département's own, likewise. 2: with the frames (2026-12-28), without which a copy kept from
  * before has the whole country's list read. */
 const PLACE_FORM = 2;
+/** What the cameras that colour no street film, likewise. 2: with what they film (2026-12-29); a
+ * copy from before has their places alone, and would draw nothing. */
+const STREETLESS_FORM = 2;
 
 export function goData(opts: GoDataOptions = {}): GoData {
   const base = opts.base ?? "";
@@ -284,7 +293,13 @@ export function goData(opts: GoDataOptions = {}): GoData {
     france: () => read<FranceFile>("jeu/places/france.json", SHAPES.france),
     francePublic: () => read<Topology>("jeu/places/france-public.json", SHAPES.topology),
     border: () => read<Topology>("jeu/places/border.json", SHAPES.topology),
-    streetless: () => read<StreetlessFile>("jeu/places/streetless.json", SHAPES.streetless),
+    streetless: () =>
+      read<StreetlessFile>("jeu/places/streetless.json", SHAPES.streetless, STREETLESS_FORM),
+    lanes: (dep, est) =>
+      read<LanesFile>(
+        `jeu/places/${encodeURIComponent(dep)}-lanes${est > 1 ? "-prudent" : ""}.json`,
+        SHAPES.lanes,
+      ),
     blason: async (code) => {
       const i = await blasons();
       if (!i) return null;
@@ -322,6 +337,8 @@ export const france = (): Promise<FranceFile | null> => reader().france();
 export const francePublic = (): Promise<Topology | null> => reader().francePublic();
 export const border = (): Promise<Topology | null> => reader().border();
 export const streetless = (): Promise<StreetlessFile | null> => reader().streetless();
+export const lanes = (dep: string, est: number): Promise<LanesFile | null> =>
+  reader().lanes(dep, est);
 export const blason = (code: string): Promise<string | null> => reader().blason(code);
 /** What `use` makes of the file `read` gives: false when it did not come. One that `use` throws on is
  * no answer either: read again the next time. */

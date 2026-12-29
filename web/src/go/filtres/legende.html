@@ -10,7 +10,7 @@
 <sc-if value="{{keptNote}}"><div class="selp2" data-go="map.legend-note"><span class="nt"><span class="{{keptCls}}">{{t.closer}}</span><sc-if value="{{over}}"><span class="over" data-go="map.legend-over"><b>{{over.name}}</b></span></sc-if></span></div></sc-if>
 </sc-if>
 <sc-if value="{{streets}}">
-<p class="win" data-go="map.legend-inside"><span><i class="wl"></i>{{t.inside}}</span><sc-if value="{{alone}}"><span data-go="map.legend-alone"><i class="wp"></i>{{t.alone}}</span></sc-if></p>
+<p class="win" data-go="map.legend-inside"><span><i class="wl"></i>{{t.inside}}</span></p>
 <sc-if value="{{beyond}}"><p class="win out" data-go="map.legend-beyond">{{t.beyond}}</p></sc-if>
 <div class="selp2" data-go="map.legend-note"><span class="nt"><span class="{{hintCls}}">{{hint}}</span><sc-if value="{{over}}"><span class="over" data-go="map.legend-over"><b>{{over.name}}</b><span>{{over.after}}</span></span></sc-if></span></div>
 </sc-if>

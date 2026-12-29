@@ -16,12 +16,11 @@ import { t } from "../../i18n.ts";
 import { AREA_FADE, DETAIL_MIN } from "../../layers.ts";
 import { isTouch } from "../../layout.ts";
 import { palette } from "../../theme.ts";
-import { hovered, onCamera, onHover } from "../commune/hover.ts";
+import { hovered, onHover } from "../commune/hover.ts";
 import { betweenTwo, communesOnly, onOpen } from "../commune/mapside.ts";
 import { type AreaTile, areaNote, classLabels, isDep } from "../commune/model.ts";
 import { mount as mountDc, View } from "../dc.ts";
 import { coloursOf, isBeyond, onBeyond, onFrance } from "../france.ts";
-import { onStreetless, streetlessSaid } from "../streetless.ts";
 import "./legende.css";
 import template from "./legende.html?raw";
 
@@ -38,13 +37,11 @@ export function streetLevels(): { colour: string; label: string }[] {
   ];
 }
 
-/** What the mouse is on, by what its click opens: a camera without a street, else an area, named by
- * `note`. */
+/** The area the mouse is on, which its click opens, named by `note`. */
 export function overSaid(note: (a: AreaTile | null) => { name: string; range: string } | null): {
   name: string;
   after: string;
 } | null {
-  if (onCamera()) return { name: t("go.legende.alone"), after: "" };
   const said = note(hovered());
   return said && { name: said.name, after: ` · ${said.range}` };
 }
@@ -104,7 +101,6 @@ class LegendView extends View<Props, State> {
       streets: streets && !detail && !kept,
       detail: detail && !kept,
       beyond: isBeyond(),
-      alone: streetlessSaid(),
       kept,
       keptNote: !!kept && (kept.closer || !!over),
       keptCls: over || !kept?.closer ? "off" : "",
@@ -123,7 +119,6 @@ class LegendView extends View<Props, State> {
         street: t("go.filtres.legend.street"),
         closer: t("go.filtres.legend.closer"),
         beyond: t("go.legende.beyond"),
-        alone: t("go.legende.alone"),
         coming: t("loading.said.map"),
         inside: t("go.commune.legend.street"),
         infoLabel: t("go.commune.legend.info_label"),
@@ -150,7 +145,6 @@ export class MapLegend implements Skin {
     onHover(() => this.update());
     onOpen(() => this.update());
     onBeyond(() => this.update());
-    onStreetless(() => this.update());
     onFrance(() => this.update());
     bare = this;
   }

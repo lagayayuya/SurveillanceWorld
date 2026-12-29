@@ -6775,7 +6775,6 @@
   "go.legende.beyond": "outre-mer et pays voisins : pas encore",
   "go.legende.hint_france": "cliquez sur un département pour l’ouvrir",
   "go.legende.hint_france_touch": "touchez un département pour l’ouvrir",
-  "go.legende.alone": "caméra sans rue",
   "legal.privacy.reading.3": "Il note aussi, au jour, d'où viennent les visites. Votre navigateur lit l'adresse de la page précédente et n'en envoie qu'un mot : « adresse tapée ou lien privé », « un moteur de recherche », un site d'une courte liste (mastodon.social, Piaille, Bluesky, Reddit, Facebook, LinkedIn, OpenStreetMap, GitHub) ou « autres sites ». Le nom d'un site hors de la liste n'est ni envoyé avec ce mot ni gardé.",
   "go.suivi.tab.stats": "statistiques",
   "go.suivi.stats.period": "Période",

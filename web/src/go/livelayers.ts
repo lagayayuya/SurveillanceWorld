@@ -29,6 +29,7 @@ import { CITY_FADE } from "../layers";
 import { call } from "../participate/api";
 import {
   drawn,
+  farBands,
   fromCamera,
   LiveClient,
   type LiveFeature,
@@ -98,7 +99,7 @@ export class LiveLayers implements LiveApi {
     this.client = new LiveClient({
       call,
       minZoom,
-      // Below it, where each stands, from the zoom of the cameras without a street.
+      // Below it, where each stands and what it films, simplified, from the streets' first zoom.
       pointsFrom: CITY_FADE[1],
       settled: () => map.triggerRepaint(),
       view: () => {
@@ -274,18 +275,7 @@ export class LiveLayers implements LiveApi {
     (this.map.getSource(LIVE_CAMERAS) as GeoJSONSource | undefined)?.setData(cameras);
     (this.map.getSource(LIVE_BANDS) as GeoJSONSource | undefined)?.setData(bands);
     since = sinceBuild(state);
-    streetlessSince(
-      this.map,
-      new Set(since.left.map((c) => c.id)),
-      since.here.map((c) => ({
-        id: c.id,
-        n: -1,
-        at: c.at,
-        area: null,
-        in: "both",
-        live: c.props,
-      })),
-    );
+    streetlessSince(this.map, new Set(state.keys()));
     for (const l of told) l();
     const ids = maskedIds(state);
     if (ids.join() !== this.ids.join()) {
@@ -407,14 +397,16 @@ export const liveSince = (): SinceBuild => since;
 export const onLiveSince = (l: () => void): void => void told.add(l);
 
 let current: LiveLayers | null = null;
-/** The cameras of the living layer with a field, seen or not. */
+/** The cameras of the living layer with a field, seen or not: whole, or as told from afar. */
 export const liveFields = (): {
   at: [number, number];
-  props: CameraProps;
+  props: CameraProps & { id: string };
   bands: GeoJSON.Feature[];
 }[] =>
   [...(current?.client.state.values() ?? [])].flatMap((f) =>
-    f.p.removed || !f.p.bands ? [] : [{ at: f.at, props: liveProps(f), bands: f.p.bands.features }],
+    f.p.removed
+      ? []
+      : [{ at: f.at, props: liveProps(f), bands: f.p.bands?.features ?? farBands(f) }],
   );
 
 /** The living layer on `map`, made once (main.ts, at start). */

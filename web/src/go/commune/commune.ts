@@ -29,11 +29,10 @@ import type { Ctx, Mounted } from "../views.ts";
 import { fillRegistre } from "./registre.ts";
 import "./commune.css";
 import { coloursOf, isBeyond, onBeyond, onFrance } from "../france.ts";
-import { onStreetless, streetlessSaid } from "../streetless.ts";
 import template from "./commune.html?raw";
 import { areasOf } from "./frames.ts";
 import { firstLoading, framing } from "./framing.ts";
-import { onCamera, onHover } from "./hover.ts";
+import { onHover } from "./hover.ts";
 import legendTemplate from "./legend.html?raw";
 import {
   addInside,
@@ -841,7 +840,7 @@ class LegendView extends View<LegendProps, { n: number }> {
     const tile = v.state.tile;
     const note = (a: AreaTile | null) =>
       areaNote(a, t, isDep(a) ? "both" : "share", false, v.countOf(a ? String(a.c) : null));
-    const over = v.streets && !onCamera() ? null : overSaid(note);
+    const over = v.streets ? null : overSaid(note);
     const { far, colours } = coloursOf(ctx.map);
     return {
       history,
@@ -851,7 +850,6 @@ class LegendView extends View<LegendProps, { n: number }> {
       coming: !v.streets && colours === "coming",
       inside: !v.streets && !v.props.dep,
       beyond: isBeyond(),
-      alone: streetlessSaid(),
       levels: streetLevels(),
       classes: classLabels(breaks, t, far),
       chosen: !v.props.dep,
@@ -863,7 +861,6 @@ class LegendView extends View<LegendProps, { n: number }> {
       t: {
         street: t("go.commune.legend.street"),
         beyond: t("go.legende.beyond"),
-        alone: t("go.legende.alone"),
         coming: t("loading.said.map"),
         added: t("go.commune.legend.added"),
         changed: t("go.commune.legend.changed"),
@@ -980,7 +977,6 @@ export function mount(host: HTMLElement, params: Params, ctx: Ctx): Mounted {
   offs.push(onHover(() => legends.get(view)?.m.update()));
   offs.push(onBeyond(() => legends.get(view)?.m.update()));
   offs.push(onFrance(() => legends.get(view)?.m.update()));
-  offs.push(onStreetless(() => legends.get(view)?.m.update()));
   offs.push(ctx.onEstimate(() => view.setState({ est: ctx.estimate() })));
 
   // The panel's frame: its name, its breadcrumb.

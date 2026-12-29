@@ -123,6 +123,7 @@ test("a file missing, cut or without its fields is no answer: asked again, past 
     "places/france.json": { bits: 1, arcs: "", lengths: "", shapes: {}, breaks: [], departements: {}, towns: [] },
     "places/france-public.json": { bits: 1, arcs: "", lengths: "", shapes: {} },
     "places/border.json": { bits: 1, arcs: "", lengths: "", shapes: {} },
+    "places/92-lanes-prudent.json": { scale: 1, n: [], id: [], areas: [], a: [], l: [] },
     "places/streetless.json": { scale: 1, always: 0, n: [], id: [], x: [], y: [], areas: [], a: [] },
   };
   const bad = [
@@ -151,6 +152,7 @@ test("a file missing, cut or without its fields is no answer: asked again, past 
           "places/france.json": d.france,
           "places/france-public.json": d.francePublic,
           "places/border.json": d.border,
+          "places/92-lanes-prudent.json": () => d.lanes("92", 2),
           "places/streetless.json": d.streetless,
         })[file]?.() as Promise<unknown>;
       assert.equal(await read(), null, `${file} ${i}`);
@@ -165,6 +167,9 @@ test("where each camera stands is asked for by its form too: an older copy is no
   const s = server(ALL);
   await goData({ buildId: () => BUILD, fetch: s.fetch }).positions();
   assert.deepEqual(s.asked, [`/data/jeu/places/positions.json?v=${BUILD}&f=2`]);
+  const t = server(ALL);
+  await goData({ buildId: () => BUILD, fetch: t.fetch }).streetless();
+  assert.deepEqual(t.asked, [`/data/jeu/places/streetless.json?v=${BUILD}&f=2`]);
 });
 
 test("without the coats of arms' index, every code is null", async () => {

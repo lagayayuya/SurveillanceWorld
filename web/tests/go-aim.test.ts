@@ -209,38 +209,3 @@ test("the mouse there before the areas are drawn: named once they are, unless th
     w.window = before;
   }
 });
-
-test("on a camera without a street, the camera is said and no area: what the click opens", () => {
-  const { onCamera } = hover;
-  const on = new Map<string, (e?: object) => void>();
-  let dot = false;
-  const map = {
-    ...(mapOf([commune("93066")]) as object),
-    on: (e: string, f: () => void) => on.set(e, f),
-    isMoving: () => false,
-    setFeatureState: () => {},
-    removeFeatureState: () => {},
-    queryRenderedFeatures: (_: unknown, { layers }: { layers: string[] }) =>
-      layers.includes("streetless-hit")
-        ? dot
-          ? [{ properties: { id: "n1" } }]
-          : []
-        : layers.includes("communes-count")
-          ? [{ properties: { c: "93066" }, source: "admin", sourceLayer: "communes" }]
-          : [],
-  };
-  Object.assign(globalThis, { window: { matchMedia: () => ({ matches: true }) } });
-  watchHover(map as never);
-  let told = 0;
-  const off = hover.onHover(() => told++);
-  on.get("mousemove")?.({ point: P });
-  assert.deepEqual([hovered()?.c, onCamera(), told], ["93066", false, 1]);
-  dot = true;
-  on.get("mousemove")?.({ point: P });
-  assert.deepEqual([hovered(), onCamera(), told], [null, true, 2]);
-  on.get("mousemove")?.({ point: P });
-  assert.equal(told, 2);
-  on.get("mouseout")?.();
-  assert.deepEqual([hovered(), onCamera(), told], [null, false, 3]);
-  off();
-});

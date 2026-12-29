@@ -30,6 +30,9 @@ export type LiveProps = {
   from?: [number, number];
   /** Its field as the tiles draw one: polygons with `lv` (1-3), `b` (the estimate), `r`. */
   bands?: GeoJSON.FeatureCollection;
+  /** From afar (`points=1`), its field simplified: [estimate, level, a polygon's rings]. None from
+   * an API of before 2026-12-29. */
+  far?: [number, number, [number, number][][]][];
 };
 export type LiveFeature = { at: [number, number]; p: LiveProps };
 export type LiveState = "added" | "moved" | "reshaped" | "removed";
@@ -158,7 +161,7 @@ export function merge(
   return out;
 }
 
-/** An answer of places alone (`points=1`) says no field: the one known for the same camera at the
+/** An answer from afar (`points=1`) says no whole field: the one known for the same camera at the
  * same place, of the same kind, is kept. */
 function keepBands(was: LiveFeature | undefined, f: LiveFeature): LiveFeature {
   if (f.p.bands || f.p.removed || !was?.p.bands) return f;
@@ -181,6 +184,14 @@ export function readAnswer(fc: unknown): LiveFeature[] {
   }
   return out;
 }
+
+/** The field told from afar, as features like `bands`' own. */
+export const farBands = (f: LiveFeature): GeoJSON.Feature[] =>
+  (Array.isArray(f.p.far) ? f.p.far : []).map(([b, lv, coordinates]) => ({
+    type: "Feature",
+    properties: { b, lv },
+    geometry: { type: "Polygon", coordinates },
+  }));
 
 /** The tiles' cameras to mask: every camera the state holds, by feature id (cameras: `["id"]`,
  * bands: `i`). A moved, reshaped or removed one is drawn again (or not at all) by the living
@@ -394,7 +405,7 @@ export type ClientOptions = {
   view: () => View | null;
   /** The lowest zoom the API serves the living layer at (the proposals' zoom). */
   minZoom: number;
-  /** From this zoom to `minZoom`, where they stand alone is asked for, without their fields
+  /** From this zoom to `minZoom`, where they stand is asked for, with their fields simplified
    * (`points=1`): none when not given. */
   pointsFrom?: number;
   now?: () => number;
@@ -412,7 +423,7 @@ export class LiveClient {
   /** A camera ever listed in this page: the API publishes on receipt (live mode). */
   seen = false;
   private fresh = new Map<string, number>();
-  /** The cells answered without the fields. */
+  /** The cells answered without the whole fields. */
   private freshPoints = new Map<string, number>();
   private timer: ReturnType<typeof setTimeout> | null = null;
   private abort: AbortController | null = null;
