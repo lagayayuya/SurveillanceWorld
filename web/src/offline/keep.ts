@@ -33,7 +33,14 @@ import {
   writePlan,
   written,
 } from "./pack.ts";
-import { installProgram, programServed, removeProgram, SHELL_BYTES, shellKept } from "./program.ts";
+import {
+  installProgram,
+  programServed,
+  programThere,
+  removeProgram,
+  SHELL_BYTES,
+  shellKept,
+} from "./program.ts";
 import { completed, known, type Shown } from "./shown.ts";
 
 /** The most asked in one request, and the longest useless stretch read over rather than ask twice. */
@@ -410,6 +417,7 @@ async function make(w: Wanted, half: Half | null, asked: boolean): Promise<void>
         // The program with it, or what is kept would not open.
         const program = await installProgram(signal);
         if (program === "cut" && !signal.aborted) await roomForShell(cache);
+        if (program === "idle") throw new Stop("failed");
         if (program !== "in") throw new Stop(program === "cut" ? "network" : "off");
         signal.throwIfAborted();
         // The archives' sizes, read on the way.
@@ -555,7 +563,8 @@ export async function refresh(good: boolean): Promise<void> {
     ({ whole: all, half } = found);
     if (!all.length && !half.length) await tidy();
   });
-  if (all.length && !(await shellKept())) await installProgram();
+  // Either gone, what is kept would not open: put back.
+  if (all.length && !((await shellKept()) && (await programThere()))) await installProgram();
   if (!good) return;
   for (const h of half)
     await alone(async () => {
