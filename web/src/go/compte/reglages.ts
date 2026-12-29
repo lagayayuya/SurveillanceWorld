@@ -495,7 +495,10 @@ class Reglages extends View<Props, State> {
         if (!canUseKeys()) throw new KeyError("other");
         this.setState({ delAsking: true });
         const credential = await useKey(key);
+        // Left meanwhile (« annuler », the settings closed): a key given after that sends nothing.
+        if (!this.live) return;
         this.setState({ delAsking: false });
+        if (this.state.delValue !== value) return this.setState({ delBusy: false });
         this.delKey.set(null);
         await deleteAccount({ ...proof, credential });
       }
@@ -509,10 +512,15 @@ class Reglages extends View<Props, State> {
       }
       const st = err instanceof ApiError ? err.status : 0;
       const code = err instanceof ApiError ? err.code : null;
-      // The page comes to the line that says it: the line, not the button, which one more key would
-      // press again.
-      this.refused(st === 401 || st === 400 ? "reglages.delete-input" : "reglages.delete-error");
-      this.setState({ delBusy: false, delError: t(deleteError(st, code, byName)) });
+      // What would pass if it were sent again asks for the password again: the page has just moved to
+      // the line that refuses, and a key or a finger meant for something else can fall on the button.
+      const passable = st !== 401 && st !== 400 && st !== 422;
+      this.refused("reglages.delete-input");
+      this.setState({
+        delBusy: false,
+        ...(passable && { delValue: "" }),
+        delError: t(deleteError(st, code, byName)),
+      });
       return;
     }
     forgetVisit(this.state.s?.pseudonym ?? this.props.me.pseudonym);
@@ -840,6 +848,7 @@ class Reglages extends View<Props, State> {
 
   componentWillUnmount(): void {
     this.live = false;
+    stopAsking();
   }
 }
 
