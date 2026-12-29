@@ -187,6 +187,13 @@ export function tileWatch(load: Loader) {
       onNet((off) => (off ? settle() : retry()));
       clocks.add(settle);
       m.on("moveend", () => settle());
+      // MapLibre draws no frame for a tile that failed, and says « load » in a frame alone: where the
+      // last of the first view failed (without network, at the edge of what is kept), nothing that
+      // waits for it began, such as the layer that masks the cameras gone.
+      m.on("error", (e) => {
+        console.error(e.error); // As it does itself where nobody listens.
+        m.triggerRepaint();
+      });
       addEventListener("online", retry);
       document.addEventListener("visibilitychange", () => {
         if (document.visibilityState === "visible") retry();

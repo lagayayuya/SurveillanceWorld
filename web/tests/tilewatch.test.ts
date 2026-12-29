@@ -63,6 +63,22 @@ test("tiles that fail: asked again by themselves, said only if they fail again, 
   mock.timers.reset();
 });
 
+test("a tile that failed is one frame more: the map says it is ready in a frame alone", () => {
+  const heard: Record<string, (e: unknown) => void> = {};
+  let frames = 0;
+  const on = (type: string, f: (e: unknown) => void) => {
+    heard[type] = f;
+  };
+  const watch = tileWatch((async () => ({ data: new Uint8Array() })) as never);
+  watch.install({ on, getStyle: () => ({ sources: {} }), triggerRepaint: () => frames++ } as never, () => {});
+  assert.equal(frames, 0);
+  const said = mock.method(console, "error", () => {});
+  const error = new TypeError("offline");
+  heard.error({ error });
+  assert.deepEqual([frames, said.mock.calls.map((c) => c.arguments)], [1, [[error]]]);
+  said.mock.restore();
+});
+
 test("an archive told again (the network back): its tiles in error are asked for before", async () => {
   // After, MapLibre has them « loading », waits for what nobody asked, and never says it is ready.
   const calls: unknown[] = [];
