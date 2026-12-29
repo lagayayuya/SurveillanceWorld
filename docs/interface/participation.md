@@ -190,7 +190,7 @@ the answers about the camera it creates naming it by its id.
   verdict comes back to the dialog: refused, rights, offline and failed keep the field, the reason
   under it. A name the team has to look at has been taken: the field gives way to « nom envoyé »,
   the name, « L'équipe le regarde avant qu'il s'affiche. D'ici là, la caméra garde son nom : … »
-  and « compris » (`noms.sent`, `noms.ok`: it has the focus, the sentence read with it; ✕ and Escape
+  and « compris » (journey 18, `web/bench/parcours/p18-rename.mjs`; `noms.sent`, `noms.ok`: it has the focus, the sentence read with it; ✕ and Escape
   close too, the pencil takes the focus back). On a new camera nothing has been sent: a name that
   may be a person's is kept in the draft and the window says « nom à vérifier », « Il sera envoyé
   avec la caméra… d'ici là, la caméra portera un nom tiré au sort. », then « compris ».
@@ -949,6 +949,7 @@ a time of day, nor an author who does not sign.
 | « vos contributions » : a refused add (no board) | a row of the window, its reason under it, « reprendre » and « effacer » as the window's other buttons | a refused add is kept on the device until she says what becomes of it |
 | « ajouter », breadcrumb | the département and the commune once the place is put; on a phone « carte › nouvelle caméra » | the camera has no commune until it is placed; the phone's board has none, and its line cut them to « Rh… › Ly… » |
 | « ajouter », the name's window on a phone held sideways | the margins reduced | otherwise « renommer » leaves the screen (the formats bench, five landscape formats) |
+| G-Noms c (« nom envoyé », drawn for a camera of the map) | on a new camera the same window says « nom à vérifier » and « Il sera envoyé avec la caméra… » | nothing has been sent yet: « envoyé » would be untrue |
 | « ajouter », verdicts | words added to the catalogue for cases the boards lack: waiting, refused, rights too low, offline, add refused, the rule a name does not follow | to reread (tone) |
 | « Vos contributions » (the device's queue of sends): no board draws it | kept, as a Surveillance Go dialog in the names' window's vocabulary; it follows the queue while open, lines in the sheet's words (« forme · demi-boule », « hauteur · vers 4 m », « nom · <the name written> »; participate/words.ts, every kind, answer and status of the database gone through by tests/mine-words.test.ts), days in French; its counter stands in the map's column of buttons, and in the top bar while a sheet covers them on a phone or a page (the account's) covers the map; without network, in the « hors ligne » bar alone (map.md 1.11) | the only place to withdraw a send still waiting on the device (offline, held); no new component |
 
