@@ -292,6 +292,94 @@ test("the ways found closer in are drawn at every zoom, cut by the field as it i
   assert.equal(m.drawn.features.length, 0);
 });
 
+test("a field wider than the screen: in view, what a page opened there draws, wherever it was seen from", () => {
+  const wide = { pieces: field(0.005, 0.006), lv: 1, id: "c1" };
+  const seen = (m: ReturnType<typeof fakeMap>) =>
+    m.drawn.features
+      .map((f) => (f.geometry as GeoJSON.LineString).coordinates)
+      .filter((at) => Math.max(...at.map(([x]) => x)) > 0.001 && at[0][0] < 0.009)
+      .map((at) => JSON.stringify(at))
+      .sort();
+  const opened = fakeMap();
+  opened.world.zoom = 18;
+  opened.go(0.005);
+  const there = streets(opened);
+  there.drawAll([wide]);
+  opened.rest();
+  assert.equal(seen(opened).length, 3, "the halves and the sidewalk of z16");
+  // Seen whole from farther out, where the tiles have no sidewalk and the street in one piece.
+  const closer = fakeMap();
+  closer.go(0.005);
+  const s = streets(closer);
+  s.drawAll([{ ...wide, pieces: field(0.005, 0.0035) }]);
+  closer.rest();
+  s.drawAll([wide]);
+  closer.rest();
+  closer.world.zoom = 18;
+  s.drawAll([wide]);
+  closer.rest();
+  assert.deepEqual(seen(closer), seen(opened));
+  // The basemap's roads and some of the tiles' own, drawn while the others came.
+  const waited = fakeMap();
+  Object.assign(waited.world, { zoom: 18, loaded: false });
+  waited.go(0.005);
+  streets(waited).drawAll([wide]);
+  assert.equal(seen(waited).length, 4);
+  waited.world.loaded = true;
+  waited.rest();
+  assert.deepEqual(seen(waited), seen(opened));
+});
+
+test("the part of a field that comes back into view has its streets while the map moves", () => {
+  const m = fakeMap();
+  const s = streets(m);
+  m.go(0.005);
+  const wide = { pieces: field(0.01, 0.006), lv: 1, id: "c1" };
+  s.drawAll([wide]);
+  m.rest();
+  m.go(0.015);
+  m.rest();
+  const both = m.drawn.features;
+  assert.equal(both.length, 2);
+  // Closer, on one side alone: the other keeps what was found, once however often it is read.
+  m.world.zoom = 18;
+  for (let i = 0; i < 4; i++) {
+    m.go(0.0149 + i * 1e-5);
+    s.drawAll([wide]);
+    m.rest();
+  }
+  assert.equal(m.drawn.features.length, 4);
+  assert.deepEqual(
+    m.drawn.features.filter((f) => both.includes(f)),
+    [both[0]],
+  );
+});
+
+test("a camera turned where it stands has the streets of its new field alone", () => {
+  const m = fakeMap();
+  const s = streets(m);
+  m.go(0.005);
+  const turned = (to: number): Pieces => [
+    [
+      [
+        [0.005, -0.0001],
+        [0.005, -0.00009],
+        [0.005 + to, -0.0001],
+        [0.005 + to, 0.0001],
+        [0.005, -0.0001],
+      ],
+    ],
+  ];
+  s.drawAll([{ pieces: turned(0.001), lv: 1, id: "c1" }]);
+  m.rest();
+  Object.assign(m.world, { bare: true, zoom: 12, way: "none" });
+  s.drawAll([{ pieces: turned(-0.001), lv: 1, id: "c1" }]);
+  const xs = m.drawn.features.flatMap(({ geometry }) =>
+    (geometry as GeoJSON.LineString).coordinates.map(([x]) => x),
+  );
+  assert.ok(xs.every((x) => x <= 0.005), String(xs));
+});
+
 test("a pavement is a way, for a camera that films nothing else", () => {
   const m = fakeMap();
   const s = streets(m);

@@ -114,12 +114,19 @@ const lengthOf = (features: GeoJSON.Feature[]): number =>
     );
   }, 0);
 
-/** A field told apart from what it was before a move or another shape. */
-const keyOf = ({ id, lv, pieces }: Field): string =>
-  `${id} ${lv} ${pieces.map((rings) => `${rings[0].length} ${rings[0][0]} ${rings[0][1]}`)}`;
+/** A field told apart from what it was before a move or another shape: turned where it stands, it
+ * may begin by the same points and have as many. */
+const keyOf = ({ id, lv, pieces }: Field): string => `${id} ${lv} ${JSON.stringify(pieces)}`;
 
 const within = (a: Box, b: Box): boolean =>
   b[0] <= a[0] && b[1] <= a[1] && b[2] >= a[2] && b[3] >= a[3];
+
+/** Those of `more` all out of `view`, less what `features` has already. */
+function beyond(view: Box, more: GeoJSON.Feature[], features: GeoJSON.Feature[]) {
+  const line = (f: GeoJSON.Feature) => (f.geometry as GeoJSON.LineString).coordinates;
+  const had = new Set(features.map((f) => JSON.stringify(line(f))));
+  return more.filter((f) => !meets(boxOf(line(f)), view) && !had.has(JSON.stringify(line(f))));
+}
 
 export class FilmedStreets {
   private segments: Segment[] = [];
@@ -299,17 +306,22 @@ export class FilmedStreets {
   }
 
   /** A field's streets: those worked out already, unless the segments changed since. While tiles are
-   * on their way, or lack its small ways, or part of it is off screen: the most that was found. */
+   * on their way, or lack its small ways: the most that was found. Of a field partly off screen, that
+   * for the part the tiles in view do not have; in view, theirs alone (those of another level lack
+   * the sidewalks, or lie beside them: drawn twice). */
   private worked(field: Field, view: Box): GeoJSON.Feature[] {
     const was = this.kept.get(keyOf(field));
     if (was?.whole && was.of === this.reading) return was.features;
     const box = boxOf(outer(field));
     let features = cut(field, this.around(box));
-    if (this.unsure || this.map.getZoom() < ROADS_WHOLE || !within(box, view)) {
+    const late = this.unsure || this.map.getZoom() < ROADS_WHOLE;
+    if (late || !within(box, view)) {
       const known = field.id === undefined ? undefined : this.known.get(field.id);
       const before = known && within(box, wider(known.box)) ? cut(field, known.ways) : [];
-      for (const other of [was?.features ?? [], before])
-        if (other.length && lengthOf(other) >= lengthOf(features)) features = other;
+      const last = was?.features ?? [];
+      const most = lengthOf(before) >= lengthOf(last) ? before : last;
+      if (!late) features = [...features, ...beyond(view, most, features)];
+      else if (most.length && lengthOf(most) >= lengthOf(features)) features = most;
     }
     this.kept.set(keyOf(field), { of: this.reading, whole: !this.unsure, features });
     return features;
