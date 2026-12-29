@@ -15,7 +15,7 @@ road, a sidewalk) and those too short for the tiles included. The one with no wa
 field, one the map does not measure included (lanes.py), is a dot where it stands. Unless that field
 is under rules/reliability.yaml position_check's few square metres: the camera stands in a wall or
 looks at its own, what it films is not known, and nothing is said of it before the cameras' own zoom
-(user decision, 2026-12-29). A camera indoors is not in the file.
+(2026-12-29). A camera indoors is not in the file.
 
     {version, build_id, scale, always, last, n: […], id: […], x: […], y: […], areas: […], a: […],
      fine, s: [[piece, …], …], p: [[piece, …], …], lanes: {département: [west, south, east, north]}}

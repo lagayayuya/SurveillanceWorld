@@ -68,7 +68,10 @@ async function pinches(me, lean) {
   return turned;
 }
 
-export default async function (j) {
+export default (j) => play(j, 40, 180);
+
+/** The camera added with the map turned to `first`, touched and moved with it turned to `second`. */
+export async function play(j, first, second) {
   const { spot, points } = j.place.p18;
   const who = j.place.accounts(j.format).p18;
   j.env.harness?.givePoints(who, points);
@@ -92,10 +95,10 @@ export default async function (j) {
   }
 
   j.step("turn the map");
-  const angle = await me.turnTo(40);
+  const angle = await me.turnTo(first);
   const now = await me.turned();
   j.need(
-    Math.abs(angle - 40) < 6 && now.compass,
+    apart(angle, first) < 6 && now.compass,
     "turned by hand, its compass is there",
     `${angle}`,
   );
@@ -168,9 +171,9 @@ export default async function (j) {
   );
   await me.healthy("added on the turned map");
 
-  j.step("half a turn, then the camera touched");
+  j.step("turn it again, then touch the camera");
   await me.press(`${go("shell.panel")} button.x`);
-  const half = await me.turnTo(180);
+  const half = await me.turnTo(second);
   await me.tapCamera(id);
   await me.atRest();
   j.ok(apart((await me.turned()).bearing, half) < 1, "a camera touched keeps the angle");
@@ -192,7 +195,7 @@ export default async function (j) {
     const after = (await kept()).lines.position.value;
     j.ok(
       metres(after, there) <= 0.5,
-      "moved half a turn round, it is recorded where the screen showed it",
+      "moved, the map turned otherwise, it is recorded where the screen showed it",
       `${metres(after, there).toFixed(2)} m`,
     );
   }

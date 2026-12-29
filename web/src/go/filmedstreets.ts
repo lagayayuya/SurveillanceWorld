@@ -421,7 +421,14 @@ export class FilmedStreets {
     ];
     const level = this.tileLevel();
     const same = this.part && level === this.level;
-    if (same && holds(this.part as View, part) && !this.unsure) return;
+    const was = this.part;
+    if (
+      same &&
+      was &&
+      !this.unsure &&
+      (String(was.corners) === String(view.corners) || holds(was, part))
+    )
+      return;
     this.part = view;
     this.level = level;
     this.gather(read, !same);
