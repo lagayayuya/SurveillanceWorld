@@ -404,6 +404,14 @@ const NOTICE = hook("shell.map-lost");
     /^hors ligne/.test((await text(page, hook("shell.offline-bar"))) ?? ""),
     await text(page, hook("shell.offline-bar")),
   );
+  const covered = await page.evaluate((bar) => {
+    const { bottom } = document.querySelector(bar).getBoundingClientRect();
+    return [...document.querySelectorAll(`[data-go-obstacle]:not(${bar}, [data-go="shell.bar"])`)]
+      .filter((el) => el.checkVisibility() && el.getBoundingClientRect().height > 0)
+      .filter((el) => el.getBoundingClientRect().top < bottom)
+      .map((el) => el.dataset.go);
+  }, hook("shell.offline-bar"));
+  check("and nothing of the map's is under it", !covered.length, covered.join());
   check(
     "light, and the setting not touched",
     await page.evaluate(() => !localStorage.getItem("lacarte.leger")),
