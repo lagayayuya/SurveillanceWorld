@@ -25,6 +25,7 @@
 :where(.go) .go-noms .mdlg.nm {
   box-sizing: border-box;
   width: 404px;
+  min-height: 300px;
 }
 :where(.go) .go-noms .mh {
   display: flex;
@@ -35,7 +36,7 @@
 }
 :where(.go) .go-noms .mh h2 {
   margin: 4px 0 0;
-  font: 400 20px / 1.1 var(--font-display);
+  font: 400 26px / 1 var(--font-display);
   letter-spacing: 0.07em;
   text-transform: uppercase;
   color: var(--text);
@@ -179,6 +180,7 @@
   .go .go-noms .mdlg,
   .go .go-noms .mdlg.nm {
     width: auto;
+    min-height: 0;
     margin: 0 0 24px;
     border-left: 0;
     border-right: 0;
