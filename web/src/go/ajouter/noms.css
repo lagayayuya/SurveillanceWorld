@@ -25,6 +25,7 @@
 :where(.go) .go-noms .mdlg.nm {
   box-sizing: border-box;
   width: 404px;
+  min-height: 300px;
 }
 :where(.go) .go-noms .mh {
   display: flex;
@@ -35,7 +36,7 @@
 }
 :where(.go) .go-noms .mh h2 {
   margin: 4px 0 0;
-  font: 400 20px / 1.1 var(--font-display);
+  font: 400 26px / 1 var(--font-display);
   letter-spacing: 0.07em;
   text-transform: uppercase;
   color: var(--text);
@@ -139,9 +140,25 @@
 :where(.go) .go-noms .mrule.bad {
   color: var(--text);
 }
+/* A name that waits for the team (G-Noms c): the name, then what happens to it. */
+:where(.go) .go-noms .rv9 {
+  margin: 16px 0 4px;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--text-soft);
+  overflow-wrap: anywhere;
+}
+:where(.go) .go-noms .rv9 b {
+  display: block;
+  margin-bottom: 8px;
+  font: 400 26px / 1.05 var(--font-display);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text);
+}
 :where(.go) .go-noms .mact {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: minmax(0, 1fr);
   gap: 10px;
   margin-top: 18px;
 }
@@ -163,6 +180,7 @@
   .go .go-noms .mdlg,
   .go .go-noms .mdlg.nm {
     width: auto;
+    min-height: 0;
     margin: 0 0 24px;
     border-left: 0;
     border-right: 0;

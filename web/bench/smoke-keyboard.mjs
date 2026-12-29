@@ -23,7 +23,10 @@
 // canvas MapLibre's `none`; a `gesturestart` / `gesturechange` (WebKit's own) is cancelled on
 // them and not on the map; Safari's text size stays free (no `maximum-scale`, no
 // `user-scalable`, `-webkit-text-size-adjust` not `none`). Headless WebKit has no pinch:
-// only a real iPhone shows that two fingers on a panel no longer zoom the page.
+// only a real iPhone shows that two fingers on a panel no longer zoom the page. Then the page
+// left shifted (keyboard.ts `adrift`): headless WebKit does not shift it by itself, so it is
+// made tall and scrolled: left there under the keyboard, put back once the field is let go and
+// on coming back to the tab; `?debug=1` says so.
 // Exits non-zero if a check failed.
 //   node bench/smoke-keyboard.mjs [--port N]
 import { spawn } from "node:child_process";
@@ -234,6 +237,70 @@ async function gestures() {
   }
 }
 
+/** The page shifted as iOS may leave it once a keyboard has gone: put back, never under one. */
+async function shifted() {
+  const context = await browser.newContext(PHONE);
+  try {
+    await mockApi(context, { osm: { login: true, server: "dev" } });
+    const page = await context.newPage();
+    pageErrors(page, (e) => errors.push(e));
+    await page.goto(`${APP}?debug=1&compte=motdepasse${AT}`);
+    await page.waitForSelector("[data-go='connexion.password-form']", { timeout: 30_000 });
+    const shift = () =>
+      page.evaluate(() => {
+        document.documentElement.style.height = "200%";
+        window.scrollTo(0, 300);
+        return window.scrollY;
+      });
+    const keyboard = (height) =>
+      page.evaluate((h) => {
+        const vv = window.visualViewport;
+        Object.defineProperty(vv, "height", { configurable: true, get: () => h });
+        vv.dispatchEvent(new Event("resize"));
+      }, height);
+    const top = () =>
+      page.evaluate(() => Math.round(document.documentElement.getBoundingClientRect().top));
+    await page.locator("[data-go='connexion.secret']").focus();
+    await keyboard(LEFT);
+    await page.waitForTimeout(300);
+    const moved = await shift();
+    await page.waitForTimeout(1300);
+    check(
+      "a page scrolled under the keyboard, its field focused: left where it is",
+      moved === 300 && (await top()) === -300,
+      `${moved} ${await top()}`,
+    );
+    await page.evaluate(() => document.activeElement?.blur());
+    await keyboard(PHONE.viewport.height);
+    await page.waitForTimeout(1300);
+    check("the field let go, the keyboard gone: the page's top at 0", (await top()) === 0);
+    for (const [on, type] of [
+      ["document", "visibilitychange"],
+      ["window", "pageshow"],
+    ]) {
+      await shift();
+      await page.evaluate(
+        ([on, type]) => (on === "window" ? window : document).dispatchEvent(new Event(type)),
+        [on, type],
+      );
+      await page.waitForTimeout(1300);
+      check(`back to the tab (${type}): the page's top at 0`, (await top()) === 0);
+    }
+    const band = (await page.locator("#debug").textContent()) ?? "";
+    check(
+      "?debug=1 says the page's top, the visual viewport's and that it was put back",
+      /page top: 0/.test(band) &&
+        /offsetTop 0/.test(band) &&
+        /page put back from top -300/.test(band),
+      band.slice(0, 400),
+    );
+  } catch (e) {
+    check("the page shifted", false, String(e).split("\n")[0]);
+  } finally {
+    await context.close();
+  }
+}
+
 const server = spawn("npx", preview(PORT), { cwd: WEB, stdio: "ignore" });
 await served(APP);
 const browser = returning(await webkit.launch());
@@ -308,6 +375,7 @@ try {
       }
     }
   }
+  await shifted();
   await gestures();
   check("keyboard and gestures: no page errors", errors.length === 0, errors.join(" | "));
 } finally {

@@ -63,7 +63,7 @@ import template from "./ajouter.html?raw";
 import { inStrip } from "./clear.ts";
 import { type Dialog, kindOf, openNames } from "./noms.ts";
 import footTemplate from "./pied.html?raw";
-import { whyAddRefused } from "./refus.ts";
+import { waitingWithAdd, whyAddRefused } from "./refus.ts";
 
 /** « déjà sur la carte ? » shows the cameras this close, metres (rules/participation.yaml
  * add.near_m; wider than what counts as a double, the build's 5 m). */
@@ -1238,17 +1238,15 @@ export class Add {
     this.keepShown(() => void this.leave());
   }
 
-  /** The name's window (its pencil): what « garder » says is the name, whatever the shape becomes. */
+  /** The name's window (its pencil): what « renommer » takes is the name, whatever the shape becomes. */
   private askName(): void {
     if (this.dialog || this.busy) return;
-    const d = this.draft;
     this.dialog = openNames({
       name: this.nameNow(),
-      drawn: (n) => cameraName(d.cam.id, d.kindNow(), n).text,
       submit: async (name) => {
         this.chosen = name;
         this.said = "";
-        return null;
+        return waitingWithAdd(name);
       },
       closed: () => {
         this.dialog = null;

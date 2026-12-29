@@ -25,5 +25,12 @@ export async function load(url, context, next) {
   // A module's styles are the page's business.
   if (url.startsWith("file:") && url.endsWith(".css"))
     return { format: "module", source: "", shortCircuit: true };
+  // A template read as its text (Vite's « ?raw »).
+  if (url.startsWith("file:") && url.endsWith("?raw"))
+    return {
+      format: "module",
+      source: `export default ${JSON.stringify(readFileSync(new URL(url), "utf8"))};`,
+      shortCircuit: true,
+    };
   return next(url, context);
 }

@@ -3913,7 +3913,7 @@ try {
       "what was sent to OSM: a line a camera under the publication row, its state in words, the changeset's link on the published one only",
       rows.length === 3 &&
         /^Dôme · Rue du Banc, Courbevoie · publiée · ?changeset n° 12345/.test(rows[0]) &&
-        /attend l’équipe avant de partir$/.test(rows[1]) &&
+        /attend l’équipe avant l’envoi$/.test(rows[1]) &&
         /^Dôme · Rue du Banc, Courbevoie · conflit\s: la caméra a changé sur OSM/.test(rows[2]) &&
         (await link.count()) === 1 &&
         (await link.getAttribute("href")) === "https://osm.invalid/changeset/12345" &&
@@ -3944,7 +3944,7 @@ try {
     await page.waitForSelector(hook("reglages.publish-stop-form"));
     check(
       "« arrêter »: what stopping does, said, the key focused",
-      /ne partira pas/.test(await text("reglages.publish-stop-form")) &&
+      /ne le sera pas/.test(await text("reglages.publish-stop-form")) &&
         (await page.evaluate(() => document.activeElement?.dataset.go)) ===
           "reglages.publish-stop-send",
     );
@@ -3961,9 +3961,9 @@ try {
     await press(page.locator(hook("reglages.publish-stop-send")));
     await page.waitForSelector(hook("reglages.publish-line"));
     check(
-      "a stop: POST {on: false}, « plus rien ne part », the row back to « activer », the focus on it",
+      "a stop: POST {on: false}, « plus rien n'est envoyé », the row back to « activer », the focus on it",
       api.posted.includes('sync {"on":false}') &&
-        /plus rien ne part/.test(await text("reglages.publish-line")) &&
+        /plus rien n'est envoyé/.test(await text("reglages.publish-line")) &&
         (await raw("reglages.publish")) === "activer" &&
         (await page.evaluate(() => document.activeElement?.dataset.go)) === "reglages.publish",
       String(api.posted),
