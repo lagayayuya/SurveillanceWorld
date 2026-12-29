@@ -220,8 +220,9 @@ if (!metaRead) {
 const meta: Meta = metaRead;
 configureGoData({
   buildId: async () => meta.build_id ?? null,
+  offline: offline.offline,
   fetch: offline.keptFetch,
-  kept: offline.keptPicture,
+  picture: offline.keptPicture,
 });
 const archiveUrl = (name: string) =>
   name === "basemap" ? `${base}/basemap/basemap.pmtiles` : `${base}/tiles/${name}.pmtiles`;

@@ -143,7 +143,8 @@ const FRESH =
  *   cut()/back() the server gone (its connections closed, its port shut), then back;
  *   mute         ms before anything is answered (0: at once);
  *   slow         ms before a stretch of an archive is (0: at once);
- *   broken       path -> how: a status, « cut » (half the file), « portal » (another page);
+ *   broken       path -> how: a status, « cut » (half the file), « portal » (another page), « mute »;
+ *   instead      path -> the JSON served in place of the file, as after a deploy;
  *   api          (request, response, url) => true when it answered /api/*;
  *   asked        every request received: { path, query, method, range, cookie }. */
 export async function offlineServer({ root, port, csp = null, api = null }) {
@@ -153,6 +154,7 @@ export async function offlineServer({ root, port, csp = null, api = null }) {
     mute: 0,
     slow: 0,
     broken: {},
+    instead: {},
     api,
     asked: [],
     url: `http://127.0.0.1:${port}`,
@@ -202,6 +204,7 @@ export async function offlineServer({ root, port, csp = null, api = null }) {
     if (r.destroyed) return;
     const how = s.broken[path];
     if (typeof how === "number") return r.writeHead(how).end();
+    if (how === "mute") return;
     if (how === "portal")
       return r.writeHead(200, { "Content-Type": TYPES[".html"] }).end("<html>sign in</html>");
     if (path.startsWith("/api/")) {
@@ -216,12 +219,14 @@ export async function offlineServer({ root, port, csp = null, api = null }) {
     );
     if (!file.startsWith(s.root) || !existsSync(file) || statSync(file).isDirectory())
       return r.writeHead(404).end();
+    const body = s.instead[path] ? Buffer.from(JSON.stringify(s.instead[path])) : null;
     if (how === "cut") {
-      const body = readFileSync(file);
-      r.writeHead(200, { "Content-Length": body.length });
-      r.write(body.subarray(0, body.length >> 1));
+      const all = body ?? readFileSync(file);
+      r.writeHead(200, { "Content-Type": TYPES[extname(file)], "Content-Length": all.length });
+      r.write(all.subarray(0, all.length >> 1));
       return setTimeout(() => r.destroy(), 50);
     }
+    if (body) return r.writeHead(200, { "Content-Type": TYPES[extname(file)] }).end(body);
     return send(q, r, file);
   };
   let server = null;

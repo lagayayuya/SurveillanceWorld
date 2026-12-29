@@ -572,6 +572,74 @@ const NOTICE = hook("shell.map-lost");
   await c.close();
 }
 
+// --- with a network, what each deploy makes again is the site's -----------------------------------
+
+{
+  // The panels' files, the game's tables, the coats of arms: made again under the same map's build.
+  const FILE = "/data/jeu/places/92.json";
+  const PANEL = ".go-panel";
+  const ranked = (rank, of) => {
+    const file = JSON.parse(readFileSync(join(DIST, FILE), "utf8"));
+    file.communes[CITY].epci = { code: "0", name: "Essai", kind: null, rank, of };
+    return file;
+  };
+  const c = await browser("keep");
+  const ask = async () => {
+    const { page } = await visit(c, `/?insee=${CITY}`);
+    await page
+      .locator(BUTTON)
+      .waitFor({ timeout: 20_000 })
+      .catch(() => {});
+    return page;
+  };
+  site.instead[FILE] = ranked(33, 47);
+  site.asked.length = 0;
+  let page = await ask();
+  check(
+    "the panel's file made again, the map's build the same: its new figures",
+    await reads(page, PANEL, /33 ?e ?\/ ?47/),
+    (await text(page, PANEL))?.slice(0, 200),
+  );
+  await loaded(page);
+  check(
+    "and the map's tiles are still the device's",
+    (await page.evaluate(() => window.stretches)) > 0,
+  );
+  // What is kept made of an older form, which a new page cannot read.
+  await page.evaluate(async (path) => {
+    const name = (await caches.keys()).find((k) => k.startsWith("horsligne-"));
+    const cache = await caches.open(name);
+    window.kept = await cache.match(path);
+    await cache.put(path, new Response("{}", { headers: { "Content-Type": "application/json" } }));
+  }, FILE);
+  const other = await ask();
+  check(
+    "a kept copy of an older form keeps nobody from the new one",
+    await reads(other, PANEL, /33 ?e ?\/ ?47/),
+    (await text(other, PANEL))?.slice(0, 200),
+  );
+  await other.close();
+  await page.evaluate(async (path) => {
+    const name = (await caches.keys()).find((k) => k.startsWith("horsligne-"));
+    await (await caches.open(name)).put(path, window.kept);
+  }, FILE);
+  await page.close();
+  for (const how of ["mute", "cut", 502]) {
+    site.broken[FILE] = how;
+    const t0 = Date.now();
+    page = await ask();
+    check(
+      `the file ${typeof how === "number" ? "in error" : how}: the kept one, within 10 s`,
+      Date.now() - t0 < 10_000 && !/33 ?e/.test((await text(page, PANEL)) ?? "33e"),
+      `${Date.now() - t0} ms, ${site.asked.filter((a) => a.path === FILE).length} asked`,
+    );
+    await page.close();
+  }
+  site.broken = {};
+  site.instead = {};
+  await c.close();
+}
+
 // --- kept too long, another build of the map, no room, « retirer » ------------------------------
 
 {

@@ -337,8 +337,12 @@ communes, 1.8 MB for 99 % of them; Bernay 0.6 MB, Montreuil 4.5, Lyon 10, Paris 
   away (`lacarte.gardees`, `lacarte.compte`). The first mark lost alone (seen once, WebKit): the
   program in charge of the page has what is kept looked for, and it is written again.
 
-**Read.** The map reads what is kept first, with the network too when it is of the build online
-(`offline/index.ts` keptFirst). Without network it opens on the commune kept, in light mode whatever
+**Read.** With a network, the device gives the map's tiles alone, when they are of the build of the
+map online (`offline/index.ts` keptFirst). All that a deploy makes again under the same build (the
+game's tables, the panels' files, the coats of arms) is the site's, asked past the browser's own copy
+too; the kept one stands in for a file that fails, is cut, is in error or says nothing for 4 s
+(keptFetch), and is asked for again as soon as there is a network (`go/data.ts` LENT): a copy of an
+older form never keeps the new one away. Without network it opens on the commune kept, in light mode whatever
 the setting says, the setting left as it is; with nothing kept the light mode does not come on (there
 is nothing to draw with it). Elsewhere « Cette partie de la carte n'est pas gardée », « voir
 Bernay »; never a blank map without a word. The sheets, the commune's panel and the search answer

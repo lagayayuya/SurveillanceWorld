@@ -116,9 +116,15 @@ export type GoDataOptions = {
   base?: string;
   /** Whether the image at an address loads (by default, asked of the browser). */
   loads?: (url: string) => Promise<boolean>;
-  /** The picture at an address as the device keeps it (offline/), if it does. */
-  kept?: (url: string) => Promise<string | null>;
+  /** Whether there is no network (offline/): what the device lent for want of one, its answer marked
+   * LENT, is asked for again once there is. */
+  offline?: () => boolean;
+  /** Where to take the picture at an address from: there when it `comes`, or the device. */
+  picture?: (url: string, comes: () => Promise<boolean>) => Promise<string | null>;
 };
+
+/** The header of an answer the device gave in the server's place. */
+export const LENT = "X-Lent";
 
 export type GoData = {
   tables(): Promise<GoTables | null>;
@@ -202,10 +208,11 @@ export function goData(opts: GoDataOptions = {}): GoData {
   let build: Promise<string | null> | null = null;
 
   /** The JSON of `url`; throws when it does not come whole. `again`: not the browser's copy. */
-  const json = async (url: string, again = false): Promise<unknown> => {
+  const json = async (url: string, again = false, from?: (r: Response) => void) => {
     const r = await (again ? get(url, { cache: "reload" }) : get(url));
     if (!r.ok) throw new Error(`${r.status}`);
-    return r.json();
+    from?.(r);
+    return r.json() as Promise<unknown>;
   };
 
   const buildId = (): Promise<string | null> => {
@@ -233,12 +240,15 @@ export function goData(opts: GoDataOptions = {}): GoData {
 
   /** Those whose last read failed. */
   const lost = new Set<string>();
+  /** Those the device lent. */
+  const lent = new Set<string>();
   /** `path`'s JSON, asked once and kept when it has its fields; else null, and asked again. */
   const read = <T>(path: string, shape: Shape, form?: number): Promise<T | null> => {
-    let p = files.get(path);
+    let p = lent.has(path) && !opts.offline?.() ? undefined : files.get(path);
     if (!p) {
+      lent.delete(path);
       p = address(path, form)
-        .then((url) => json(url, lost.has(path)))
+        .then((url) => json(url, lost.has(path), (r) => r.headers.has(LENT) && lent.add(path)))
         .then((x) => {
           if (!has(x, shape)) throw new Error(`${path}: not the file expected`);
           lost.delete(path);
@@ -266,18 +276,18 @@ export function goData(opts: GoDataOptions = {}): GoData {
    * loaded; asked again after a failure. */
   const loads = opts.loads ?? imageLoads;
   const images = new Map<string, Promise<boolean>>();
-  const image = async (url: string): Promise<string | null> => {
-    const here = await opts.kept?.(url);
-    if (here) return here;
+  const comes = async (url: string): Promise<boolean> => {
     let p = images.get(url);
     if (!p) {
       p = loads(url);
       images.set(url, p);
     }
-    if (await p) return url;
+    if (await p) return true;
     images.delete(url);
-    return null;
+    return false;
   };
+  const image = async (url: string): Promise<string | null> =>
+    opts.picture ? opts.picture(url, () => comes(url)) : (await comes(url)) ? url : null;
 
   return {
     tables: () => read<GoTables>("jeu/tables.json", SHAPES.tables),

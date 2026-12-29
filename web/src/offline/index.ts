@@ -1,11 +1,13 @@
-// The site without network, on the page's side: what is kept on this device is read here, before the
-// network where it is the same build of the map, alone without it. The program that opens the page
-// itself is sw/sw.js (program.ts); keeping and removing are keep.ts; the screens go/horsligne/.
+// The site without network, on the page's side: what is kept on this device is read here. With a
+// network, its tiles alone, where they are of the build of the map online; without one, all of it.
+// The program that opens the page itself is sw/sw.js (program.ts); keeping and removing are keep.ts;
+// the screens go/horsligne/.
 //
 // Who keeps nothing pays nothing: no cache is opened without the mark keep.ts leaves, or a program.
 import type { AddProtocolAction } from "maplibre-gl";
 import { Compression, PMTiles } from "pmtiles";
 import { configFrom, type SiteConfig } from "../config.ts";
+import { LENT } from "../go/data.ts";
 import { liteWithout, spares } from "../lite.ts";
 import { ARCHIVES, type Archive, inside, ZOOMS } from "./cover.ts";
 import { hint, hinted } from "./hint.ts";
@@ -65,7 +67,7 @@ export async function startKept(): Promise<void> {
   await readShelf();
 }
 
-/** The packs to read from now: all without network, those of the build online with it. */
+/** The packs whose tiles are read now: all without network, those of the build online with it. */
 const serving = (): Pack[] =>
   offline() ? packs : packs.filter((p) => p.kept.plan.build === build);
 
@@ -145,32 +147,92 @@ export function redescribe(): string[] {
   return all;
 }
 
-/** A small file of the site (go/data.ts): the kept copy of the build online, or any without
- * network. */
+/** A small file of the site (go/data.ts) as this device keeps it, the last copy made first. */
 async function keptFile(url: string): Promise<Response | null> {
   const path = pathOf(url.replace(globalThis.location.origin, ""));
-  for (const p of serving()) {
+  for (const p of [...packs].reverse()) {
     const file = await p.file(path).catch(() => null);
-    if (file) return file;
+    if (file) {
+      const type = file.headers.get("Content-Type") ?? "";
+      return new Response(file.body, { headers: { "Content-Type": type, [LENT]: "1" } });
+    }
   }
   return null;
 }
-export const keptFetch: typeof fetch = async (input, init) => {
-  const file = await keptFile(String(input instanceof Request ? input.url : input));
-  if (file) return file;
-  if (offline()) throw new TypeError("hors ligne");
+
+/** An answer read to its end; a network that says nothing for PROBE_MS, at its start or on its way,
+ * is given up on. */
+async function moving(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+  const stop = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const wait = () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => stop.abort(), PROBE_MS);
+  };
   try {
-    return await fetch(input, init);
+    wait();
+    const r = await fetch(input, { ...init, signal: stop.signal });
+    const parts: Uint8Array<ArrayBuffer>[] = [];
+    const reader = r.body?.getReader();
+    while (reader) {
+      wait();
+      const { done, value } = await reader.read();
+      if (done) break;
+      parts.push(value);
+    }
+    return new Response(parts.length ? new Blob(parts) : null, r);
+  } catch (e) {
+    throw e instanceof TypeError ? e : new TypeError(String(e));
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** The site's small files (go/data.ts). They are made again at each deploy, the map's build the same:
+ * with a network they are the server's, and the device's stand in for one that does not come. */
+export const keptFetch: typeof fetch = async (input, init) => {
+  const url = String(input instanceof Request ? input.url : input);
+  if (offline()) {
+    const file = await keptFile(url);
+    if (file) return file;
+    throw new TypeError("hors ligne");
+  }
+  let r: Response | null = null;
+  let failed: unknown;
+  try {
+    // Where something is kept, not the browser's own copy either: it goes by the build's id.
+    r = await (packs.length ? moving(input, { cache: "no-cache", ...init }) : fetch(input, init));
   } catch (e) {
     if (e instanceof TypeError) suspect();
-    throw e;
+    failed = e;
   }
+  // A server in need, or a page in place of a file, is no better than none.
+  const wrong = !r || r.status >= 500 || (r.ok && !typed(url, r));
+  const file = wrong ? await keptFile(url) : null;
+  if (file) return file;
+  if (r) return r;
+  throw failed;
 };
+const typed = (url: string, r: Response): boolean =>
+  !pathOf(url).endsWith(".json") || /json/.test(r.headers.get("Content-Type") ?? "");
 
-/** A picture of the site, from the device where it is kept. */
+/** Where a picture of the site is taken from: its address when it `comes`, or the device. */
 const pictures = new Map<string, Promise<string | null>>();
-export function keptPicture(url: string): Promise<string | null> {
-  if (!packs.length) return Promise.resolve(null);
+export async function keptPicture(
+  url: string,
+  comes: () => Promise<boolean>,
+): Promise<string | null> {
+  if (!packs.length) return (await comes()) ? url : null;
+  if (!offline()) {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const mute = new Promise<null>((done) => {
+      timer = setTimeout(() => done(null), PROBE_MS);
+    });
+    const here = await Promise.race([comes(), mute]);
+    clearTimeout(timer);
+    if (here) return url;
+    if (here === null) suspect();
+  }
   let read = pictures.get(url);
   if (!read) {
     read = keptFile(url).then(async (f) => (f ? URL.createObjectURL(await f.blob()) : null));
@@ -178,7 +240,8 @@ export function keptPicture(url: string): Promise<string | null> {
     // Not kept, or not yet: looked for again the next time.
     void read.then((u) => u ?? pictures.delete(url));
   }
-  return read;
+  // Without a network, one the browser may still have.
+  return (await read) ?? (offline() && (await comes()) ? url : null);
 }
 
 // --- the API's answers, without network ---------------------------------------------------------
