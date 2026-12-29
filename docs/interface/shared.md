@@ -189,11 +189,12 @@ little as it can, without a library:
   A new shell serves once whole; the one before leaves when no page needs it, three at most. A page
   open during a deploy goes on with its own files.
 
-**Emergency stop**: `deploy/offline.sh stop` puts `web/sw/off.js` at `/sw.js` in one command, without
-a build nor a deploy. At its next visit with network a browser empties the shell and the communes
-it kept and removes the program; what waits to be sent and the settings are not opened. The page
-does the same on its side when it sees that the program is no longer offered. `deploy/offline.sh
-start` gives it back, `status` says which is served; a deploy changes nothing to it.
+**Emergency stop**: `deploy/offline.sh stop` puts `web/sw/off.js` at `/sw.js` in one command,
+without a build nor a deploy, once the server has checked that it came whole. At its next visit with
+network a browser empties the shell and the communes it kept and removes the program; what waits to
+be sent and the settings are not opened. The page does the same on its side when it sees that the
+program is no longer offered. `deploy/offline.sh start` gives it back, `status` says which is served; a
+deploy changes nothing to it.
 
 Benches `smoke-horsligne.mjs` (a server really cut, mute for 20 s, deployed over, stopped, in
 browser profiles kept on the disk); tests `tests/offline-worker.test.ts`, `tests/test_deploy.py`.

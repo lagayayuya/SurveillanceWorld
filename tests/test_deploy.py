@@ -1054,6 +1054,37 @@ def test_the_site_without_network_is_stopped_and_given_back_in_one_command(
     assert r.returncode == 1 and "no answer to /sw.js (status 404)" in r.stdout
 
 
+@pytest.mark.parametrize("arrives", (0, 300, -1), ids=("nothing", "a_part", "all_but_a_sign"))
+def test_a_stop_cut_on_its_way_changes_nothing(tmp_path, fake_ssh, arrives):
+    """The connection lost while the stopping version is sent: `cat` sees the end of a file, and
+    an empty or half /sw.js went into service, a program that no browser can read nor remove."""
+    path, _ = fake_ssh
+    off = (ROOT / "web" / "sw" / "off.js").read_bytes()
+    ssh = tmp_path / "bin" / "ssh"
+    got = off[:arrives]
+    (tmp_path / "got").write_bytes(got)
+    ssh.write_text(f"#!/usr/bin/env bash\nshift\nexec bash -c \"$1\" <'{tmp_path / 'got'}'\n")
+    env = {"PATH": path, "DEPLOY_TARGET": "deploy@vps.invalid", "DEPLOY_PATH": str(tmp_path),
+           "PREVIEW_HOST": "http://127.0.0.1:9"}  # fmt: skip
+
+    def stop():
+        return subprocess.run([ROOT / "deploy" / "offline.sh", "stop"], env=env,
+                              capture_output=True, text=True)  # fmt: skip
+
+    r = stop()
+    folder = tmp_path / "offline-stop"
+    assert r.returncode == 1 and list(folder.iterdir()) == []
+    assert "did not arrive whole: nothing changed" in r.stderr and r.stdout == ""
+    # Stopped already: what is served stays as it was.
+    (folder / "sw.js").write_bytes(off)
+    assert stop().returncode == 1 and [f.name for f in folder.iterdir()] == ["sw.js"]
+    assert (folder / "sw.js").read_bytes() == off
+    # Whole, it goes in (there is no site here to say so).
+    (tmp_path / "got").write_bytes(off)
+    (folder / "sw.js").unlink()
+    assert "did not arrive" not in stop().stderr and (folder / "sw.js").read_bytes() == off
+
+
 def test_the_osm_env_file_is_written_600_through_stdin_and_never_shown(tmp_path, fake_ssh):
     path, argv = fake_ssh
     dest = tmp_path / "api" / "osm.env"

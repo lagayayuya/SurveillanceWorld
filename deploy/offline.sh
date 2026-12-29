@@ -8,7 +8,8 @@
 #                              not possible for now.
 #   deploy/offline.sh start    /sw.js is the release's again.
 #   deploy/offline.sh status   which one is served.
-# Nothing is built nor deployed, nothing restarted: one file, written whole then renamed, in
+# Nothing is built nor deployed, nothing restarted: one file, written beside, renamed once its size
+# and its checksum are those of the one sent (cut on its way, nothing changes: run it again), in
 # <DEPLOY_PATH>/offline-stop, which Caddy looks at on every request (deploy/preview.caddy) before
 # the release. Deploys and rollbacks leave it as it is: stopped, it stays stopped until `start`.
 # The site file must be one that knows it (deployed once since 2026-12-28).
@@ -41,9 +42,15 @@ want() {
 
 case "${1:-}" in
   stop)
+    whole="$(cksum <web/sw/off.js)"
     ssh "$DEPLOY_TARGET" "set -e
       mkdir -p '$STOP' && chmod a+rx '$STOP'
       cat > '$STOP/sw.js.new' && chmod a+r '$STOP/sw.js.new'
+      if [ \"\$(cksum <'$STOP/sw.js.new')\" != '$whole' ]; then
+        rm -f '$STOP/sw.js.new'
+        echo 'the stopping version did not arrive whole: nothing changed, run it again' >&2
+        exit 1
+      fi
       mv '$STOP/sw.js.new' '$STOP/sw.js'" <web/sw/off.js
     want stopped
     ;;
