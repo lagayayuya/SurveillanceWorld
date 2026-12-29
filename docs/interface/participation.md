@@ -793,6 +793,11 @@ a time of day, nor an author who does not sign.
   `NEARLY_EMPTY_MAX`, 2), else `still_there` for a public camera no published or accepted
   on-site row confirms — and `points`, what the task pays now (the game's: « toujours
   là » times the rarity; or every empty line's points).
+- `GET /api/area/kept?insee=`: what a browser keeps of a commune (map.md 1.11): `area`,
+  `build_id`, `list` (the answer above, whole) and `cameras` {id: its sheet as `GET /api/camera`
+  gives it without a session}. Public, the same to everybody, signed in or not: no right, no point
+  waiting, no pseudonym, and of the history only the month of OpenStreetMap's last edit (an author
+  may stop signing, which a copy would not follow). 422 `area`, 404 `unknown_area`.
 - `GET /api/area/history?insee=|dep=&before=YYYY-MM-DD`: `area`, `history` newest first,
   `next`. The camera history's entries (`what`: moved, added, named, shape, direction,
   operator, height, tilt, seen, removed, undone, restored, kept; `status` published, undone
