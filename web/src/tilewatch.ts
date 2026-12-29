@@ -129,13 +129,17 @@ export function tileWatch(load: Loader) {
     tries++;
     for (const [name, file] of wanted) void need(name, file, true);
     const lost = missing(failed);
+    const tiles = missing([...failed].filter((url) => !lost.has(url)));
     failed.clear();
     for (const [id, source] of Object.entries(map.getStyle().sources)) {
       const url = "url" in source ? source.url : undefined;
       const what = url ? lost.get(url) : undefined;
       if (!what) continue;
+      // Its tiles in error first: told again with them so, MapLibre has them « loading » and never
+      // asks for them, nor says any more that the map is ready.
+      const those = tiles.get(url ?? "");
+      if (those && those !== "all") map.refreshTiles(id, those);
       if (what === "all") (map.getSource(id) as { setUrl?(u: string): void })?.setUrl?.(url ?? "");
-      else map.refreshTiles(id, what);
     }
     // Nothing in view was missing after all.
     setTimeout(settle, 300);

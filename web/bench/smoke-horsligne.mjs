@@ -474,6 +474,15 @@ const NOTICE = hook("shell.map-lost");
     "the network back, the bar goes",
     await until(async () => !(await page.locator(hook("shell.offline-bar")).isVisible()), 40_000),
   );
+  check(
+    "and what was missing in sight comes, the map not moved: it is whole",
+    await loaded(page),
+    JSON.stringify(
+      await page.evaluate(() =>
+        Object.keys(window.__map.getStyle().sources).filter((s) => !window.__map.isSourceLoaded(s)),
+      ),
+    ),
+  );
   // Cut under an open page: the light mode comes on with the map there, then another theme.
   await page.evaluate((at) => window.__map.jumpTo({ zoom: 14, center: at }), CAM_AT);
   await loaded(page);
