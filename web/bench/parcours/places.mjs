@@ -73,7 +73,7 @@ export const CI = {
   // p14: a camera answered twice, and a spot with none for the one added twice.
   p14: { change: cam("n9622344410", 48.89776, 2.23997), spot: [2.2421, 48.9003] },
   p16: { change: cam("n2001231961", 48.89653, 2.23917) },
-  p18: { spot: [2.2436, 48.9004], points: 400 },
+  p18: { spot: [2.2414, 48.9009], points: 400 },
   p17: {
     city: { insee: "92026", name: "Courbevoie" },
     spots: [

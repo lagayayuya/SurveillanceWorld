@@ -124,7 +124,8 @@ export class Trail {
 }
 
 /** « pas envoyée », by the camera put down where a send that has not left moves it (the sheet's
- * word on its line): under it, over it when it came from below, whole while the camera is in view. */
+ * word on its line): under it, over it when it came from below, whole while the camera is in view, off
+ * the screen with it. */
 export class Unsent {
   readonly tag = el("span", "mt9", "modifier.unsent");
   /** Half its width, read once a word (0: not drawn yet). */
@@ -150,7 +151,12 @@ export class Unsent {
     const over = o.y - p.y > Math.abs(o.x - p.x);
     const w = mapWidth(this.map);
     const edge = this.half + EDGE;
-    const x = p.x < 0 || p.x > w ? p.x : Math.min(Math.max(p.x, edge), w - edge);
+    const x =
+      p.x < 0
+        ? p.x - this.half
+        : p.x > w
+          ? p.x + this.half
+          : Math.min(Math.max(p.x, edge), w - edge);
     this.tag.style.transform = `translate(${x}px, ${p.y + (over ? -UNSENT : UNSENT)}px) translate(-50%, ${over ? "-100%" : "0"})`;
   }
 }
