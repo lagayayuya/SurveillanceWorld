@@ -310,7 +310,15 @@ test("a server in need is asked again, then left alone", async () => {
   site.wrong = (url) => (url.startsWith("/api/live") ? new Response("", { status: 503 }) : null);
   await keep(city);
   assert.equal(site.asked.filter((a) => a.url.startsWith("/api/live")).length, 3);
-  assert.equal(kept().failed?.why, "network");
+  // « réessayez », not « the network stopped »; what had come waits for that try.
+  assert.equal(kept().failed?.why, "failed");
+  assert.equal((await saved()).length, 1);
+  assert.equal(kept().kept.length, 0);
+  site.wrong = () => null;
+  site.asked = [];
+  await keep(city);
+  assert.equal(kept().kept.length, 1);
+  assert.equal(site.asked.filter((a) => a.range && !a.range.startsWith("bytes=0-")).length, 0);
 });
 
 test("no room: said, and nothing left", async () => {

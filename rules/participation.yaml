@@ -149,6 +149,18 @@ limits:
   # report in a minute or more; it caps what a script can pour into /revue's « Registre ».
   # [TO ADJUST]
   reports_per_minute: 20
+  # A commune's cameras, whole, for the devices that keep it (GET /api/area/kept): two seconds of
+  # work for Paris, a few hundredths for most. One at a time for everyone, without telling readers
+  # apart, on one of the API's 4 database connections: the map and the sheets keep the others.
+  kept:
+    # The next ones wait their turn, holding no thread nor database connection; more than this,
+    # or longer than this many seconds, 503 « busy »: the device asks again by itself, after 1 s,
+    # then 4 (web/src/offline/keep.ts): of eight Paris at once, all are in by then. [TO ADJUST]
+    concurrent: 1
+    waiting: 8
+    wait_s: 5
+    # The Retry-After of a 503, in seconds.
+    retry_after_s: 5
   # The register's search (GET /api/registre/recherche), bounded without telling readers
   # apart (no address is read, DECISIONS 2026-10-10): one cap for everyone, and answers
   # kept a short while.

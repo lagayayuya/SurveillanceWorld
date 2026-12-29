@@ -328,7 +328,8 @@ communes, 1.8 MB for 99 % of them; Bernay 0.6 MB, Montreuil 4.5, Lyon 10, Paris 
   **asked without the session**: the sheets as anyone reads them, without a pseudonym (`api/kept.py`).
 - One cache a copy (`offline/pack.ts`), its mark written last: a copy without it never serves. Read
   by stretches of 512 KB at most, four at once; a network lost or a tab closed halfway, it goes on
-  where it was; « arrêter » leaves nothing; no room is said, and leaves nothing. An error, a part, a
+  where it was; « arrêter » leaves nothing; no room is said, and leaves nothing. The server busy: asked again after 1
+  and 4 s, then « réessayez », which goes on where it was. An error, a part, a
   page in place of a file, an archive replaced meanwhile, another build: nothing of them is kept
   (`offline/keep.ts`). It is said kept once the site's shell is there too.
 - Kept for more than 30 days, or made from another build of the map: made again at the first visit

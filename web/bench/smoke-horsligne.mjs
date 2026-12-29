@@ -69,7 +69,7 @@ const CAM_AT = [2.23925, 48.89724];
 /** The API's part here: what anyone reads of the commune, and who is signed in by its cookie
  * (bench/parcours/p17-keep.mjs has the real one, for what is sent). */
 const NAME = "pseudo-essai";
-const api = { build: BUILD, down: new Set(), off: false };
+const api = { build: BUILD, down: new Set(), off: false, busy: false };
 const LINES = { position: 1, shape: 1, owner: 1, height: 0, direction: 0, tilt: 0 };
 const LIST = {
   area: { insee: CITY, dep: "92", units: [CITY] },
@@ -125,6 +125,11 @@ const site = await offlineServer({
   csp: CSP,
   api: (q, r, url) => {
     if (api.down.has(url.pathname)) return false;
+    if (api.busy && url.pathname === "/api/area/kept") {
+      r.writeHead(503, { "Content-Type": "application/json", "Retry-After": "5" });
+      r.end(JSON.stringify({ error: "busy" }));
+      return true;
+    }
     const signed = /essai=1/.test(q.headers.cookie ?? "");
     let body = ANSWERS[url.pathname]?.(url.searchParams);
     if (url.pathname === "/api/me" && signed)
@@ -887,6 +892,29 @@ const NOTICE = hook("shell.map-lost");
     (await reads(page, hook("commune.keep"), /Pas assez de place/)) &&
       (await until(() => nothing(page))),
     await text(page, hook("commune.keep")),
+  );
+  await c.close();
+
+  // The server busy with other communes: asked again, then said, and gone on with at the next try.
+  c = await browser("busy");
+  ({ page } = await visit(c, `/?insee=${CITY}`));
+  await page.locator(BUTTON).waitFor({ timeout: 30_000 });
+  api.busy = true;
+  site.asked.length = 0;
+  await press(page, BUTTON);
+  const again = await reads(page, hook("commune.keep"), /réessayez/, 30_000);
+  const times = site.asked.filter((a) => a.path === "/api/area/kept").length;
+  const here = Object.values(await packs(page));
+  api.busy = false;
+  site.asked.length = 0;
+  check(
+    "the server busy: asked three times, « réessayez », what came is kept for it",
+    again && times === 3 && here.length === 1 && !here[0].whole && here[0].tiles > 0,
+    `${times}, ${JSON.stringify(here.map((p) => [p.whole, p.tiles]))}`,
+  );
+  check(
+    "and the next try goes on from there",
+    (await keepCity(page)) && Object.keys(await packs(page)).length === 1,
   );
   await c.close();
 

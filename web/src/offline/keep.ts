@@ -78,8 +78,8 @@ export function keepsWith(h: Host): void {
 }
 
 class Stop extends Error {
-  why: Why;
-  constructor(why: Why) {
+  why: Why | "busy";
+  constructor(why: Why | "busy") {
     super(why);
     this.why = why;
   }
@@ -185,10 +185,12 @@ const MAYBE = ["/data/jeu/places/border.json", "/data/jeu/places/streetless.json
 const BLASONS = "/data/blasons";
 
 class Absent extends Error {}
+/** A server in need (too many requests, « busy », a restart): asked again as a lost request is. */
+class Busy extends TypeError {}
 /** A whole, plain answer of this site; nothing of an error, a part, a redirect. */
 async function whole(url: string, signal: AbortSignal, init: RequestInit = {}): Promise<Response> {
   const r = await fetch(url, { ...init, signal });
-  if (r.status === 429 || r.status >= 500) throw new TypeError(`${r.status}`);
+  if (r.status === 429 || r.status >= 500) throw new Busy(`${r.status}`);
   if (r.status === 404) throw new Absent();
   if (r.status !== 200 || r.redirected || r.type !== "basic") throw new Stop("failed");
   return r;
@@ -211,7 +213,8 @@ async function patient<T>(signal: AbortSignal, ask: (s: AbortSignal) => Promise<
     } catch (e) {
       const mute = one.signal.aborted && !signal.aborted;
       if (signal.aborted || !(e instanceof TypeError || mute)) throw e;
-      if (turn >= LATER_MS.length || offline()) throw new Stop("network");
+      if (turn >= LATER_MS.length || offline())
+        throw new Stop(e instanceof Busy && !offline() ? "busy" : "network");
       await new Promise((done) => setTimeout(done, LATER_MS[turn]));
     } finally {
       clearTimeout(timer);
@@ -229,7 +232,7 @@ async function readPiece(plan: Plan, i: number, signal: AbortSignal): Promise<Bl
     headers: { Range: `bytes=${p.from}-${p.from + p.length - 1}` },
     signal,
   });
-  if (r.status === 429 || r.status >= 500) throw new TypeError(`${r.status}`);
+  if (r.status === 429 || r.status >= 500) throw new Busy(`${r.status}`);
   const range = /^bytes (\d+)-(\d+)\/(\d+)$/.exec(r.headers.get("content-range") ?? "");
   if (r.status !== 206 || !range || Number(range[1]) !== p.from) throw new Changed();
   const etag = r.headers.get("etag");
@@ -386,16 +389,18 @@ async function make(w: Wanted, half: Half | null, asked: boolean): Promise<void>
     await readShelf();
     if (asked) void navigator.storage?.persist?.().catch(() => {});
   } catch (e) {
-    const why: Why = noRoom(e)
+    const why = noRoom(e)
       ? "room"
       : e instanceof Stop
         ? e.why
         : e instanceof TypeError || signal.aborted
           ? "network"
           : "failed";
-    // Without network it is taken up again where it was; otherwise nothing is left of it.
-    if (why !== "network" || signal.aborted) await erase(name);
-    if (asked && !signal.aborted) say({ failed: { insee: w.insee, name: w.name, why } });
+    // Without network, or the server busy, it is taken up again where it was; otherwise nothing is
+    // left of it.
+    if ((why !== "network" && why !== "busy") || signal.aborted) await erase(name);
+    const said = why === "busy" ? "failed" : why;
+    if (asked && !signal.aborted) say({ failed: { insee: w.insee, name: w.name, why: said } });
   } finally {
     if (stopping === stop) stopping = null;
     say({ job: null });

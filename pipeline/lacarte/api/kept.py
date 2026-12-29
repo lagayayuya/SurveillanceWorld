@@ -22,9 +22,17 @@ from types import ModuleType
 from typing import Annotated
 
 from fastapi import Query, Request, Response
+from fastapi.responses import JSONResponse
+from starlette.concurrency import run_in_threadpool
 
+from lacarte import participation
 from lacarte.api import areas, asked, game, gametables, hidden, state
+from lacarte.api.registre import Slots
 from lacarte_jeu import points
+
+LIMITS = participation.rules()["limits"]["kept"]
+# Whose turn it is to have a commune worked out: one at a time, the others wait holding nothing.
+turns = Slots(LIMITS["concurrent"], LIMITS["waiting"], float(LIMITS["wait_s"]))
 
 OSM_SQL = """
 SELECT camera_id, to_char(osm_timestamp, 'YYYY-MM'), coalesce(osm_version, 1) > 1 FROM cameras
@@ -138,10 +146,7 @@ def install(api: ModuleType) -> None:
             body = shown_answer(conn, tabs, None if area == 404 else area, box, marks)
         return packed(request, body)
 
-    @r.get("/api/area/kept")
-    def area_kept_route(request: Request, insee: Annotated[str, Query(max_length=5)]) -> Response:
-        """The sheets of a commune's cameras and its panel's list, to be kept on a device. 404 a
-        commune the served tables do not know."""
+    def worked_out(request: Request, insee: str) -> Response:
         with api.pool.connection() as conn:
             tabs = gametables.get(conn)
             area = areas.resolve(areas.index_of(conn, tabs), insee, None)
@@ -151,3 +156,17 @@ def install(api: ModuleType) -> None:
                 api.fail(404, "unknown_area")
             body = kept_answer(conn, tabs, area)
         return packed(request, body)
+
+    @r.get("/api/area/kept")
+    async def area_kept_route(
+        request: Request, insee: Annotated[str, Query(max_length=5)]
+    ) -> Response:
+        """The sheets of a commune's cameras and its panel's list, to be kept on a device. 404 a
+        commune the served tables do not know. 503 busy: too many are asked for at once."""
+        if not await turns.enter():
+            wait = {"Cache-Control": "no-store", "Retry-After": str(LIMITS["retry_after_s"])}
+            return JSONResponse({"error": "busy"}, status_code=503, headers=wait)
+        try:
+            return await run_in_threadpool(worked_out, request, insee)
+        finally:
+            turns.leave()

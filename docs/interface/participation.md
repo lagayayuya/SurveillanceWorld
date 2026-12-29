@@ -863,7 +863,9 @@ a time of day, nor an author who does not sign.
   `build_id`, `list` (the answer above, whole) and `cameras` {id: its sheet as `GET /api/camera`
   gives it without a session}. Public, the same to everybody, signed in or not: no right, no point
   waiting, no pseudonym, and of the history only the month of OpenStreetMap's last edit (an author
-  may stop signing, which a copy would not follow). 422 `area`, 404 `unknown_area`.
+  may stop signing, which a copy would not follow). 422 `area`, 404 `unknown_area`. Worked out one
+  commune at a time (`limits.kept`: Paris is two seconds), the next ones waiting their turn without
+  a database connection, so that nothing else of the site waits; 503 `busy` past that.
 - `GET /api/area/shown?insee=&bbox=w,s,e,n&known=`: which cameras such a copy may still show:
   `marks` {last sign of an id: a mark of the cameras on the map whose id ends so}, `cameras` {the
   same: their ids}, less the parts whose mark is in `known` (« 0:1a2b3c4d,1:… », the last answer's).
