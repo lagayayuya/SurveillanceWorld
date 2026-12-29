@@ -22,6 +22,7 @@
 // the finer ones come: nothing is asked for ahead. The archives' directories of the next two
 // levels are read while the map rests: one trip less before the first tile.
 import type { AddProtocolAction, Map as MlMap } from "maplibre-gl";
+import { spanOf } from "./go/turned.ts";
 import { type Frame, heading, recent, type View } from "./heading.ts";
 import { lite, spares } from "./lite.ts";
 
@@ -291,7 +292,8 @@ export function prefetching(load: Loader, directories: Directories = async () =>
     const { lng, lat } = map.getCenter();
     frames = recent(frames, { t, zoom: map.getZoom(), lng, lat });
     const canvas = map.getCanvas();
-    const h = heading(frames, [canvas.clientWidth, canvas.clientHeight], map.getMaxZoom());
+    const size = spanOf(canvas.clientWidth, canvas.clientHeight, map.getBearing());
+    const h = heading(frames, size, map.getMaxZoom());
     climbing = h ? t : Number.NEGATIVE_INFINITY;
     if (!h || h.zoom < AHEAD_LEVEL || map.getZoom() >= AHEAD_LEVEL || sent) return;
     const archive = (map.getSource(AHEAD) as { url?: string } | undefined)?.url;

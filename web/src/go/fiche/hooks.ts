@@ -17,6 +17,8 @@ export type CameraMap = {
   blur(id: string): void;
   /** The camera is no longer on the map (its add taken back): its focus let go at once. */
   forget(id: string): void;
+  /** How the map is turned to go to `id`: as it is when it was touched there, north up else. */
+  angle(id: string): number;
   /** Frame the focused camera's field in the part of the map the panels leave free. */
   fit(): void;
   /** The focused camera's reaches by estimate and level (identifies, recognises, detects), in

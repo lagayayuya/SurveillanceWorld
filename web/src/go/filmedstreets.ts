@@ -14,6 +14,7 @@ import type {
 import { CITY_FADE, DETAIL_MIN, levelColour } from "../layers.ts";
 import { PUNK_PORTION_WIDTH } from "../streetwidth.ts";
 import { type Box, boxOf, filmedParts, meets, type Pieces } from "./filmed.ts";
+import { holds, shows, type View, viewOf } from "./turned.ts";
 
 const STREETS = "focus-streets";
 const EMPTY: GeoJSON.FeatureCollection = { type: "FeatureCollection", features: [] };
@@ -122,10 +123,10 @@ const within = (a: Box, b: Box): boolean =>
   b[0] <= a[0] && b[1] <= a[1] && b[2] >= a[2] && b[3] >= a[3];
 
 /** Those of `more` all out of `view`, less what `features` has already. */
-function beyond(view: Box, more: GeoJSON.Feature[], features: GeoJSON.Feature[]) {
+function beyond(view: View, more: GeoJSON.Feature[], features: GeoJSON.Feature[]) {
   const line = (f: GeoJSON.Feature) => (f.geometry as GeoJSON.LineString).coordinates;
   const had = new Set(features.map((f) => JSON.stringify(line(f))));
-  return more.filter((f) => !meets(boxOf(line(f)), view) && !had.has(JSON.stringify(line(f))));
+  return more.filter((f) => !shows(view, boxOf(line(f))) && !had.has(JSON.stringify(line(f))));
 }
 
 export class FilmedStreets {
@@ -142,9 +143,9 @@ export class FilmedStreets {
   private leans = false;
   private seen = new Set<string>();
   private read: Box | null = null;
-  /** The part of `read` in view when its tiles were last read with the map at rest, and their level:
+  /** The view its tiles were last read in with the map at rest, and their level:
    * from one to the next the streets are cut elsewhere, and the sidewalks come (tiles.py). */
-  private part: Box | null = null;
+  private part: View | null = null;
   private level = 0;
   private fields: Field[] = [];
   private drawn = "";
@@ -248,7 +249,7 @@ export class FilmedStreets {
 
   private view(): string {
     const b = this.map.getBounds();
-    return `${this.map.getZoom()} ${b.getWest()} ${b.getSouth()}`;
+    return `${this.map.getZoom()} ${this.map.getBearing()} ${b.getWest()} ${b.getSouth()}`;
   }
 
   /** The camera `id` was drawn, and its field meets no way the tiles had: said once they were there.
@@ -265,8 +266,7 @@ export class FilmedStreets {
   }
 
   private inside(fields: Field[]): GeoJSON.Feature[] {
-    const b = this.map.getBounds();
-    const view: Box = [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()];
+    const view = viewOf(this.map);
     this.near(boxOf(fields.flatMap(outer)));
     const out = new Map<Field, GeoJSON.Feature[]>();
     for (const field of fields) out.set(field, this.worked(field, view));
@@ -292,11 +292,11 @@ export class FilmedStreets {
       if (some()) {
         this.verdicts.delete(id);
         // The tiles in view alone are there: of a field that leaves the screen, part is not known.
-        if (!this.unsure && within(box, view) && this.map.getZoom() >= ROADS_WHOLE) {
+        if (!this.unsure && holds(view, box) && this.map.getZoom() >= ROADS_WHOLE) {
           const ways = this.around(box);
           this.known.set(id, { box, ways: ways.length ? ways : this.sidesAround(box) });
         }
-      } else if (!this.unsure && within(middle, view)) this.verdicts.set(id, box);
+      } else if (!this.unsure && holds(view, middle)) this.verdicts.set(id, box);
     }
     // Those out of view are kept, for when they come back; not every place a camera was dragged to.
     const now = new Set(fields.map(keyOf));
@@ -309,13 +309,13 @@ export class FilmedStreets {
    * on their way, or lack its small ways: the most that was found. Of a field partly off screen, that
    * for the part the tiles in view do not have; in view, theirs alone (those of another level lack
    * the sidewalks, or lie beside them: drawn twice). */
-  private worked(field: Field, view: Box): GeoJSON.Feature[] {
+  private worked(field: Field, view: View): GeoJSON.Feature[] {
     const was = this.kept.get(keyOf(field));
     if (was?.whole && was.of === this.reading) return was.features;
     const box = boxOf(outer(field));
     let features = cut(field, this.around(box));
     const late = this.unsure || this.map.getZoom() < ROADS_WHOLE;
-    if (late || !within(box, view)) {
+    if (late || !holds(view, box)) {
       const known = field.id === undefined ? undefined : this.known.get(field.id);
       const before = known && within(box, wider(known.box)) ? cut(field, known.ways) : [];
       const last = was?.features ?? [];
@@ -411,18 +411,18 @@ export class FilmedStreets {
     this.rested = this.view();
     const { read } = this;
     if (!read || !this.fields.length) return;
-    const b = this.map.getBounds();
+    const view = viewOf(this.map);
+    if (!shows(view, read)) return;
     const part: Box = [
-      Math.max(read[0], b.getWest()),
-      Math.max(read[1], b.getSouth()),
-      Math.min(read[2], b.getEast()),
-      Math.min(read[3], b.getNorth()),
+      Math.max(read[0], view.box[0]),
+      Math.max(read[1], view.box[1]),
+      Math.min(read[2], view.box[2]),
+      Math.min(read[3], view.box[3]),
     ];
-    if (part[0] >= part[2] || part[1] >= part[3]) return;
     const level = this.tileLevel();
     const same = this.part && level === this.level;
-    if (same && within(part, this.part as Box) && !this.unsure) return;
-    this.part = part;
+    if (same && holds(this.part as View, part) && !this.unsure) return;
+    this.part = view;
     this.level = level;
     this.gather(read, !same);
     this.drawAll(this.fields);

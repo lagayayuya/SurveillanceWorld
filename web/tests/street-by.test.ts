@@ -6,7 +6,8 @@ import { streetBy } from "../src/go/fiche/street.ts";
 test("the street by a place: read once the map shows it, kept when it no longer does", () => {
   const seen = { view: false, tiles: true };
   const map = {
-    getBounds: () => ({ contains: () => seen.view }),
+    project: () => (seen.view ? { x: 5, y: 5 } : { x: -5, y: 5 }),
+    getCanvas: () => ({ clientWidth: 10, clientHeight: 10 }),
     areTilesLoaded: () => seen.tiles,
   } as unknown as MlMap;
   let near: string | null = "Boulevard de Strasbourg";

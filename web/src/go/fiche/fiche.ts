@@ -35,6 +35,7 @@ import { mountMissing } from "../pages/missing.ts";
 import type { Params } from "../router.ts";
 import type { Crumb } from "../shell.ts";
 import { gaugeSticker, stickerSvg } from "../stickers.ts";
+import { onScreen } from "../turned.ts";
 import type { Ctx, Mounted } from "../views.ts";
 import {
   endSentBut,
@@ -1808,8 +1809,12 @@ export function mount(host: HTMLElement, params: Params, ctx: Ctx): Mounted {
     if (!alive || (view.state.at && !view.addWaits())) return;
     const at = placeOf(view.state.answer) ?? view.state.at;
     if (!at) return;
-    if (mayMove && (!ctx.map.getBounds().contains(at) || ctx.map.getZoom() < DETAIL_MIN))
-      ctx.map.jumpTo({ center: at, zoom: Math.max(ctx.map.getZoom(), 18) });
+    if (mayMove && (!onScreen(ctx.map, at) || ctx.map.getZoom() < DETAIL_MIN))
+      ctx.map.jumpTo({
+        center: at,
+        zoom: Math.max(ctx.map.getZoom(), 18),
+        bearing: cmap.angle(id),
+      });
     view.setState({ at, street: cmap.street(at) });
     settleFrame();
     ready();
@@ -1829,7 +1834,8 @@ export function mount(host: HTMLElement, params: Params, ctx: Ctx): Mounted {
         located(live.properties ?? {}, at);
         // Out of the view: the map goes there, then focuses it.
         if (!mayMove) return;
-        ctx.map.easeTo({ center: at, zoom: Math.max(ctx.map.getZoom(), 18) });
+        const zoom = Math.max(ctx.map.getZoom(), 18);
+        ctx.map.easeTo({ center: at, zoom, bearing: cmap.angle(id) });
         void cmap.focus(id).then(() => alive && lm.update());
       }
     }

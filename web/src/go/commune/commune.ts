@@ -306,7 +306,7 @@ class AreaView extends View<Props, State> {
         e.preventDefault();
         // The step left first: it keeps this panel's place, for Back.
         void ctx.go({ cam: id });
-        if (at) ctx.map.jumpTo({ center: at, zoom: Math.max(ctx.map.getZoom(), 18) });
+        if (at) ctx.map.jumpTo({ center: at, zoom: Math.max(ctx.map.getZoom(), 18), bearing: 0 });
       };
     const figure = (v: string, words: string, sup = "", rest = "") => ({ v, sup, rest, words });
     // No camera, no rank: every commune without one shared the place after the last that has

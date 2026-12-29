@@ -3,7 +3,7 @@
 // In the map's CSS pixels; focus.ts gives the fields' outlines and puts the points on the map.
 
 // Among vertices as far as the farthest one (full circles), labels go to this bearing
-// (degrees clockwise from north) so that they line up like a ruler.
+// (degrees clockwise from the top of the screen) so that they line up like a ruler.
 const LABEL_BEARING = 135;
 const TIE_M = 0.5;
 
@@ -18,7 +18,8 @@ export type LabelRoom = Box & {
   cameras?: Box[];
   size: (lv: number, r: number) => [number, number];
 };
-/** A point of a level's outline: its distance to the camera, in metres, and its bearing. */
+/** A point of a level's outline: its distance to the camera, in metres, and its bearing on the
+ * screen, from the top. */
 export type Vertex = Point & { d: number; bearing: number };
 export type Level = { lv: number; r: number; outline: Vertex[] };
 

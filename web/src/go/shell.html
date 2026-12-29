@@ -24,6 +24,7 @@
 <div class="mctl" role="group" aria-label="{{t.controls}}" data-go="shell.controls" data-go-obstacle="">
 <button type="button" aria-label="{{t.zoomIn}}" onclick="{{zoomIn}}" data-go="shell.zoom-in">+</button>
 <button type="button" aria-label="{{t.zoomOut}}" onclick="{{zoomOut}}" data-go="shell.zoom-out">−</button>
+<button class="nd9" type="button" aria-label="{{t.north}}" hidden="" data-go="shell.north" data-dc-keep=""><svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path class="n" d="M12 2.5L16 12H8z"></path><path d="M12 21.5L8 12h8z"></path></svg></button>
 </div>
 <div class="mlost" role="alert" data-go="shell.map-lost" data-go-obstacle=""><sc-if value="{{lost}}"><div class="feed"><i class="vf tl" aria-hidden="true"></i><i class="vf tr" aria-hidden="true"></i><i class="vf bl" aria-hidden="true"></i><i class="vf br" aria-hidden="true"></i><p>{{t.lost}}<span class="why">{{t.lostWhy}}</span>.</p><button class="bk" type="button" aria-busy="{{asking}}" onclick="{{reload}}" data-go="shell.map-reload">{{t.reload}}</button></div></sc-if></div>
 <div data-go="shell.notes" data-dc-keep=""></div>

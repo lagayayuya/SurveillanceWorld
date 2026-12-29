@@ -3,6 +3,7 @@
 // it. So it is read once the map shows the place, all its tiles in, and kept for when it no longer
 // does.
 import type { Map as MlMap } from "maplibre-gl";
+import { onScreen } from "../turned.ts";
 
 type At = [number, number];
 
@@ -18,7 +19,7 @@ export function streetBy(
   at: At,
 ): string | null | undefined {
   const key = at.map((v) => v.toFixed(6)).join();
-  if (map.getBounds().contains(at) && map.areTilesLoaded()) {
+  if (onScreen(map, at) && map.areTilesLoaded()) {
     read.delete(key);
     read.set(key, street(at));
     if (read.size > KEPT) read.delete(read.keys().next().value as string);

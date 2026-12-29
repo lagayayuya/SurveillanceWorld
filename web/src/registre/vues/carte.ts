@@ -10,7 +10,7 @@
 // hovered one. On leaving, the map loses all it was given and goes back where it was.
 import type { MapMouseEvent, Map as MlMap } from "maplibre-gl";
 import type { Handler, Rich } from "../../go/dc.ts";
-import { handTurns } from "../../go/flat.ts";
+import { handTilts } from "../../go/flat.ts";
 import { etatDepartementLie } from "../collecte.ts";
 import { benefLabel, commune, communeHref, type Donnees } from "../commun.ts";
 import { depNom } from "../corpus.ts";
@@ -179,10 +179,10 @@ const ongletDe = (q: URLSearchParams): "fiche" | "drones" =>
   q.get("onglet") === "fiche" ? "fiche" : "drones";
 
 const reduced = (): boolean => matchMedia("(prefers-reduced-motion: reduce)").matches;
-/** The site's map is flat, north up, and no hand turns it (go/flat.ts): given back so. */
+/** The site's map is flat, and no hand tilts it (go/flat.ts): given back so, north up. */
 const aPlat = (map: MlMap): void => {
-  handTurns(map, false);
   map.easeTo({ pitch: 0, bearing: 0, duration: reduced() ? 0 : MOVE_MS }, NOTRE);
+  handTilts(map, false);
 };
 /** The ticket « Quitter la vue drones » on the map, once the register is closed over the drone
  * view: it flattens the map and takes the volumes away; so does a register page opened again.
@@ -515,7 +515,7 @@ class CarteDrones extends Vue<Props, State> {
     const map = carteDuSite();
     if (!map) return;
     this.map = map;
-    handTurns(map, true);
+    handTilts(map, true);
     map.on("pitchend", this.onPitch);
     map.on("moveend", this.onMove);
     map.on("click", this.onCarte);

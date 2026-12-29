@@ -196,7 +196,7 @@ class Plan extends View<Props, State> {
     const at = this.state.look;
     if (!at || !this.map?.zoomed(at))
       return { href: ctx.href({ insee: place.code }), open: this.nav({ insee: place.code }) };
-    const there = { center: at.center, zoom: at.zoom };
+    const there = { center: at.center, zoom: at.zoom, bearing: 0 };
     const [lng, lat] = at.center;
     return {
       href: ctx.href({}).replace(/(#.*)?$/, hashOf(at.zoom, lat, lng)),

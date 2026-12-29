@@ -227,6 +227,21 @@ body:is(.adding, .moving) #go.go-shell :is(.madd, .mctl, .legb, .attr, .mlost) {
   font: 400 20px var(--font-display);
   text-transform: uppercase;
 }
+/* The compass: there while the map is turned (compass.ts). Its needle's north is full. */
+.go-shell .mctl .nd9 {
+  display: grid;
+  place-items: center;
+  padding: 0;
+}
+.go-shell .nd9 path {
+  fill: var(--field);
+  stroke: var(--action);
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+}
+.go-shell .nd9 .n {
+  fill: var(--action);
+}
 #go.go-shell .madd {
   position: absolute;
   right: 24px;
@@ -695,9 +710,6 @@ body:is(.adding, .moving) #go.go-shell :is(.madd, .mctl, .legb, .attr, .mlost) {
     top: 48px;
     padding: 0 16px;
   }
-  body[data-sheet] .go-shell.go .mctl {
-    right: 12px;
-  }
   body[data-sheet] #go.go-shell.go .madd {
     display: none;
   }
@@ -744,8 +756,13 @@ body:is(.adding, .moving) #go.go-shell :is(.madd, .mctl, .legb, .attr, .mlost) {
     flex: 1 1 auto;
     line-height: 1.3;
   }
-  /* A phone pinches to zoom. */
-  .go-shell.go .mctl {
+  /* A phone pinches to zoom: the compass alone, at the top right of the map. */
+  .go-shell.go .mctl,
+  .go-shell.go[data-panel] .mctl {
+    top: calc(var(--go-bar-h) + 16px);
+    right: 16px;
+  }
+  .go-shell.go .mctl > :not(.nd9) {
     display: none;
   }
   #go.go-shell.go .madd,

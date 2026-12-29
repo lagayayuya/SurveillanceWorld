@@ -167,13 +167,12 @@ export function paddingFollower(
   };
 }
 
-/** The map slides under a fixed point: no inertia, a pinch around that point (two fingers zoom
- * without moving what stands there), no zoom by a double tap (each tap brings its point there).
+/** The map slides under a fixed point: no inertia, a pinch around that point (two fingers zoom and
+ * turn without moving what stands there), no zoom by a double tap (each tap brings its point there).
  * Returns the undo. */
 export function slideMode(map: MlMap): () => void {
   map.dragPan.enable({ maxSpeed: 0, deceleration: 1e6 });
   map.touchZoomRotate.enable({ around: "center" });
-  map.touchZoomRotate.disableRotation();
   map.doubleClickZoom.disable();
   return () => {
     map.dragPan.enable();

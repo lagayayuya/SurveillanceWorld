@@ -9,14 +9,14 @@ register("./index-flag-hooks.mjs", import.meta.url);
 const { FilmedStreets, laneClass, roadClass } = await import("../src/go/filmedstreets.ts");
 
 type Line = [number, number][];
-/** A map of one street per tile, 0.01° wide, seen 0.004° around where it stands. */
+/** A map of one street per tile, 0.01° wide, seen 0.004° around where it stands: 8 × 8 px. */
 function fakeMap() {
   let at = 0;
   const heard = new Map<string, (() => void)[]>();
   const drawn = { features: [] as GeoJSON.Feature[], sets: 0, reads: 0 };
   /** The streets' tiles have none here (« bare »), or are still on their way; `way`: what the
    * basemap's road is ("none": it has none). */
-  const world = { bare: false, loaded: true, zoom: 15, way: "residential", moving: false };
+  const world = { bare: false, loaded: true, zoom: 15, way: "residential", moving: false, turn: 0 };
   const tile = (x: number) => Math.floor(x / 0.01);
   const at0 = (t: number, share: number): [number, number] => [(t + share) * 0.01, 0];
   return {
@@ -40,12 +40,20 @@ function fakeMap() {
         type,
         (heard.get(type) ?? []).filter((g) => g !== f),
       ),
-    getBounds: () => ({
-      getWest: () => at - 0.004,
-      getEast: () => at + 0.004,
-      getSouth: () => -0.004,
-      getNorth: () => 0.004,
-    }),
+    getBounds: () => {
+      const a = (world.turn * Math.PI) / 180;
+      const r = 0.004 * (Math.abs(Math.cos(a)) + Math.abs(Math.sin(a)));
+      const [getWest, getEast] = [() => at - r, () => at + r];
+      return { getWest, getEast, getSouth: () => -r, getNorth: () => r };
+    },
+    getBearing: () => world.turn,
+    getCanvas: () => ({ clientWidth: 8, clientHeight: 8 }),
+    unproject: ([px, py]: [number, number]) => {
+      const a = (world.turn * Math.PI) / 180;
+      const [x, y] = [(px - 4) / 1000, (4 - py) / 1000];
+      const turned = [x * Math.cos(a) + y * Math.sin(a), y * Math.cos(a) - x * Math.sin(a)];
+      return { toArray: () => [at + turned[0], turned[1]] };
+    },
     querySourceFeatures: (source: string) => {
       const road = { kind: "minor_road", kind_detail: world.way };
       const line = [
@@ -111,6 +119,28 @@ test("a field drawn before the map is there: its streets once the map rests", ()
   m.go(0.005);
   m.rest();
   assert.deepEqual(m.drawn.features.map(ours), [true]);
+});
+
+test("the map turned, a camera beside the screen is not said to film no way", () => {
+  const m = fakeMap();
+  const s = streets(m);
+  Object.assign(m.world, { bare: true, way: "none", turn: 45 });
+  const [x, y, r] = [0.005, 0.005, 0.0002];
+  const ring: Line = [
+    [x - r, y - r],
+    [x + r, y - r],
+    [x + r, y + r],
+    [x - r, y - r],
+  ];
+  // In the box around the screen, not on it: its tiles are not there.
+  m.rest();
+  s.drawAll([{ id: "a", pieces: [[ring]] }]);
+  m.rest();
+  assert.equal(s.missed("a"), false);
+  m.go(0.005);
+  m.rest();
+  s.drawAll([{ id: "a", pieces: [[ring.map(([a, b]) => [a, b - y])]] }]);
+  assert.equal(s.missed("a"), true);
 });
 
 test("at rest nothing is read again, but what comes into view", () => {

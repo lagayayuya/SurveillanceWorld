@@ -280,7 +280,7 @@ export class Participation {
     const at = takeUpAdd(pseudonym(this.me), refusal.items);
     if (!at) return;
     this.queue.forgetRefusal(camera);
-    this.map.jumpTo({ center: at, zoom: Math.max(this.map.getZoom(), 19) });
+    this.map.jumpTo({ center: at, zoom: Math.max(this.map.getZoom(), 19), bearing: 0 });
     this.hooks.startAdd();
   }
 

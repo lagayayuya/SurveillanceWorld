@@ -5428,6 +5428,7 @@
   "go.shell.controls": "Commandes de la carte",
   "go.shell.zoom_in": "Zoomer",
   "go.shell.zoom_out": "Dézoomer",
+  "go.shell.north": "Remettre le nord en haut",
   "go.shell.attr.day": "données du {day}",
   "go.shell.attr.basemap": "Protomaps",
   "go.shell.attr.osm": "© les contributeurs d’OpenStreetMap, ODbL",

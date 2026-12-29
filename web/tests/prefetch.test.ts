@@ -138,6 +138,7 @@ test("a zoom in: the streets of the level it is going to asked for on the way, t
     },
     getCanvas: () => ({ clientWidth: 1440, clientHeight: 900 }),
     getCenter: () => ({ lng: 2.35, lat: 48.86 }),
+    getBearing: () => 0,
     getZoom: () => zoom,
     getMaxZoom: () => 20,
     getStyle: () => ({

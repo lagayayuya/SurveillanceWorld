@@ -33,6 +33,7 @@ export const CI = {
       p14: own(14),
       p16: own(16),
       p17: own(17),
+      p18: own(18),
       team: "rev",
       reviewer: "rvw",
     };
@@ -72,6 +73,7 @@ export const CI = {
   // p14: a camera answered twice, and a spot with none for the one added twice.
   p14: { change: cam("n9622344410", 48.89776, 2.23997), spot: [2.2421, 48.9003] },
   p16: { change: cam("n2001231961", 48.89653, 2.23917) },
+  p18: { spot: [2.2436, 48.9004], points: 400 },
   p17: {
     city: { insee: "92026", name: "Courbevoie" },
     spots: [
@@ -104,6 +106,7 @@ const WRITERS = {
     },
     p14: { change: cam("n13932131994", 48.8749, 2.34443), spot: [3.1302, 46.1168] },
     p16: { change: cam("n8998627697", 48.87835, 2.34495) },
+    p18: { spot: [3.1272, 46.1168], points: 400 },
     p17: {
       spots: [
         [0.5962, 49.0893],
@@ -130,6 +133,7 @@ const WRITERS = {
     },
     p14: { change: cam("n12657485431", 48.87649, 2.34418), spot: [3.3547, 46.1397] },
     p16: { change: cam("n8986014320", 48.87735, 2.34935) },
+    p18: { spot: [3.3517, 46.1397], points: 400 },
     p17: {
       spots: [
         [0.5962, 49.0872],
@@ -151,9 +155,9 @@ export function france(format) {
     // The département that is its own city is named once in the breadcrumb.
     oneName: "Paris",
     wide: { zoom: 5.5, at: [2.5, 46.8] },
-    // (p14 and p17 read no total: they may share p08's account; p16 reads one no other moves, p11's)
+    // (p14, p17 and p18 read no total: they may share others'; p16 reads one no other moves, p11's)
     accounts: () => ({
-      ...{ p5, p6, p7, p8, p11, p12, p14: p8, p16: p11, p17: p8 },
+      ...{ p5, p6, p7, p8, p11, p12, p14: p8, p16: p11, p17: p8, p18: p6 },
       team: "rev",
       reviewer: "rvw",
     }),
