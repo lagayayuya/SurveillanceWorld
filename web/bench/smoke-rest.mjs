@@ -300,10 +300,26 @@ async function zooms(browser) {
   ]) {
     await page.evaluate(([zoom, move]) => window.__map[move]({ zoom, duration: 600 }), [z, how]);
     const seen = await streets(page);
+    // Of a field that leaves the screen, what was found farther out is kept there: a page opened
+    // here has not read it (go/filmedstreets.ts worked). None of it shows.
+    const more = seen.filter((piece) => !opened[z].includes(piece));
+    const shown = await page.evaluate((pieces) => {
+      const b = window.__map.getBounds();
+      return pieces.filter((piece) => {
+        const line = JSON.parse(piece.slice(piece.indexOf(" ")));
+        const [xs, ys] = [line.map((p) => p[0]), line.map((p) => p[1])];
+        return (
+          Math.max(...xs) >= b.getWest() &&
+          Math.min(...xs) <= b.getEast() &&
+          Math.max(...ys) >= b.getSouth() &&
+          Math.min(...ys) <= b.getNorth()
+        );
+      }).length;
+    }, more);
     check(
       `an added camera's streets, to z${z} by ${how}: those of a page opened there`,
-      seen.join() === opened[z].join(),
-      `${seen.length} pieces for ${opened[z].length}`,
+      shown === 0 && opened[z].every((piece) => seen.includes(piece)),
+      `${seen.length} pieces for ${opened[z].length}, ${more.length} more off the screen, ${shown} on it`,
     );
   }
   check("closer and back: no page error", errors.length === 0, errors.join(" | ").slice(0, 300));
