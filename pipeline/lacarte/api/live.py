@@ -9,6 +9,7 @@ snap and viewshed run unchanged.
 
 from __future__ import annotations
 
+import json
 import math
 from dataclasses import dataclass, replace
 
@@ -211,6 +212,36 @@ def shown_bands(f: dict | None) -> list[dict]:
             "properties": {"lv": levels[b["level"]], "b": b["band"],
                            "r": optics.label_m(b["reach_m"])},
         })  # fmt: skip
+    return out
+
+
+# A field told from afar: this close to the real one, m; its points to the metre; and of at most so
+# many bytes, its strongest levels left out first (the whole field is asked for closer in).
+FAR_M = 4.0
+FAR_DIGITS = 5
+FAR_BYTES = 1500
+
+
+def far_field(bands: dict) -> list[list]:
+    """A stored field (shown_bands) as the map from afar has it: [estimate, level, rings] for each
+    polygon, the weakest level first."""
+    out = []
+    for f in sorted(bands["features"], key=lambda f: (f["properties"]["lv"], f["properties"]["b"])):
+        geom = shapely.geometry.shape(f["geometry"])
+        if geom.is_empty:
+            continue
+        # In metres, near enough at this size.
+        ky = 111_320.0
+        by = np.array([ky * math.cos(math.radians(geom.bounds[1])), ky])
+        flat = shapely.transform(geom, lambda xy, by=by: xy * by)
+        for p in shapely.get_parts(shapely.simplify(flat, FAR_M)):
+            rings = [
+                np.round(np.asarray(r.coords) / by, FAR_DIGITS).tolist()
+                for r in (p.exterior, *p.interiors)
+            ]
+            out.append([f["properties"]["b"], f["properties"]["lv"], rings])
+    while len(json.dumps(out, separators=(",", ":"))) > FAR_BYTES and out[-1][1] > 1:
+        out = [q for q in out if q[1] < out[-1][1]]
     return out
 
 

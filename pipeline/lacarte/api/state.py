@@ -452,16 +452,16 @@ def live_features(
     """The cameras in `bbox` whose drawn appearance differs from the tiles': added (kind,
     position, name), moved (the new position, `from` the tiles'), reshaped (their pictogram
     or field), removed (whichever way, and nothing else said of it); with who films
-    (`o`, the tiles' code) and the stored field (`bands`) when it is drawn, unless `points` asks
-    for the places alone (the map from afar, where no field is drawn). The client masks the
-    tiles' feature by id and draws this one."""
+    (`o`, the tiles' code) and the stored field (`bands`) when it is drawn; with `points` (the map
+    from afar, where the streets it films are coloured, not the field) its simplified field
+    instead (`far`, live.far_field). The client masks the tiles' feature by id and draws this
+    one."""
     w, s, e, n = bbox
     ids = [r[0] for r in conn.execute(
         LIVE_SQL.format(env=ENVELOPE, off=hidden.OFF.format(c="c.camera_id")),
         (w, s, e, n, w, s, e, n, limit))]  # fmt: skip
     states = effective_many(conn, ids)
-    bands = {} if points else stored_bands(
-        conn, [c for c, st in states.items() if st["geometry"]])  # fmt: skip
+    bands = stored_bands(conn, [c for c, st in states.items() if st["geometry"]])
     tiles = {r[0]: (r[1], r[2]) for r in conn.execute(
         "SELECT camera_id, ST_X(geom), ST_Y(geom) FROM cameras WHERE camera_id = ANY(%s)",
         (sorted(states),))}  # fmt: skip
@@ -478,8 +478,10 @@ def live_features(
                  "o": OP_CODE.get(st["lines"]["owner"]["value"] or "unknown", "unk")}  # fmt: skip
         if st["moved"] and cam in tiles:
             props["from"] = list(live.to_lonlat(*tiles[cam]))
-        if cam in bands:
+        if cam in bands and not points:
             props["bands"] = bands[cam]
+        elif cam in bands and (far := live.far_field(bands[cam])):
+            props["far"] = far
         out.append({"type": "Feature",
                     "geometry": {"type": "Point", "coordinates": [lon, lat]},
                     "properties": props})  # fmt: skip
@@ -753,8 +755,8 @@ def install(api: ModuleType) -> None:
     @r.get("/api/live")
     def living_layer(bbox: Annotated[str, Query(max_length=100)], points: bool = False):
         """The living layer in a view (the map from the proposals' zoom): a FeatureCollection
-        of the cameras whose drawn appearance differs from the tiles'; `points`: without their
-        fields (from the zoom where a camera is a dot)."""
+        of the cameras whose drawn appearance differs from the tiles'; `points`: their
+        fields simplified (from afar, for the streets they film)."""
         box = bbox_of(bbox, api.BBOX_MAX_DEG2)
         if box is None:
             api.fail(422, "bbox")

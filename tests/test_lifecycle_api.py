@@ -2,12 +2,15 @@
 and lacarte.api.state): published on receipt, a deletion waits, undone and published again
 by the author or the team, the effective state, the living layer, the history."""
 
+import json
 import re
 import uuid
 
 import psycopg
 import pytest
 import sessions
+import shapely
+import shapely.geometry
 import test_api_app
 from fastapi.testclient import TestClient
 from sessions import headers
@@ -143,16 +146,30 @@ def test_a_change_is_published_on_receipt_and_a_deletion_waits(client, cams, bui
     assert ok(r4)["status"] == "published" and db_row(pg_dsn, u4)[4] is None
 
 
-def test_from_afar_the_living_layer_gives_places_alone(client, cams, build_id):
-    """`points=1` (the map where a camera is a dot): the same cameras, without their fields."""
+def test_from_afar_the_living_layer_gives_simplified_fields(client, cams, build_id):
+    """`points=1` (the map from afar): the same cameras, their fields simplified, 4 m from the real
+    ones at most, for the streets they film."""
     at = lonlat(cams[1])
     _, cam = add(client, build_id, (at[0] + 0.0004, at[1]))
     bbox = bbox_around(*at)
     near = ok(client.get("/api/live", params={"bbox": bbox}))["features"]
     far = ok(client.get("/api/live", params={"bbox": bbox, "points": 1}))["features"]
     assert any("bands" in f["properties"] for f in near)
-    for f in near:
-        f["properties"].pop("bands", None)
+    for f, g in zip(near, far, strict=True):
+        bands, said = f["properties"].pop("bands", None), g["properties"].pop("far", None)
+        assert (bands is None) == (said is None)
+        if said is None:
+            continue
+        assert len(json.dumps(said, separators=(",", ":"))) <= 1500
+        for b in {q[0] for q in said}:
+            whole = [shapely.geometry.shape(q["geometry"]) for q in bands["features"]
+                     if (q["properties"]["b"], q["properties"]["lv"]) == (b, 1)]  # fmt: skip
+            mine = [shapely.Polygon(r[0], r[1:]) for e, lv, r in said if (e, lv) == (b, 1)]
+            metres = [
+                shapely.transform(shapely.union_all(g), lambda xy: xy * (111_320 * 0.66, 111_320))
+                for g in (mine, whole)
+            ]
+            assert metres[0].hausdorff_distance(metres[1]) < 5
     assert far == near and cam in {f["properties"]["c"] for f in far}
 
 
