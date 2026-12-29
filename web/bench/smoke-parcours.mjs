@@ -35,6 +35,7 @@ const FILES = {
   15: "p15-next-door",
   16: "p16-delete",
   17: "p17-keep",
+  18: "p18-rename",
 };
 const AFTER = { 10: 9 };
 /** A journey that hangs does not hang the run. */

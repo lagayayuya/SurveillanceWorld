@@ -800,12 +800,11 @@ try {
     }
     return absent ? n === 0 : n > 0;
   };
-  /** Another name, by its pencil: written, or drawn again until it differs (« garder »). */
-  const nameIt = async (written = null) => {
+  /** Another name, written by its pencil (« renommer »). */
+  const nameIt = async (written) => {
     await tap(page6, page6.locator(hook("ajouter.rename")));
     await page6.waitForSelector(hook("noms.input"), { timeout: 10000 });
-    if (written) await page6.fill(hook("noms.input"), written);
-    else await tap(page6, page6.locator(hook("noms.another")));
+    await page6.fill(hook("noms.input"), written);
     await tap(page6, page6.locator(hook("noms.keep")));
     await page6.waitForSelector(hook("noms.dialog"), { state: "detached", timeout: 10000 });
   };
@@ -998,14 +997,14 @@ try {
     await startAdd(page6, ADD.near);
     await placeValidated(page6);
     const firstDrawn = await said(page6, "ajouter.name");
-    await nameIt();
+    await nameIt("Essai Voisin");
     const other = await said(page6, "ajouter.name");
-    check("add: « un autre » shows another name", other !== firstDrawn, `${firstDrawn} ${other}`);
+    check("add: the name written is shown", other !== firstDrawn, `${firstDrawn} ${other}`);
     await tap(page6, page6.locator(hook("ajouter.send")));
     await newSheet(page6);
     await waitFor("the add beside a camera", async () => (await adds()).length === 3);
     beside = (await adds()).find((c) => ![full.uuid, alone.uuid].includes(c.uuid));
-    await nameStored("« un autre », kept", other, beside, other);
+    await nameStored("written beside a camera", other, beside, "Essai Voisin");
     check(
       "add: « non, une autre » sends, the camera kept in near",
       beside.payload.near.includes(ADD.nearCamera),

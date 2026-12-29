@@ -4,10 +4,10 @@
 // « valider » where no camera is near goes straight on to what is seen, where one is near
 // « déjà sur la carte ? » lists it (a row opens its sheet, « non, une autre → » goes on); what is
 // seen (the six lines, the gauge dashed as they are answered, the foot « n infos +points »);
-// « envoyer » asks the name (« garder », « ↻ un autre », « écrire le mien → », a refused name
-// kept out), then posts the add carrying the name and the point under the pin, its answers, and
-// opens the new camera's sheet. A camera's sheet shows « renommer » only when its rights allow,
-// the API's verdict said in the dialog. No horizontal overflow on a phone, 44 px targets, fields
+// the name's window (one button « renommer », a refused name kept out; a person's name: the field
+// gives way to what happens to it, « compris »); « envoyer » posts the add carrying the name and
+// the point under the pin, its answers, and opens the new camera's sheet. A camera's sheet shows
+// « renommer » only when its rights allow, the API's verdict said in the dialog. No horizontal overflow on a phone, 44 px targets, fields
 // 16 px, the page not zoomed; axe-core WCAG 2.2 A/AA. Selects by data-go hooks only. WebKit on a
 // phone, Chromium wide, Firefox on a phone's size (clicks).
 //   node bench/smoke-ajouter.mjs [--browser webkit|chromium|firefox] [--port 4681]
@@ -1095,7 +1095,7 @@ try {
     };
     await rename();
     check(
-      "the name's pencil: one window, the name shown in its field, selected, « effacer », « garder », « ↻ un autre »",
+      "the name's pencil: one window, the name shown in its field, selected, « effacer », one button « renommer », no « un autre »",
       !!first &&
         (await field()) === first &&
         (await page.evaluate(() => {
@@ -1106,31 +1106,29 @@ try {
             e.selectionEnd === e.value.length
           );
         })) &&
-        (await page.locator(hook("noms.keep")).count()) === 1 &&
-        (await page.locator(hook("noms.another")).count()) === 1 &&
-        (await page.locator(hook("noms.clear")).count()) === 1,
+        (await text(page, hook("noms.keep"))) === "renommer" &&
+        (await page.locator(hook("noms.another")).count()) === 0 &&
+        (await page.locator(hook("noms.clear")).count()) === 1 &&
+        // As wide as the window's own words.
+        (await page.evaluate(() => {
+          const wide = (h) =>
+            document.querySelector(`[data-go='${h}']`).getBoundingClientRect().width;
+          return Math.abs(wide("noms.keep") - wide("noms.why")) <= 1;
+        })),
       `${first} / ${await field()}`,
     );
     await phoneChecks(page, "the name");
     await axe(page, "the name's dialog");
     await shot(page, "3-name");
-    await tap(page, hook("noms.another"));
-    await settle(page);
-    const second = await field();
-    check(
-      "« ↻ un autre » draws another name",
-      !!second && second !== first,
-      `${first} → ${second}`,
-    );
     await tap(page, hook("noms.clear"));
     await settle(page, 200);
     check(
-      "« effacer » empties the field, the focus in it; « garder » waits",
+      "« effacer » empties the field, the focus in it; « renommer » waits",
       (await field()) === "" &&
         (await page.evaluate(() => document.activeElement?.dataset.go)) === "noms.input" &&
         (await page.getAttribute(hook("noms.keep"), "aria-disabled")) === "true",
     );
-    // The same with a name being typed, the caret in the field: emptied, typed again, drawn again.
+    // The same with a name being typed, the caret in the field: emptied, typed again.
     const typing = [];
     await page.keyboard.type("Bonjour");
     typing.push(await field());
@@ -1139,20 +1137,10 @@ try {
     typing.push(await field(), await text(page, hook("noms.count")));
     await page.keyboard.type("ab");
     typing.push(await field());
-    await page.focus(hook("noms.input"));
-    await tap(page, hook("noms.another"));
-    await settle(page, 200);
-    const drawn = await field();
-    await page.focus(hook("noms.input"));
-    await page.keyboard.press("End");
-    await page.keyboard.type("x");
     check(
-      "typed, « effacer »: the field empty; typed again: that alone; « ↻ un autre »: the name drawn, whole",
-      typing.join("|") === "Bonjour||0 / 24|ab" &&
-        /^\S.{4,}$/.test(drawn) &&
-        !/^ab|Bonjour/.test(drawn) &&
-        (await field()) === `${drawn}x`,
-      `${typing.join("|")} / ${drawn} / ${await field()}`,
+      "typed, « effacer »: the field empty; typed again: that alone",
+      typing.join("|") === "Bonjour||0 / 24|ab",
+      typing.join("|"),
     );
     // A name written: refused as the API refuses it, kept out.
     await page.fill(hook("noms.input"), "x1");
@@ -1232,13 +1220,39 @@ try {
       );
       await rename();
     }
-    await tap(page, hook("noms.another"));
-    await settle(page);
-    const kept = await field();
+    // A name that may be a person's, the camera not sent: the window says what will happen, not
+    // that anything has been sent.
+    const before3 = posts.length;
+    await page.fill(hook("noms.input"), "La Martine");
+    await tap(page, hook("noms.keep"));
+    await page.waitForSelector(hook("noms.sent"), { timeout: 5000 });
+    check(
+      "a person's name on a camera not sent: « nom à vérifier », nothing posted, « compris » focused",
+      (await page.getAttribute(hook("noms.dialog"), "aria-label")) === "nom à vérifier" &&
+        /La Martine.*Il sera envoyé avec la caméra\./.test(
+          (await text(page, hook("noms.sent"))) ?? "",
+        ) &&
+        (await page.locator(hook("noms.input")).count()) === 0 &&
+        (await page.evaluate(() => document.activeElement?.dataset.go)) === "noms.ok" &&
+        posts.length === before3,
+      `${await text(page, hook("noms.sent"))}`,
+    );
+    await axe(page, "a name to check, on the add");
+    await shot(page, "3-name-to-check");
+    await tap(page, hook("noms.ok"));
+    await page.waitForSelector(hook("noms.dialog"), { state: "detached", timeout: 5000 });
+    check(
+      "« compris »: the add still there, the focus on the name's pencil",
+      (await page.locator(hook("ajouter.lines")).count()) === 1 &&
+        (await page.evaluate(() => document.activeElement?.dataset.go)) === "ajouter.rename",
+    );
+    await rename();
+    const kept = "Essai Neuf";
+    await page.fill(hook("noms.input"), kept);
     await tap(page, hook("noms.keep"));
     await page.waitForSelector(hook("noms.dialog"), { state: "detached", timeout: 5000 });
     check(
-      "« garder »: the sheet of the add says the name kept",
+      "« renommer »: the sheet of the add says the name written",
       (await text(page, hook("ajouter.name"))) === kept && kept !== first,
       `${kept} / ${await text(page, hook("ajouter.name"))}`,
     );
@@ -2836,6 +2850,9 @@ try {
         extra: { rights },
         contribution: (body, json) => {
           if (verdict === "link") return json(422, { error: "name_link" });
+          if (verdict === "failed") return json(500, { error: "x" });
+          if (verdict === "refused")
+            return json(200, { uuid: body.uuid, status: "refused", new: false });
           if (verdict === "rights") return json(403, { error: "rename_needs_change" });
           if (verdict === "held") return json(200, { uuid: body.uuid, status: "held", new: false });
           return json(200, { uuid: body.uuid, status: "published", new: true });
@@ -2863,7 +2880,8 @@ try {
       (await page.inputValue(hook("noms.input"))) === (await text(page, hook("fiche.name"))) &&
         /3 à 24/.test((await text(page, hook("noms.rule"))) ?? "") &&
         (await text(page, hook("noms.count")))?.endsWith("/ 24") &&
-        (await page.locator(hook("noms.another")).count()) === 1,
+        (await text(page, hook("noms.keep"))) === "renommer" &&
+        (await page.locator(hook("noms.another")).count()) === 0,
     );
     await shot(page, "7-rename");
     await phoneChecks(page, "renaming");
@@ -2871,7 +2889,8 @@ try {
     for (const [v, want, label] of [
       ["link", /pas de lien/, "a name the API refuses: the rule in the way"],
       ["rights", /pas permis/, "a rename the rights refuse: said"],
-      ["held", /retenu/, "a name held for a look: said"],
+      ["failed", /n’est pas envoyé/, "a failure: said, the field kept"],
+      ["refused", /Ce nom est refusé/, "a name the team refused: said, the field kept"],
     ]) {
       verdict = v;
       await page.fill(hook("noms.input"), "Essai Neuf");
@@ -2916,7 +2935,61 @@ try {
     await settle(page, 400);
     await tap(page, hook("fiche.rename"));
     await page.waitForSelector(hook("noms.input"), { timeout: 5000 });
+    // A name the team has to look at: it has been taken, the field gives way.
+    verdict = "held";
+    const camera = await text(page, hook("fiche.name"));
+    for (const way of ["compris", "✕", "Escape"]) {
+      await tap(page, hook("fiche.rename"));
+      await page.waitForSelector(hook("noms.input"), { timeout: 5000 });
+      await page.fill(hook("noms.input"), "La Martine");
+      await tap(page, hook("noms.keep"));
+      await page.waitForSelector(hook("noms.sent"), { timeout: 5000 }).catch(() => {});
+      if (way === "compris") {
+        const said = (await text(page, hook("noms.sent"))) ?? "";
+        check(
+          "a name held: « nom envoyé », the name, who looks at it, the name the camera keeps",
+          (await page.getAttribute(hook("noms.dialog"), "aria-label")) === "nom envoyé" &&
+            (await text(page, `${hook("noms.dialog")} h2`)) === "nom envoyé" &&
+            said.startsWith("La Martine") &&
+            /L’équipe le regarde avant qu’il s’affiche\. D’ici là, la caméra garde son nom\s:/.test(
+              said,
+            ) &&
+            said.endsWith(`${camera}.`) &&
+            (await page.locator(hook("noms.input")).count()) === 0 &&
+            (await page.locator(hook("noms.keep")).count()) === 0,
+          said,
+        );
+        check(
+          "« compris » has the focus and the sentence with it",
+          (await page.evaluate(() => document.activeElement?.dataset.go)) === "noms.ok" &&
+            (await page.getAttribute(hook("noms.ok"), "aria-describedby")) ===
+              (await page.getAttribute(hook("noms.sent"), "id")),
+        );
+        await phoneChecks(page, "a name sent");
+        await axe(page, "a name sent");
+        await shot(page, "8-name-sent");
+        if (device === "phone") {
+          await page.setViewportSize({ width: 320, height: 568 });
+          await settle(page, 400);
+          await phoneChecks(page, "a name sent, at 320");
+          await shot(page, "8-name-sent-320");
+          await page.setViewportSize(PHONE.viewport);
+          await settle(page, 400);
+        }
+        await tap(page, hook("noms.ok"));
+      } else if (way === "✕") await tap(page, hook("noms.close"));
+      else await page.keyboard.press("Escape");
+      await settle(page, 600);
+      check(
+        `${way}: the window closed, the sheet under it, the focus on the pencil`,
+        (await page.locator(hook("noms.dialog")).count()) === 0 &&
+          (await page.locator(hook("fiche.name")).count()) === 1 &&
+          (await page.evaluate(() => document.activeElement?.dataset.go)) === "fiche.rename",
+      );
+    }
     verdict = "taken";
+    await tap(page, hook("fiche.rename"));
+    await page.waitForSelector(hook("noms.input"), { timeout: 5000 });
     await page.fill(hook("noms.input"), "Essai Neuf");
     await tap(page, hook("noms.keep"));
     await page.waitForSelector(hook("noms.dialog"), { state: "detached", timeout: 5000 });
