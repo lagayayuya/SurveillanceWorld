@@ -4,7 +4,7 @@
 // stands. A press opens its sheet. While the sheet is open the draft's own drawing does it, its
 // field with it (standing.ts, carte.ts: `drawsIt`). A camera added that has not left either: no
 // map holds it, this drawing is all there is of it, its sheet open or not. Without network
-// (offline/), a dashed frame around it and « partira avec le réseau » (board G-Sansreseau-tel).
+// (offline/), a dashed frame around it and « envoi au retour du réseau » (board G-Sansreseau-tel).
 import type { Map as MlMap } from "maplibre-gl";
 import { t } from "../../i18n.ts";
 import { DETAIL_MIN } from "../../layers.ts";

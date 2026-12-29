@@ -6893,7 +6893,7 @@
   "go.shell.waiting": "{n} en attente →",
   "go.shell.map_unkept": "Cette partie de la carte n’est pas gardée",
   "go.shell.map_kept": "voir {name}",
-  "go.fiche.waiting.network": "partira avec le réseau",
+  "go.fiche.waiting.network": "envoi au retour du réseau",
   "go.horsligne.keep": "garder hors ligne",
   "go.horsligne.keep_short": "garder",
   "go.horsligne.keep_label": "Garder {name} hors ligne",

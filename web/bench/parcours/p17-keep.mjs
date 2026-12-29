@@ -98,7 +98,7 @@ export default async function (j) {
     j.ok(await me.reads(BAR, /hors ligne/), "« hors ligne » is said", await me.text(BAR));
     const added = [await add(me, "the first, without network")];
     j.ok(
-      await me.reads(go("shell.panel"), /partira avec le réseau|pas encore envoyé/i),
+      await me.reads(go("shell.panel"), /envoi au retour du réseau|pas encore envoyé/i),
       "its sheet says that it waits",
       await me.text(go("shell.panel")),
     );

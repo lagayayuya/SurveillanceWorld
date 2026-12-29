@@ -158,7 +158,7 @@ the answers about the camera it creates naming it by its id.
   An add that waits on the device (offline, the day's limit, a session that has ended) has its sheet
   all the same (`fiche.ts addWaits`: its name, its lines « pas envoyée », why, « annuler »), its
   sticker on the map (`waiting.ts`); it leaves by itself, then its points are played. Without
-  network its sticker stands in dashes and its sheet says « partira avec le réseau » (map.md 1.11).
+  network its sticker stands in dashes and its sheet says « envoi au retour du réseau » (map.md 1.11).
   Refused then,
   its sheet says why; « reprendre » opens the add where it was. Benches:
   `smoke-ajouter.mjs`, `smoke-formats-add.mjs` (every touch format, sideways too).

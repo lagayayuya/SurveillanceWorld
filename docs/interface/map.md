@@ -425,7 +425,7 @@ Benches `smoke-horsligne.mjs`, `smoke-parcours.mjs` (17); tests `tests/offline-*
 | What waits: its points | not shown where the commune or the game's tables are not known | they would be guessed |
 | Nothing for a copy being made, stopped, refused | « 2 sur 4 Mo », « arrêter »; « Le réseau s'est arrêté. « garder » reprend où c'en était. », « Pas assez de place dans cet appareil. », « Rien ne peut être gardé pour l'instant. », « La commune n'a pas pu être gardée : réessayez. », « aucune commune de ce nom », « la recherche ne répond pas » (the search's) | a gesture that fails without a word is taken for done |
 | Outside the kept commune: not drawn | `.mlost`'s frame: « Cette partie de la carte n'est pas gardée », « voir Bernay » | never a blank map without a word |
-| « partira avec le réseau »: a plain label | the label « pas envoyée » has, its edge in the action's colour, whole while its camera is in view | one label for what has not left, whatever it waits for |
+| « envoi au retour du réseau »: a plain label | the label « pas envoyée » has, its edge in the action's colour, whole while its camera is in view | one label for what has not left, whatever it waits for |
 | « hors ligne » bar on every screen | not on the « hors ligne » page itself; the bar's counter takes the place of « 2 en attente d'envoi » | the page's title says it; one counter, not two |
 | No board for a browser that cannot draw the map | the message in `.mlost`'s frame, « chercher » under it, the place in words | an empty screen said nothing, and nothing worked |
 
