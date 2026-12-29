@@ -422,7 +422,7 @@ try {
       return m.queryRenderedFeatures({ layers }).length;
     });
     done(`${name}: the old pending marks draw nothing (published on receipt)`, old === 0, `${old}`);
-    // The streets it films, worked out on the page; from afar, a dot where each is now.
+    // The streets it films, worked out on the page, from afar too; or a dot, where it meets none.
     const since = () =>
       page.evaluate(
         (added) => {
@@ -430,9 +430,13 @@ try {
           const q = (id) => (m.getLayer(id) ? m.queryRenderedFeatures({ layers: [id] }) : []);
           return {
             streets: q("live-streets").length,
-            dots: [...new Set(q("streetless").map((f) => f.properties.id))].filter((id) =>
-              added.includes(id),
-            ),
+            far: [
+              ...new Set(
+                ["streetless", "live-streets"]
+                  .flatMap((id) => (m.getSource(id) ? m.querySourceFeatures(id) : []))
+                  .map((f) => f.properties.id),
+              ),
+            ].filter((id) => added.includes(id)),
           };
         },
         [ADDED, CAM.m1.id, CAM.n1.id],
@@ -454,9 +458,9 @@ try {
     await page.waitForTimeout(700);
     const far = await since();
     done(
-      `${name}: from afar the added and the moved cameras are dots, the removed one is not`,
-      far.dots.sort().join() === [ADDED, CAM.m1.id].sort().join(),
-      far.dots.join(" "),
+      `${name}: from afar what the added and the moved cameras film is drawn, nothing of the removed one`,
+      far.far.sort().join() === [ADDED, CAM.m1.id].sort().join(),
+      far.far.join(" "),
     );
     await pan(page, AREA, () => window.__map.areTilesLoaded());
     done(

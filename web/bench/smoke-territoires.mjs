@@ -1165,9 +1165,11 @@ async function groundOpens() {
   );
 }
 
-/** The cameras that colour no street: from z11.5 to z15 a dot each (go/streetless.ts), those of the
- * build's file in the estimate chosen, less the ones the living layer takes away or moves, plus
- * where it has them now; clicked before the ground, over the colours and the names. */
+/** What the cameras that colour no street film, from z11.5 to z15 (go/streetless.ts): the pieces of
+ * way in their field, a dot for one with none, those of the build's file in the estimate chosen, less the
+ * ones the living layer takes away or moves, plus where it has them now; the ways under
+ * the build's streets and the names. A click on a dot opens its camera, elsewhere the ground. The
+ * ways the map does not measure (go/lanes.ts) are drawn with them, past z15 too. */
 async function camerasAlone() {
   const file = await (await fetch(`${APP}data/jeu/places/streetless.json`)).json();
   const wrong = [];
@@ -1176,153 +1178,167 @@ async function camerasAlone() {
     if (typeof code === "number") id += code;
     x += file.x[i];
     y += file.y[i];
-    const at = [x / file.scale, y / file.scale];
     return {
       id: typeof code === "number" ? `n${id}` : code,
-      at,
-      standard: i < file.id.length - file.last,
-      prudent: i < file.always || i >= file.id.length - file.last,
+      at: [x / file.scale, y / file.scale],
+      dot: file.s[i][0]?.[0] === 0,
+      standard: i < file.id.length - file.last && file.s[i].length > 0,
+      prudent: (i < file.always || i >= file.id.length - file.last) && file.p[i].length > 0,
     };
   });
-  const [gone, moved] = [all[0], all[1]];
+  const [gone, moved] = all.filter((d) => d.standard && d.prudent);
   const to = [moved.at[0], moved.at[1] + 0.0015];
   const live = (c, at, p) => ({
     type: "Feature",
     geometry: { type: "Point", coordinates: at },
     properties: { c, k: "dome", added: false, moved: false, reshaped: false, removed: false, ...p },
   });
+  // A field of 2 m, no way in it, and one that crosses the ways around.
+  const field = ([lon, lat], half) => ({
+    type: "FeatureCollection",
+    features: [1, 2].map((b) => ({
+      type: "Feature",
+      properties: { lv: 1, b, r: 9, c: 0 },
+      geometry: {
+        type: "Polygon",
+        coordinates: [
+          [
+            [lon - half, lat - half],
+            [lon + half, lat - half],
+            [lon + half, lat + half],
+            [lon - half, lat + half],
+            [lon - half, lat - half],
+          ],
+        ],
+      },
+    })),
+  });
   const added = "c0123456789ab";
+  const place = [AT[0] - 0.004, AT[1] + 0.003];
   const answer = {
     type: "FeatureCollection",
     features: [
       live(gone.id, gone.at, { removed: true }),
-      live(moved.id, to, { moved: true, from: moved.at }),
-      live(added, [AT[0] - 0.004, AT[1] + 0.003], { added: true }),
+      live(moved.id, to, { moved: true, from: moved.at, bands: field(to, 0.002) }),
+      live(added, place, { added: true, bands: field(place, 0.00002) }),
     ],
   };
-  let points = 0;
   const { context, page, errors } = await visit(
     `?mode=sombre#13.6/${AT[1]}/${AT[0]}`,
     "sombre",
     async (p) => {
-      // Not a first visit: the welcome would stand over the legend and the dots.
+      // Not a first visit: the welcome would stand over the legend and the map.
       await p.addInitScript(() => localStorage.setItem("lacarte.welcome", "1"));
-      await p.route("**/api/live?*", (r) => {
-        if (/points=1/.test(r.request().url())) points++;
-        return r.fulfill({ contentType: "application/json", body: JSON.stringify(answer) });
-      });
+      await p.route("**/api/live?*", (r) =>
+        r.fulfill({ contentType: "application/json", body: JSON.stringify(answer) }),
+      );
     },
   );
   await page.waitForFunction(() => window.__map?.loaded(), null, { timeout: 60000 });
+  /** What the page draws of them: in its sources (a field of 2 m is no point of the screen). */
   const drawn = () =>
-    page.evaluate(() => {
+    page.evaluate(async () => {
       const m = window.__map;
-      if (!m.getLayer("streetless")) return [];
-      const seen = m.queryRenderedFeatures({ layers: ["streetless"] });
-      return [...new Set(seen.map((f) => f.properties.id))].sort();
+      const source = m.getSource("streetless");
+      if (!source) return { ids: [], dots: [], ways: 0 };
+      const { features } = await source.getData();
+      const ways = await m.getSource("live-streets")?.getData();
+      const of = (type) => [
+        ...new Set(features.filter((f) => f.geometry.type === type).map((f) => f.properties.id)),
+      ];
+      return {
+        ids: [...of("LineString"), ...of("Point")].sort(),
+        dots: of("Point"),
+        ways: ways?.features.length ?? 0,
+      };
     });
   const says = async (what, ids) => {
     const want = [...ids].sort().join();
-    const ok = await page
-      .waitForFunction(
-        (w) => {
-          const m = window.__map;
-          const seen =
-            m.getLayer("streetless") && m.queryRenderedFeatures({ layers: ["streetless"] });
-          return [...new Set((seen || []).map((f) => f.properties.id))].sort().join() === w;
-        },
-        want,
-        { timeout: 8000 },
-      )
-      .then(() => true)
-      .catch(() => false);
-    if (!ok) wrong.push(`${what}: ${(await drawn()).length} dots, not ${ids.length}`);
+    const start = Date.now();
+    let now = await drawn();
+    while ((now.ids.join() !== want || !now.ways) && Date.now() - start < 8000) {
+      await page.waitForTimeout(100);
+      now = await drawn();
+    }
+    if (now.ids.join() !== want)
+      wrong.push(`${what}: ${now.ids.length} cameras, not ${ids.length}`);
+    if (!now.ways) wrong.push(`${what}: no way for the camera moved`);
+    if (!now.dots.includes(added)) wrong.push(`${what}: no dot for the one added on no way`);
+    return now.dots;
   };
   const jump = (zoom) => page.evaluate((z) => window.__map.jumpTo({ zoom: z }), zoom);
   const without = (l) => l.filter((d) => d !== gone && d !== moved).map((d) => d.id);
-  const own = [moved.id, added];
-  const standard = [...without(all.filter((d) => d.standard)), ...own];
-  await says("Standard", standard);
-  await jump(12);
-  await says("z12", standard);
+  const standard = [...without(all.filter((d) => d.standard)), added];
+  const dots = await says("Standard", standard);
+  const alone = all.filter((d) => d.standard && d.dot && d !== gone && d !== moved);
+  if (dots.length !== alone.length + 1) wrong.push(`${dots.length} dots, not ${alone.length + 1}`);
   await jump(14.8);
   await jump(13.6);
   await says("back at z13.6", standard);
   if (device === "wide") {
-    const legend = (await page.locator(hook("map.legend-alone")).innerText()).trim();
-    if (legend !== "caméra sans rue") wrong.push(`the legend says « ${legend} »`);
+    if (await page.locator(hook("map.legend-alone")).count()) wrong.push("the legend names a dot");
     await page
       .locator(hook("shell.estimate"))
       .filter({ hasText: /prudent/i })
       .click();
-    await says("Prudent", [...without(all.filter((d) => d.prudent)), ...own]);
+    await says("Prudent", [...without(all.filter((d) => d.prudent)), added]);
     await page
       .locator(hook("shell.estimate"))
       .filter({ hasText: /standard/i })
       .click();
     await says("Standard again", standard);
   }
-  // Nothing over them: neither a colour nor a name.
-  const above = await page.evaluate(() => {
+  // The ways under the build's streets and every name.
+  const order = await page.evaluate(() => {
     const m = window.__map;
-    const order = m.getLayersOrder();
-    return (
-      order
-        .slice(order.indexOf("streetless") + 1)
-        // (The camera in focus, the proposals and the pictograms are not in the way, nor is what
-        // takes the dots' own clicks.)
-        .filter((id) => !/^(focus|label-room|proposal|camera|streetless-hit$)/.test(id))
-        .filter((id) => m.getLayoutProperty(id, "visibility") !== "none")
-    );
+    const ids = m.getLayersOrder();
+    const ours = ids.filter((id) => id.startsWith("streetless"));
+    return {
+      ours: ours.length,
+      round: ours.filter((id) => m.getLayer(id).type === "circle"),
+      over: ours.filter((id) => ids.indexOf(id) > ids.indexOf("portions")),
+      symbol: ids.findIndex((id) => m.getLayer(id)?.type === "symbol") > ids.indexOf("streetless"),
+    };
   });
-  if (above.length) wrong.push(`over them: ${above.join(", ")}`);
-  // The one farthest from the others: its sheet, not the ground's.
-  const far = (d) =>
-    Math.min(
-      ...all.filter((o) => o !== d).map((o) => Math.hypot(o.at[0] - d.at[0], o.at[1] - d.at[1])),
-    );
-  const alone = all
-    .slice(2)
-    .filter((d) => d.standard)
-    .sort((a, b) => far(b) - far(a))[0];
+  const only = (l) => l.join() === "streetless-alone";
+  if (order.ours !== 3 || !only(order.round) || !only(order.over) || !order.symbol)
+    wrong.push(`the layers: ${JSON.stringify(order)}`);
+  // A click on a dot opens its camera.
+  const one = { id: added, at: place };
+  await page.evaluate((at) => window.__map.jumpTo({ center: at, zoom: 14 }), one.at);
+  await atRest(page);
   const p = await page.evaluate((ll) => {
     const m = window.__map;
     const box = m.getCanvas().getBoundingClientRect();
     const q = m.project(ll);
-    const [x, y] = [box.left + q.x, box.top + q.y];
-    const over = document.elementFromPoint(x, y);
-    // What the finger meets there: the map, or what stands over it (a dialog, a button).
-    const under = over?.matches(".maplibregl-canvas")
-      ? "map"
-      : (over?.closest("[data-go]")?.dataset.go ?? over?.className ?? "nothing");
-    return { x, y, under };
-  }, alone.at);
-  if (p.under !== "map") wrong.push(`over ${alone.id}: ${p.under}`);
-  // The mouse on it says what its click opens: the camera, no commune named nor outlined.
-  if (device === "wide") {
-    await page.mouse.move(p.x + 40, p.y + 40);
-    await page.mouse.move(p.x, p.y, { steps: 3 });
-    const over = await page
-      .waitForSelector(hook("map.legend-over"), { timeout: 5000 })
-      .then((e) => e.innerText())
-      .catch(() => "");
-    if (!/^caméra sans rue$/i.test(over.trim())) wrong.push(`the mouse on it: « ${over} »`);
-    if ((await overs(page)).length) wrong.push(`outlined under it: ${await overs(page)}`);
-  }
+    return { x: box.left + q.x, y: box.top + q.y };
+  }, one.at);
   if (device === "phone") await page.touchscreen.tap(p.x, p.y);
   else await page.mouse.click(p.x, p.y);
-  const opens = await page
-    .waitForFunction((c) => new URLSearchParams(location.search).get("cam") === c, alone.id, {
+  await page
+    .waitForFunction((id) => new URLSearchParams(location.search).get("cam") === id, one.id, {
       timeout: 5000,
     })
-    .then(() => true)
-    .catch(() => false);
-  if (!opens) wrong.push(`a click on ${alone.id}: ${await page.evaluate(() => location.search)}`);
-  if (!points) wrong.push("the living layer's places not asked for from afar");
+    .catch(() => wrong.push("a click on a dot does not open its camera"));
+  // The ways the map does not measure: from afar and close to, less those of a camera removed.
+  const lanes = () =>
+    page.evaluate(async () => {
+      const m = window.__map;
+      const { features } = await m.getSource("streetless-lanes").getData();
+      const seen = m.queryRenderedFeatures({ layers: ["streetless-lanes"] });
+      return { all: features.length, seen: seen.length, at: features[0]?.geometry.coordinates[0] };
+    });
+  const { at: lane } = await lanes();
+  if (!lane) wrong.push("no way the map does not measure");
+  for (const zoom of lane ? [13, 14.9, 15.1, 17] : []) {
+    await page.evaluate(([c, z]) => window.__map.jumpTo({ center: c, zoom: z }), [lane, zoom]);
+    await atRest(page);
+    if (!(await lanes()).seen) wrong.push(`z${zoom}: no way the map does not measure is drawn`);
+  }
   if (errors.length) wrong.push(errors.join(" | "));
   await context.close();
   check(
-    "sombre: a camera that colours no street is a dot from z11.5 to z15, in the estimate chosen, over everything; one removed has none, one moved or added its own; a click opens it",
+    "sombre: from z11.5 to z15 a camera that colours no street has the ways in its field, or a dot when there is none, in the estimate chosen; one removed has none, one moved or added its own; the ways the map does not measure too, past z15",
     wrong.length === 0,
     wrong.join("; ") || `${all.length} in the file, ${file.always} in both`,
   );
@@ -1351,13 +1367,12 @@ async function filesLost() {
       return {
         said: !!one("[data-go='shell.map-reload']")?.checkVisibility(),
         classes: document.querySelectorAll(".go-area-legend .sw").length,
-        alone: !!one("[data-go='map.legend-alone']"),
         loading: /Chargement/.test(document.body.innerText),
         country: drawn(["france-land"]),
         coloured: drawn(["france"]),
         deps: drawn(["departements-line"]),
         ground: drawn(["earth"]),
-        dots: drawn(["streetless"]),
+        films: m.getSource("streetless") ? m.querySourceFeatures("streetless").length : 0,
         kept: drawn(["kept-cameras"]),
       };
     });
@@ -1393,7 +1408,7 @@ async function filesLost() {
     if (/^france/.test(file) && lost.classes) wrong.push(`${name}: ${lost.classes} classes said`);
     if (file === "france.json" && !(lost.deps && lost.ground && !lost.country))
       wrong.push(`${name}: ${JSON.stringify(lost)}`);
-    if (file === "streetless.json" && (lost.dots || lost.alone)) wrong.push(`${name}: dots`);
+    if (file === "streetless.json" && lost.films) wrong.push(`${name}: ${lost.films} drawn`);
     // The map untouched: asked again by itself.
     const before = asked;
     if (how === "503") {
@@ -1412,7 +1427,7 @@ async function filesLost() {
       wrong.push(`${name}, back: ${JSON.stringify(back)}`);
     if (/^france/.test(file) && (back.classes !== 6 || !back.coloured))
       wrong.push(`${name}, back: ${back.classes} classes, ${back.coloured} drawn`);
-    if (file === "streetless.json" && !back.dots) wrong.push(`${name}, back: no dot`);
+    if (file === "streetless.json" && !back.films) wrong.push(`${name}, back: none drawn`);
     if (file === "positions.json" && !back.kept) wrong.push(`${name}, back: no dot kept`);
     if (errors.length) wrong.push(`${name}: ${errors.join(" | ")}`);
     await context.close();
