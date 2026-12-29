@@ -27,7 +27,16 @@ import {
   type Unpack,
 } from "./pack.ts";
 import { canInstall, takeOver } from "./program.ts";
-import { gone, known, type Row, type Sheets, type Shown, without } from "./shown.ts";
+import {
+  gone,
+  known,
+  named,
+  type Row,
+  renamed,
+  type Sheets,
+  type Shown,
+  without,
+} from "./shown.ts";
 
 export {
   keep,
@@ -261,28 +270,32 @@ const sheetsOf = (p: Pack): Promise<Sheets | null> => {
   }
   return read;
 };
-/** The cameras of the copies that the site no longer shows (shown.ts), as of the last visit with
- * network, whichever tab it was. */
-let left: { of: string; ids: Set<string> } = { of: "", ids: new Set() };
-async function offMap(): Promise<Set<string>> {
+/** What the last visit with network, whichever tab it was, says of the copies (shown.ts): the cameras
+ * that the site no longer shows, and the names that are others. */
+type Since = { off: Set<string>; names: Map<string, string> };
+let since: Since & { of: string } = { of: "", off: new Set(), names: new Map() };
+async function lately(): Promise<Since> {
   const now = await Promise.all(packs.map((p) => p.read<Shown>(NOW).catch(() => null)));
   const of = packs.map((p, i) => `${p.kept.cache} ${known(now[i])}`).join();
-  if (of !== left.of) {
-    const ids = new Set<string>();
+  if (of !== since.of) {
+    const next: Since = { off: new Set(), names: new Map() };
     for (const [i, p] of packs.entries())
       if (now[i]) {
         const first = await p.read<Shown>(SHOWN).catch(() => null);
         const mine = Object.keys((await sheetsOf(p))?.cameras ?? {});
-        for (const id of gone(first, now[i], mine)) ids.add(id);
+        for (const id of gone(first, now[i], mine)) next.off.add(id);
+        for (const [id, name] of renamed(first, now[i])) next.names.set(id, name);
       }
-    left = { of, ids };
+    since = { of, ...next };
   }
-  return left.ids;
+  return since;
 }
-/** What a copy says of its commune, less what the site no longer shows. */
+/** What a copy says of its commune, less what the site no longer shows, by the names it says. */
 async function saidOf(p: Pack): Promise<Sheets | null> {
   const all = await sheetsOf(p);
-  return all && without(all, await offMap());
+  if (!all) return null;
+  const { off, names } = await lately();
+  return named(without(all, off), names);
 }
 /** A camera of the map's tiles masked, its point and its field, as GET /api/live says one that was
  * taken off; where it was is not known of one beside the commune. */
@@ -316,8 +329,8 @@ export async function keptAnswer(path: string): Promise<unknown> {
   const { pathname, searchParams: q } = new URL(path, "http://x");
   if (pathname === "/api/camera") {
     const id = q.get("camera") ?? "";
-    for (const p of (await offMap()).has(id) ? [] : packs) {
-      const sheet = (await sheetsOf(p))?.cameras[id];
+    for (const p of packs) {
+      const sheet = (await saidOf(p))?.cameras[id];
       if (sheet) return { ...(sheet as object), kept: p.kept.done.day };
     }
   }
@@ -331,8 +344,8 @@ export async function keptAnswer(path: string): Promise<unknown> {
   if (pathname === "/api/live") {
     const [w, s, e, n] = (q.get("bbox") ?? "").split(",").map(Number);
     const features: GeoJSON.Feature<GeoJSON.Point>[] = [];
-    const ids = await offMap();
-    for (const id of ids) {
+    const { off, names } = await lately();
+    for (const id of off) {
       const [sheet] = (await Promise.all(packs.map(sheetsOf))).flatMap((x) => x?.cameras[id] ?? []);
       features.push(masked(id, sheet, [(w + e) / 2, (s + n) / 2]));
     }
@@ -340,7 +353,10 @@ export async function keptAnswer(path: string): Promise<unknown> {
       for (const f of (await p.read<GeoJSON.FeatureCollection<GeoJSON.Point>>(LIVING))?.features ??
         []) {
         const [lng, lat] = f.geometry.coordinates;
-        if (inside([w, s, e, n], lng, lat) && !ids.has(f.properties?.c)) features.push(f);
+        const id = f.properties?.c;
+        if (!inside([w, s, e, n], lng, lat) || off.has(id)) continue;
+        const name = names.get(id);
+        features.push(name ? { ...f, properties: { ...f.properties, name } } : f);
       }
     if (packs.length) return { type: "FeatureCollection", features };
   }

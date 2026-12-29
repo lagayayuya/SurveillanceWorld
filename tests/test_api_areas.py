@@ -983,7 +983,7 @@ def ids_of(body):
 
 
 def marks(body):
-    return ",".join(f"{k}:{v}" for k, v in body["marks"].items())
+    return ",".join(f"{k}:{v}" for k, v in {**body["marks"], "n": body["named"]}.items())
 
 
 def test_the_cameras_shown_now_are_those_of_the_commune_and_of_what_is_kept_around(
@@ -1004,7 +1004,7 @@ def test_the_cameras_shown_now_are_those_of_the_commune_and_of_what_is_kept_arou
            status="published", published=True)  # fmt: skip
     body = shown(client, bbox)
     assert ids_of(body) == (before | {added}) - {one, two, beside}
-    assert set(body) == {"marks", "cameras"}, "neither who left nor how"
+    assert set(body) == {"marks", "cameras", "named", "names"}, "neither who left nor how"
     # What the sheets of the copy say, and the map's living layer, said here too.
     sheets = ok(client.get("/api/area/kept", params=AREA))["cameras"]
     assert set(sheets) <= ids_of(body)
@@ -1020,7 +1020,7 @@ def test_only_what_changed_since_the_last_time_is_sent_again(client, pg_dsn):
     first = shown(client, bbox)
     assert set(first["cameras"]) == set(first["marks"])
     again = client.get("/api/area/shown", params={**AREA, "bbox": bbox, "known": marks(first)})
-    assert ok(again) == {"marks": first["marks"], "cameras": {}}
+    assert ok(again) == {"marks": first["marks"], "cameras": {}, "named": first["named"]}
     assert len(again.content) < 400
     gone = client.by["98001"][0]
     hide(pg_dsn, gone)

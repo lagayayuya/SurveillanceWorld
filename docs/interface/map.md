@@ -355,7 +355,7 @@ is nothing to draw with it). Elsewhere « Cette partie de la carte n'est pas gar
 Bernay »; never a blank map without a word. The sheets, the commune's panel and the search answer
 from what is kept; the account, the ranking and a profile say one sentence.
 
-**A camera taken off since.** A copy outlives what it copies. At each visit with network (the page
+**A camera taken off, a name gone since.** A copy outlives what it copies. At each visit with network (the page
 opened, the network back, a tab come back to), slow or to be spared too, the device asks of each
 commune kept which cameras are on the map now (`offline/keep.ts` agree, `GET /api/area/shown`): those
 that its tiles draw, a tile and a field's reach past its frame (`offline/cover.ts` around), and those
@@ -365,7 +365,10 @@ A camera of the copy that is not among them is no longer read: neither its sheet
 of the counts nor the search, and its point and field are masked as the
 living layer masks them (`offline/shown.ts`). Put back, it returns the same way, or when the copy is
 made again if it was off when the copy was made. Its field stays among the streets' colours until the
-next build, as with the network. The privacy page says what a copy may still show.
+next build, as with the network. The same answer says the names people wrote that are in force: a
+camera whose written name is no longer among them has its drawn name again, in its sheet, the list,
+the search and on the map, refused or withdrawn alike; one named since bears its new name. The
+privacy page says what a copy may still show.
 
 **Said.** The bar under the top bar, « hors ligne », « 2 en attente → »: cameras, not pieces, and the
 way to the page; where nothing is kept, no network brings its code: « vos contributions » at once.

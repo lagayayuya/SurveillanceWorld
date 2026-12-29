@@ -162,7 +162,9 @@ def public_answers(go, cam, who=None) -> dict[str, str]:
              ("/api/classement", {})]  # fmt: skip
     asked += [("/api/search", {"q": q}) for q in (NAME, OTHER, PLAIN)]
     for code in UNITS:
-        asked += [("/api/area/history", {"insee": code}), ("/api/area/cameras", {"insee": code})]
+        asked += [("/api/area/history", {"insee": code}), ("/api/area/cameras", {"insee": code}),
+                  ("/api/area/kept", {"insee": code}),
+                  ("/api/area/shown", {"insee": code, "bbox": bbox})]  # fmt: skip
     asked += [("/api/profile", {"pseudonym": p}) for p in ("lea", "pixel")]
     if who:
         asked += [("/api/me/dashboard", {})]
@@ -185,6 +187,36 @@ def assert_public_nowhere(go, cam, text):
 
 def assert_public(go, cam, text):
     assert text in public_answers(go, cam)[f"/api/camera {{'camera': '{cam}'}}"]
+
+
+def test_a_kept_copy_is_told_the_names_in_force_and_nothing_of_a_refusal(go):
+    """A device that kept a commune asks what is still shown: the names people wrote that are in
+    force, each beside the drawn one, which the copy goes back to when it is there no longer.
+    Refused, it is as if nobody had written it."""
+    cam, other = go.cams[0].camera_id, go.cams[1].camera_id
+
+    def told(**known):
+        x, y = live.to_lonlat(go.cams[0].x, go.cams[0].y)
+        return ok(go.c.get("/api/area/shown", params={
+            "insee": next(iter(UNITS)), "bbox": f"{x - 0.01},{y - 0.01},{x + 0.01},{y + 0.01}",
+            **known}))  # fmt: skip
+
+    def drawn(c):
+        return ok(go.c.get("/api/camera", params={"camera": c}))["name"]
+
+    before, plain = told(), drawn(cam)
+    assert before["names"] == {} and set(before["marks"]) == set(before["cameras"])
+    written = [go.named(other, OTHER), go.named(cam, PLAIN)]
+    now = told()
+    assert now["names"][cam] == [PLAIN, plain] and now["named"] != before["named"]
+    assert now["marks"] == before["marks"], "the cameras are the same"
+    # Known already: not said again.
+    assert "names" not in told(known=f"n:{now['named']}")
+    assert told(known=f"n:{before['named']}")["names"] == now["names"]
+    for uid in written:
+        go.team("name", {"uuid": uid, "decision": "refuse"})
+    assert drawn(cam) == plain
+    assert told() == before, "as before anybody wrote one"
 
 
 # --- every path that could publish a refused or withdrawn name again --------------------------

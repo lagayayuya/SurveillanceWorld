@@ -99,7 +99,7 @@ const fetched = async (input: string | URL | Request, init: RequestInit = {}) =>
   const json = (x: unknown) => basic(Response.json(x));
   if (path === "/tiles/meta.json") return json({ build_id: site.build });
   if (path === "/api/area/kept") return json({ build_id: site.build, cameras: {}, list: {} });
-  if (path === "/api/area/shown") return site.shown ? json(site.shown) : json({ marks: {}, cameras: {} });
+  if (path === "/api/area/shown") return site.shown ? json(site.shown) : json({ marks: {}, cameras: {}, named: "0", names: {} });
   if (path === "/api/live") return json({ type: "FeatureCollection", features: [] });
   return path in FILES ? json(FILES[path]) : basic(new Response("", { status: 404 }));
 };
@@ -556,29 +556,42 @@ test("the mark lost while a commune is kept: there at the end, whatever took it"
 });
 
 test("at each visit, what the site still shows is written beside the copy, by its changed parts", async () => {
-  site.shown = { marks: { 1: "aa", 2: "bb" }, cameras: { 1: ["n1", "n11"], 2: ["n2"] } };
+  const names = { n1: ["Rocade", "Méduse Rose"] };
+  site.shown = { marks: { 1: "aa", 2: "bb" }, cameras: { 1: ["n1", "n11"], 2: ["n2"] }, named: "dd", names };
   await keep(city);
   const [name] = await saved();
   const now = async () => json(await caches_.open(name), NOW) as Promise<unknown>;
   site.asked = [];
-  site.shown = { marks: { 1: "aa", 2: "bb" }, cameras: {} };
+  site.shown = { marks: { 1: "aa", 2: "bb" }, cameras: {}, named: "dd" };
   await agree();
   assert.equal(site.asked.length, 1, "one request a commune, whatever the network");
-  assert.match(site.asked[0].url, /^\/api\/area\/shown\?insee=92026&bbox=[\d.,]+&known=1:aa,2:bb$/);
+  assert.match(site.asked[0].url, /^\/api\/area\/shown\?insee=92026&bbox=[\d.,]+&known=1:aa,2:bb,n:dd$/);
   assert.equal(site.asked[0].credentials, "omit");
   assert.equal(await now(), null, "nothing changed, nothing written");
-  site.shown = { marks: { 1: "cc", 2: "bb" }, cameras: { 1: ["n11"] } };
+  site.shown = { marks: { 1: "cc", 2: "bb" }, cameras: { 1: ["n11"] }, named: "dd" };
   await agree();
   assert.deepEqual(await now(), {
     marks: { 1: "cc", 2: "bb" },
     cameras: { 1: ["n11"], 2: ["n2"] },
+    named: "dd",
+    names,
+  });
+  // The names alone changed.
+  site.shown = { marks: { 1: "cc", 2: "bb" }, cameras: {}, named: "ee", names: {} };
+  await agree();
+  assert.deepEqual(await now(), {
+    marks: { 1: "cc", 2: "bb" },
+    cameras: { 1: ["n11"], 2: ["n2"] },
+    named: "ee",
+    names: {},
   });
   // An error, another page, an answer that lacks a part: nothing is said of any camera.
   const wrong = [
     () => new Response("", { status: 503 }),
     () => new Response("<html>"),
     () => Response.json({}),
-    () => Response.json({ marks: { 9: "zz" }, cameras: {} }),
+    () => Response.json({ marks: { 9: "zz" }, cameras: {}, named: "ee" }),
+    () => Response.json({ marks: { 1: "cc", 2: "bb" }, cameras: {}, named: "ff" }),
   ];
   const before = await now();
   for (const r of wrong) {

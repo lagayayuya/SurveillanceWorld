@@ -167,9 +167,11 @@ def fold(camera_id: str, lines: dict, changes: list[tuple], *, osm: bool, added:
             name = {"value": answer, "by": uid}
         elif removal(kind, answer):
             removed = uid
+    name_kind = (first_shape or base_kind) if added or base_kind == "unknown" else base_kind
+    # The name it has, or would have again, without a written one.
+    name["drawn"] = default_name(camera_id, name_kind, draw)
     if name["value"] is None:
-        name_kind = (first_shape or base_kind) if added or base_kind == "unknown" else base_kind
-        name["value"] = default_name(camera_id, name_kind, draw)
+        name["value"] = name["drawn"]
     final = lines["shape"]["value"]
     # `under`: what a line the kind is never asked is without it, and is again with a shape
     # that asks it.

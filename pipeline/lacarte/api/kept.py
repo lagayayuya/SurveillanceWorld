@@ -8,9 +8,11 @@ weeks on other people's phones would not follow. The history stays with the netw
 the month of the element's last edit in OpenStreetMap.
 
 A copy outlives what it copies: at each visit with network the device asks which of these cameras
-are still on the map (GET /api/area/shown), and reads no longer those that are not. Told of the
-cameras that are there, never of one that left: neither that it did, nor how, nor why
-(lacarte.api.hidden, « outside the team nothing tells one way of leaving from another »)."""
+are still on the map (GET /api/area/shown), and reads no longer those that are not; and the names
+people wrote that are in force, all others being drawn. Told of the cameras that are there, never
+of one that left: neither that it did, nor how, nor why (lacarte.api.hidden, « outside the team
+nothing tells one way of leaving from another »); nor of a name that is no longer: a camera whose
+name was refused is as one nobody named (lacarte.api.written)."""
 
 from __future__ import annotations
 
@@ -26,7 +28,7 @@ from fastapi.responses import JSONResponse
 from starlette.concurrency import run_in_threadpool
 
 from lacarte import participation
-from lacarte.api import areas, asked, game, gametables, hidden, state
+from lacarte.api import areas, asked, game, gametables, hidden, state, written
 from lacarte.api.registre import Slots
 from lacarte_jeu import points
 
@@ -91,23 +93,46 @@ WHERE c.status = 'published' AND c.kind IN ('add', 'move') AND c.geom && {state.
 """
 ON_MAP_SQL = f"SELECT c FROM unnest(%s::text[]) c WHERE {hidden.ON_MAP.format(c='c')} ORDER BY 1"
 MARK = 8  # hex digits
-KNOWN = re.compile(rf"[0-9a-f]:[0-9a-f]{{{MARK}}}(,[0-9a-f]:[0-9a-f]{{{MARK}}})*")
+KNOWN = re.compile(rf"[0-9a-fn]:[0-9a-f]{{{MARK}}}(,[0-9a-fn]:[0-9a-f]{{{MARK}}})*")
+NAMED_SQL = f"""
+SELECT DISTINCT c.camera_id FROM contributions c
+WHERE c.camera_id = ANY(%s) AND c.status = 'published' AND {written.BEARS}
+"""
+
+
+def mark(text: str) -> str:
+    return hashlib.sha256(text.encode()).hexdigest()[:MARK]
+
+
+def names_of(conn, ids: list[str]) -> dict[str, list[str]]:
+    """camera id -> [its name, the one drawn for it], of those that bear a written one."""
+    named = [c for (c,) in conn.execute(NAMED_SQL, (ids,))]
+    states = state.effective_many(conn, named)
+    names = {c: [st["name"]["value"], st["name"]["drawn"]] for c, st in sorted(states.items())}
+    return {c: pair for c, pair in names.items() if pair[0] != pair[1]}
 
 
 def shown_answer(conn, tabs, area: areas.Area | None, box: tuple, known: dict[str, str]) -> dict:
     """The cameras on the map now, in `box` (the tiles kept draw them) or in `area` (the sheets
     kept), in parts by the last sign of their id: each part's mark, and the ids of those whose
     mark is not `known`. A camera added or gone changes one part of ten or sixteen: Paris is
-    then said in a few KB, and in a few hundred bytes when nothing changed."""
+    then said in a few KB, and in a few hundred bytes when nothing changed. `names`, whole, those
+    people wrote (names_of), under one mark, `named` (« n » in `known`)."""
     ids = {c for (c,) in conn.execute(IN_BOX_SQL, (*box, *box))}
     if area:
         ids |= areas.area_cameras(conn, tabs, area.units).keys()
     parts: dict[str, list[str]] = {}
     for (cam,) in conn.execute(ON_MAP_SQL, (sorted(ids),)):
         parts.setdefault(cam[-1], []).append(cam)
-    marks = {k: hashlib.sha256(" ".join(cams).encode()).hexdigest()[:MARK]
-             for k, cams in sorted(parts.items())}  # fmt: skip
-    return {"marks": marks, "cameras": {k: parts[k] for k in marks if known.get(k) != marks[k]}}
+    marks = {k: mark(" ".join(cams)) for k, cams in sorted(parts.items())}
+    names = names_of(conn, sorted(c for cams in parts.values() for c in cams))
+    named = mark(json.dumps(names, ensure_ascii=False))
+    return {
+        "marks": marks,
+        "cameras": {k: parts[k] for k in marks if known.get(k) != marks[k]},
+        "named": named,
+        **({"names": names} if known.get("n") != named else {}),
+    }
 
 
 def packed(request: Request, body: dict) -> Response:
@@ -132,8 +157,9 @@ def install(api: ModuleType) -> None:
         known: Annotated[str, Query(max_length=300)] = "",
     ) -> Response:
         """Which cameras a kept commune's copy may still show: `marks`, a mark for each part of
-        them, and `cameras`, the parts whose mark is not in `known` (« 0:1a2b3c4d,1:… »). A
-        commune the served tables do not know (merged since): those of the box."""
+        them, and `cameras`, the parts whose mark is not in `known` (« 0:1a2b3c4d,1:… »);
+        `named` and `names`, the same of their written names (« n:… »). A commune the served
+        tables do not know (merged since): those of the box."""
         box = state.bbox_of(bbox, api.BBOX_MAX_DEG2)
         if box is None:
             api.fail(422, "bbox")

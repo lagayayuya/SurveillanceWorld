@@ -131,8 +131,10 @@ test("a camera's dot without network: where a visit brings the copy up to date, 
 
 // --- a camera taken off the map since ---------------------------------------------------------
 
+const NAMES: Record<string, string> = { n1: "Méduse Rose", n2: "Bulot Vert" };
 const sheet = (id: string, kind: string, owner: string, name: string | null = null) => ({
   camera: id,
+  name: NAMES[id],
   kind,
   commune: { code: "92026" },
   surveyed: { n: 2, of: 6 },
@@ -154,6 +156,7 @@ const live = (id: string, lng: number, removed = false) => ({
   geometry: { type: "Point", coordinates: [lng, 48.5] },
   properties: { c: id, k: "dome", added: !removed, removed },
 });
+const NONE = { named: "0", names: {} };
 const get = (path: string) => api.kept(path) as Promise<any>;
 
 test("one the site shows no more is nowhere without network: sheet, list, counts, search, point, field", async () => {
@@ -166,7 +169,7 @@ test("one the site shows no more is nowhere without network: sheet, list, counts
       owners: { public: 1, private_outdoor: 2 },
       surveyed: { n: 6, of: 18, lines: { position: 3, owner: 3, height: 0 } },
       operators: [["Mairie", 1]],
-      todo: { total: 4, rows: [{ camera: "n1" }, { camera: "n2" }] },
+      todo: { total: 4, rows: [row("n1", "Méduse Rose"), row("n2", "Bulot Vert")] },
     },
     cameras: {
       n1: sheet("n1", "dome", "public", "Mairie"),
@@ -178,6 +181,7 @@ test("one the site shows no more is nowhere without network: sheet, list, counts
   put("/montrees", {
     marks: { 1: "a", 2: "b", 3: "c", b: "d" },
     cameras: { 1: ["n1"], 2: ["n2"], 3: ["n3"], b: ["c0123456789ab"] },
+    ...NONE,
   });
   const BOX = "/api/live?bbox=2,48,3,49";
   const drawn = async () =>
@@ -187,7 +191,7 @@ test("one the site shows no more is nowhere without network: sheet, list, counts
   assert.deepEqual(await drawn(), { c0123456789ab: false, n8: true });
 
   // At a visit with network since: n1, an add, and n3, of the commune beside, are gone.
-  put("/montrees-depuis", { marks: { 2: "b" }, cameras: { 2: ["n2"] } });
+  put("/montrees-depuis", { marks: { 2: "b" }, cameras: { 2: ["n2"] }, ...NONE });
   assert.equal(await get("/api/camera?camera=n1"), undefined);
   assert.equal(await get("/api/camera?camera=c0123456789ab"), undefined);
   assert.ok(await get("/api/camera?camera=n2"));
@@ -196,14 +200,48 @@ test("one the site shows no more is nowhere without network: sheet, list, counts
   assert.deepEqual([list.total, list.matched, list.counts, list.units], [1, 1, { fixed: 1 }, { 92026: 1 }]);
   assert.deepEqual([list.owners, list.operators], [{ public: 0, private_outdoor: 1 }, []]);
   assert.deepEqual(list.surveyed, { n: 2, of: 6, lines: { position: 1, owner: 1, height: 0 } });
-  assert.deepEqual(list.todo, { total: 3, rows: [{ camera: "n2" }] });
+  assert.deepEqual([list.todo.total, list.todo.rows.map((r: any) => r.camera)], [3, ["n2"]]);
   assert.equal((await get("/api/search?q=meduse")).cameras.total, 0);
   assert.equal((await get("/api/search?q=bulot")).cameras.total, 1);
   assert.deepEqual(await drawn(), { n1: true, c0123456789ab: true, n3: true, n8: true });
 
   // Put back, it is there again.
-  put("/montrees-depuis", { marks: { 1: "a", 2: "b" }, cameras: { 1: ["n1"], 2: ["n2"] } });
+  put("/montrees-depuis", { marks: { 1: "a", 2: "b" }, cameras: { 1: ["n1"], 2: ["n2"] }, ...NONE });
   assert.equal((await get("/api/camera?camera=n1")).kind, "dome");
   assert.equal((await get("/api/area/cameras?insee=92026&page=0")).total, 2);
   assert.deepEqual(await drawn(), { c0123456789ab: true, n3: true, n8: true });
+});
+
+test("a name written that the site says no longer is nowhere without network: the drawn one is back", async () => {
+  // Kept with a written name on n2 and a drawn one on n1; then n1 is named, and n2 no longer.
+  const all = { marks: { 1: "a", 2: "b" }, cameras: { 1: ["n1"], 2: ["n2"] } };
+  const live2 = { ...live("n2", 2.4), properties: { ...live("n2", 2.4).properties, name: "Bulot Vert" } };
+  put("/vivant", { features: [live2] });
+  put("/montrees", { ...all, named: "x", names: { n2: ["Bulot Vert", "Bulot Calme"] } });
+  put("/montrees-depuis", { ...all, named: "y", names: { n1: ["Rocade", "Méduse Rose"] } });
+  const names = async () => {
+    const list = await get("/api/area/cameras?insee=92026&page=0");
+    const found = async (q: string) => (await get(`/api/search?q=${q}`)).cameras.rows.map((r: any) => r.name);
+    return {
+      list: list.rows.map((r: any) => r.name).slice(0, 2),
+      todo: list.todo.rows.map((r: any) => r.name),
+      sheets: [(await get("/api/camera?camera=n1")).name, (await get("/api/camera?camera=n2")).name],
+      map: (await get("/api/live?bbox=2,48,3,49")).features.find((f: any) => f.properties.c === "n2").properties.name,
+      found: [await found("bulot"), await found("vert"), await found("rocade"), await found("meduse")],
+    };
+  };
+  const now = {
+    list: ["Rocade", "Bulot Calme"],
+    todo: ["Rocade", "Bulot Calme"],
+    sheets: ["Rocade", "Bulot Calme"],
+    map: "Bulot Calme",
+    found: [["Bulot Calme"], [], ["Rocade"], []],
+  };
+  assert.deepEqual(await names(), now);
+  // Refused as well: the drawn name of the copy itself.
+  put("/montrees-depuis", { ...all, named: "z", names: {} });
+  assert.deepEqual((await names()).sheets, ["Méduse Rose", "Bulot Calme"]);
+  // No visit since the copy: as it was kept.
+  holds.delete("/montrees-depuis");
+  assert.deepEqual((await names()).sheets, ["Méduse Rose", "Bulot Vert"]);
 });

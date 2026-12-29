@@ -77,7 +77,7 @@ const SHELL_BYTES = Number(
     .replaceAll("_", ""),
 );
 const NAME = "pseudo-essai";
-const api = { build: BUILD, down: new Set(), off: new Set(), busy: false };
+const api = { build: BUILD, down: new Set(), off: new Set(), named: true, busy: false };
 const LINES = { position: 1, shape: 1, owner: 1, height: 0, direction: 0, tilt: 0 };
 const LIST = {
   area: { insee: CITY, dep: "92", units: [CITY] },
@@ -112,7 +112,7 @@ const ANSWERS = {
     cameras: { [CAM]: sheet(CAM, CAM_AT) },
   }),
   // The cameras shown now, of the box asked about; the team takes some off (`api.off`), each here a
-  // part of its own.
+  // part of its own. Their names in force: the team refuses CAM's (`api.named`).
   "/api/area/shown": (q) => {
     const [w, s, e, n] = q.get("bbox").split(",").map(Number);
     const there = [
@@ -120,9 +120,16 @@ const ANSWERS = {
       [EDGE, EDGE_AT],
     ].filter(([id, [x, y]]) => !api.off.has(id) && x >= w && x <= e && y >= s && y <= n);
     const marks = Object.fromEntries(there.map(([id]) => [id.at(-1), "0a1b2c3d"]));
-    const said = (id) => (q.get("known") ?? "").includes(`${id.at(-1)}:0a1b2c3d`);
-    const news = there.filter(([id]) => !said(id));
-    return { marks, cameras: Object.fromEntries(news.map(([id]) => [id.at(-1), [id]])) };
+    const said = (part, mark = "0a1b2c3d") => (q.get("known") ?? "").includes(`${part}:${mark}`);
+    const news = there.filter(([id]) => !said(id.at(-1)));
+    const named = api.named ? "00000001" : "00000002";
+    const names = api.named ? { [CAM]: ["Méduse Essai", "Bulot Tiré"] } : {};
+    return {
+      marks,
+      cameras: Object.fromEntries(news.map(([id]) => [id.at(-1), [id]])),
+      named,
+      ...(said("n", named) ? {} : { names }),
+    };
   },
   "/api/area/cameras": () => LIST,
   "/api/area/history": () => ({ area: { insee: CITY }, history: [], next: null }),
@@ -787,10 +794,12 @@ const NOTICE = hook("shell.map-lost");
     await panel.page.close();
     const sheetPage = await visit(c, `/?cam=${CAM}`);
     await drawn(sheetPage.page);
-    const named = await reads(sheetPage.page, "body", /Méduse Essai/, 6000);
+    await reads(sheetPage.page, "body", /Méduse Essai|Bulot Tiré/, 6000);
+    const sheet = (await text(sheetPage.page, "body")) ?? "";
     await sheetPage.page.close();
     await site.back();
-    return { points, list: /Méduse Essai/.test(list), sheet: named === true };
+    const own = [list, sheet].map((said) => /Bulot Tiré/.test(said));
+    return { points, list: /Méduse Essai/.test(list), sheet: /Méduse Essai/.test(sheet), own };
   };
   const before = await look();
   check(
@@ -826,6 +835,20 @@ const NOTICE = hook("shell.map-lost");
     back.points === before.points && back.list && back.sheet,
     JSON.stringify(back),
   );
+  api.named = false;
+  ({ page } = await visit(c));
+  await sleep(2500);
+  await page.close();
+  const renamed = await look();
+  check(
+    "its written name no longer said by the site: nowhere without network, its drawn one is back",
+    renamed.points === before.points &&
+      !renamed.list &&
+      !renamed.sheet &&
+      renamed.own.every(Boolean),
+    JSON.stringify(renamed),
+  );
+  api.named = true;
   await c.close();
 }
 
