@@ -13,9 +13,9 @@ import {
 import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url";
 import "maplibre-gl/dist/maplibre-gl.css";
 import type { Point } from "geojson";
-import { findTile, Protocol, zxyToTileId } from "pmtiles";
+import { findTile, PMTiles, Protocol, zxyToTileId } from "pmtiles";
 import { forgetSync } from "./account/osm";
-import { loadSession, onSession, session, uncounted } from "./account/session";
+import { followSession, onSession, rememberAccount, session, uncounted } from "./account/session";
 import type { AreaProps } from "./area";
 import { parentCommune } from "./arrondissements";
 import { makeMap } from "./blindmap";
@@ -93,9 +93,11 @@ import { MAP_EDGE, meltEdge, SEA, seaAround } from "./mapedge";
 import { swapUnder } from "./modeswap";
 import { calm } from "./motion";
 import { inward, middle, nudge } from "./nudge";
+import * as offline from "./offline";
 import { Participation } from "./participate";
-import { call } from "./participate/api";
+import { call, callsWithout } from "./participate/api";
 import { areaCodeAt, nearestStreet } from "./participate/place";
+import { cameraOf } from "./participate/queue";
 import { tracker } from "./position";
 import { prefetching, wanted as prefetchWanted } from "./prefetch";
 import * as registreEntree from "./registre/entree";
@@ -127,8 +129,12 @@ import {
 } from "./url";
 
 const base = window.location.origin;
+// What this device keeps, and whether there is a network (offline/): before any request.
+offline.watchNet();
+callsWithout(offline.api);
+const keptRead = offline.startKept();
 // Who is signed in (lot « comptes »), asked at once: the sheets and the ticket read it.
-void loadSession();
+followSession(offline);
 // The site's counter of map loads (hit.ts): this page, once it is shown. It waits for who is
 // signed in only, the team's visits left out; nothing waits for it.
 skipHitsIf(uncounted);
@@ -173,7 +179,7 @@ const readDirectories = async (url: string, z: number, x: number, y: number) => 
     [offset, length] = [header.leafDirectoryOffset + entry.offset, entry.length];
   }
 };
-const sea = seaAround(loadTile);
+const sea = seaAround(offline.keptFirst(loadTile));
 const prefetch = prefetching(sea.loader, readDirectories);
 const watch = tileWatch(prefetch.loader);
 addProtocol("pmtiles", watch.loader);
@@ -202,9 +208,8 @@ const landing = readParam("osm") !== null || readParam("compte") !== null;
 // What the API says of the site (config.ts: contributions open or not, publishing, the
 // publisher's identity), known before its squares and sheets are built.
 const siteAsked = loadConfig();
-const metaRead: Meta | null = await fetch(`${base}/tiles/meta.json`)
-  .then((r) => (r.ok ? r.json() : null))
-  .catch(() => null);
+await keptRead;
+const metaRead = await offline.readMeta<Meta>("/tiles/meta.json");
 await themed;
 // Without the map's data nothing else can be built: « Chargement » gives way to « pas de
 // réponse » and « réessayer » (loading.ts), and the page stops there.
@@ -213,22 +218,39 @@ if (!metaRead) {
   throw new Error("tiles/meta.json could not be read");
 }
 const meta: Meta = metaRead;
-configureGoData({ buildId: async () => meta.build_id ?? null });
+configureGoData({
+  buildId: async () => meta.build_id ?? null,
+  offline: offline.offline,
+  fetch: offline.keptFetch,
+  picture: offline.keptPicture,
+});
+const archiveUrl = (name: string) =>
+  name === "basemap" ? `${base}/basemap/basemap.pmtiles` : `${base}/tiles/${name}.pmtiles`;
+offline.keepsWith({
+  archive: (name, anew) => {
+    const url = archiveUrl(name);
+    if (anew) pmtiles.tiles.delete(url);
+    if (!pmtiles.get(url)) pmtiles.add(new PMTiles(url));
+    return pmtiles.get(url) as PMTiles;
+  },
+  url: archiveUrl,
+  build: () => String(meta.build_id),
+});
 // A link to an area: its frame asked for with the map's own files, so that the map goes
 // straight there: it read the tiles of Paris first.
 const linked = readParam("insee") ?? readParam("dep");
 if (linked) void areasOf(depOf(parentCommune(linked)));
 await stickers;
-const site = (await siteAsked) ?? DEFAULT_CONFIG;
+const site = (await offline.siteWithout()) ?? (await siteAsked) ?? DEFAULT_CONFIG;
 const legalKit = await legalModule;
 const sprite = (name: string) => `${base}/basemap/sprites/${name}`;
 const startBasemap = basemap();
 
 // The position lives in the hash (#zoom/lat/lng, MapLibre's form), written by us so that
 // it can be held while the user's own position is shown (locate.ts).
-const start = readHash();
+const start = readHash() ?? (linked ? null : offline.startView());
 const glyphs = `${base}/basemap/fonts/{fontstack}/{range}.pbf`;
-const basemapUrl = `pmtiles://${base}/basemap/basemap.pmtiles`;
+const basemapUrl = `pmtiles://${archiveUrl("basemap")}`;
 const options = (): MapOptions => ({
   container: "map",
   center: start?.center ?? [2.347, 48.859],
@@ -488,6 +510,17 @@ let filtersPressed = 0;
 const filtersCount = () => filtersPressed;
 // Surveillance Go's shell (go/shell.ts): the top bar, the map's controls and attribution, the
 // legend's frame, the hosts of the screens.
+/** The cameras of which something has not left this device (participate/queue.ts), for the « hors
+ * ligne » bar. */
+let waitingToLeave = 0;
+/** What the panels leave of the map (freePadding, below, once there is one), and its middle. */
+let clear: () => Required<PaddingOptions> = () => ({ top: 0, bottom: 0, left: 0, right: 0 });
+const inSight = (): { zoom: number; center: [number, number] } => {
+  const { clientWidth: w, clientHeight: h } = map.getContainer();
+  const p = clear();
+  const at = map.unproject([(p.left + w - p.right) / 2, (p.top + h - p.bottom) / 2]);
+  return { zoom: map.getZoom(), center: [at.lng, at.lat] };
+};
 const shell = new Shell(
   {
     home: () => void router.go({}),
@@ -504,7 +537,15 @@ const shell = new Shell(
     toggleMode,
     zoomIn: () => map.zoomIn(),
     zoomOut: () => map.zoomOut(),
-    reload: () => watch.retry(),
+    reload: () => {
+      if (!offline.offline()) return watch.retry();
+      const place = offline.elsewhere(inSight());
+      if (place) map.fitBounds(place.frame, { padding: clear(), duration: 0 });
+      else void offline.retryNet().then(() => watch.retry());
+    },
+    // The page's code is on the device where a commune is kept; elsewhere, no network brings it.
+    waiting: () =>
+      offline.kept().kept.length ? void router.go({ horsligne: "" }) : participation?.openMine(),
     estimate: (i) => {
       panel.setEstimate(i);
       shell.update();
@@ -520,9 +561,28 @@ const shell = new Shell(
     searchReady: true,
     filtersOpen: router.route?.name === "filtres",
     filtersCount: filtersCount(),
+    offline: offline.offline()
+      ? {
+          waiting: waitingToLeave,
+          elsewhere: offline.elsewhere(inSight())?.name ?? null,
+        }
+      : null,
   }),
 );
-watch.install(map, (lost) => shell.lost(lost));
+offline.onNet((off) => {
+  if (!off) watch.describe(offline.redescribe());
+});
+watch.install(
+  map,
+  (lost) => shell.lost(lost),
+  (missing) => offline.bare(inSight(), missing),
+);
+offline.onNet(() => shell.update());
+offline.onKept(rememberAccount);
+map.on("moveend", () => {
+  if (offline.offline()) shell.update();
+});
+offline.tendKept();
 if (blind())
   void import("./go/nomap.ts").then((m) =>
     m.sayNoMap(map, shell.part("shell.notes"), () => void router.go({ q: "" })),
@@ -584,9 +644,11 @@ const account = site.contributions;
 // previous one's.
 onSession(() => forgetSync());
 // The welcome (go/accueil/) on a first visit; not over a return from OpenStreetMap or the
-// account's own address, whose sheet opens, nor over a screen's address (a legal page, a camera…).
+// account's own address, whose sheet opens, nor over a screen's address (a legal page, a camera…), nor
+// without network, over what this device keeps.
 const screenAtStart = resolve(new URLSearchParams(window.location.search)) !== null;
-if (!landing && !screenAtStart && !registreAtStart && firstVisit()) router.note({ accueil: "" });
+if (!landing && !screenAtStart && !registreAtStart && !offline.offline() && firstVisit())
+  router.note({ accueil: "" });
 
 // A proposal's tape (20a) in place of the participation's blue badge and dot, once its
 // source is there (participate/proposals.ts adds it at the first refresh).
@@ -700,6 +762,11 @@ map.once("load", () => {
         }
       : undefined,
   });
+  const { queue } = participation;
+  queue.onItems(() => {
+    waitingToLeave = new Set(queue.items.map(cameraOf)).size;
+    if (offline.offline()) shell.update();
+  });
 });
 const locate = new Locate(map, fabLocate, () => freePadding());
 // Participation: « ＋ Ajouter », the send queue, the proposals on the map.
@@ -792,6 +859,7 @@ const freePadding = (): Required<PaddingOptions> => {
         right: Math.max(sheet.getBoundingClientRect().width, covers.right) + 30,
       };
 };
+clear = freePadding;
 // The level's label goes where it is seen whole (focus.reachLabelPoints): in the part
 // of the map the panels leave free, off the floating buttons and map controls over it (« Me
 // localiser », the zoom, the attribution), its size that of its image (icons.ts putTag).
@@ -1503,6 +1571,7 @@ const cameraMap: CameraMap = {
     areaCodeAt(map.querySourceFeatures("admin", { sourceLayer: "communes" }), at) ?? null,
   gap: (id, at) => (SITE_INDEX ? cameraGap(id, at) : null),
   queue: () => participation?.queue ?? null,
+  mine: () => participation?.openMine(),
 };
 const legacy: LegacyHooks = {
   camera: cameraMap,

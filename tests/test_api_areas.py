@@ -8,6 +8,7 @@ their privacy first (no unsigned author, no uuid, no hidden camera). Fictitious 
 import json
 import os
 import re
+import threading
 import time
 import uuid
 import zlib
@@ -24,7 +25,7 @@ from test_api_app import TODAY
 
 from lacarte import participation, regions
 from lacarte.api import app as api
-from lacarte.api import areas, gametables, leaderboard, live, state
+from lacarte.api import areas, gametables, kept, leaderboard, live, state
 from lacarte_jeu import points, rules
 
 KINDS = rules.game()["rarity"]["kinds"]["values"]
@@ -831,6 +832,218 @@ def test_fold_maps_offsets_back_to_the_original():
         assert len(where) == len(folded) and where == sorted(where)
     folded, where = areas.fold_chars("L’Œil")
     assert folded == "l oeil" and areas.span(where, 2, 4) == [2, 5]
+
+
+# --- what a device keeps of a commune (lacarte.api.kept) ----------------------------------
+
+
+def test_a_kept_commune_s_sheets_are_those_nobody_in_particular_reads(client, build_id, pg_dsn):
+    """GET /api/area/kept: every camera's sheet as GET /api/camera answers it without a session,
+    but for the history (a signature is its author's to take back) and « vous la voyez aussi ? »;
+    the panel's list whole."""
+    one, two, three, gone, hidden, *_ = client.by["98001"]
+    signs(pg_dsn, "ana")
+    send(client, one, build_id, "operator", answer="public")
+    rename(pg_dsn, two, sessions.account_id("ana", pg_dsn))
+    _, added = add(client, build_id, three, pg_dsn)
+    sql(pg_dsn, "UPDATE contributions SET payload = jsonb_set(payload, '{game}',"
+                " coalesce(payload->'game', '{}') || '{\"commune\": \"98001\"}')"
+                " WHERE camera_id = %s", (added,))  # fmt: skip
+    legacy(pg_dsn, gone, sessions.account_id("ana", pg_dsn), answer="not_found",
+           status="published", published=True)  # fmt: skip
+    hide(pg_dsn, hidden)
+    r = client.get("/api/area/kept", params={"insee": "98001"})
+    body = ok(r)
+    assert body["build_id"] == build_id and body["area"]["units"] == ["98001"]
+    cameras = body["cameras"]
+    assert set(cameras) == (set(client.by["98001"]) | {added}) - {gone, hidden}
+    for cam, copy in cameras.items():
+        read = sheet(client, cam)
+        months = [{k: h[k] for k in ("what", "month", "edited")}
+                  for h in read["history"] if h["what"] == "osm"]  # fmt: skip
+        assert copy["history"] == months and copy["participants"]["signed"] == []
+        for own in ("history", "participants", "still"):
+            del read[own]
+        assert {k: v for k, v in copy.items() if k not in ("history", "participants", "still")} == (
+            read), cam  # fmt: skip
+        assert (copy["rights"], copy["paid"], copy["pending_points"]) == (None, [], None)
+    assert cameras[two]["name"] == "Zéphyr Fictif" and cameras[added]["added"] is True
+    # A signed author's pseudonym is in GET /api/camera, never here.
+    assert "ana" in client.get("/api/camera", params={"camera": one}).text
+    assert '"ana"' not in r.text
+    # The list, whole, in the panel's own order.
+    n = len(cameras)
+    pages = [cams(client, insee="98001", page=p) for p in range((n + 7) // 8)]
+    assert body["list"]["rows"] == [row for p in pages for row in p["rows"]]
+    assert {k: v for k, v in body["list"].items() if k not in ("rows", "per_page")} == {
+        k: v for k, v in pages[0].items() if k not in ("rows", "per_page")}  # fmt: skip
+
+
+def test_a_kept_commune_s_answer_is_the_same_signed_in(client, build_id, pg_dsn):
+    """Whoever asks, and with a session's cookie: the same bytes, nothing of the reader."""
+    send(client, client.by["98001"][0], build_id, "shape", answer="dome")
+    nobody = client.get("/api/area/kept", params={"insee": "98001"})
+    signed = client.get("/api/area/kept", params={"insee": "98001"}, headers=headers("ana"))
+    assert nobody.content == signed.content and "set-cookie" not in signed.headers
+    # A city is its arrondissements; no département, no unknown place.
+    city = ok(client.get("/api/area/kept", params={"insee": "99100"}))
+    assert set(city["cameras"]) == {*client.by["99101"], *client.by["99102"]}
+    assert ok(client.get("/api/area/kept", params={"insee": "98002"}))["cameras"] == {}
+    for params, status in (({"insee": "97411"}, 404), ({"insee": "9"}, 422), ({}, 422)):
+        assert client.get("/api/area/kept", params=params).status_code == status
+
+
+def asked_together(client, n, wait_s=20):
+    """`n` communes asked for at once, each from a thread of its own; their answers, later."""
+    said = []
+    ask = lambda: said.append(client.get("/api/area/kept", params={"insee": "98001"}))  # noqa: E731
+    threads = [threading.Thread(target=ask, daemon=True) for _ in range(n)]
+    for t in threads:
+        t.start()
+    return said, lambda: [t.join(wait_s) for t in threads]
+
+
+def test_one_kept_commune_is_worked_out_at_a_time_and_nobody_else_waits(client, monkeypatch):
+    """Paris is two seconds of work: eight at once took every connection of the API, and a
+    camera's sheet waited nine seconds behind them."""
+    now, most, go = [0], [0], threading.Event()
+    answer = kept.kept_answer
+
+    def slow(*args):
+        now[0] += 1
+        most[0] = max(most[0], now[0])
+        go.wait(20)
+        now[0] -= 1
+        return answer(*args)
+
+    monkeypatch.setattr(kept, "kept_answer", slow)
+    said, end = asked_together(client, 6)
+    while not now[0]:
+        time.sleep(0.01)
+    time.sleep(0.2)
+    read, t0 = [], time.monotonic()
+    cam = client.by["98001"][0]
+    reader = threading.Thread(target=lambda: read.append(sheet(client, cam)), daemon=True)
+    reader.start()
+    reader.join(3)
+    took = time.monotonic() - t0
+    go.set()
+    end()
+    reader.join(20)
+    assert read and took < 2, f"a sheet waited {took:.1f} s behind them"
+    assert most[0] == 1, f"{most[0]} worked out at once"
+    assert [r.status_code for r in said] == [200] * 6, "the others waited their turn"
+
+
+def test_too_many_kept_communes_at_once_are_told_to_ask_again(client, monkeypatch):
+    go = threading.Event()
+    answer = kept.kept_answer
+    monkeypatch.setattr(kept, "kept_answer", lambda *a: go.wait(20) and answer(*a))
+    monkeypatch.setattr(kept.turns, "max_waiting", 2)
+    monkeypatch.setattr(kept.turns, "wait_s", 0.3)
+    said, end = asked_together(client, 5)
+    while len(said) < 4:
+        time.sleep(0.01)
+    go.set()
+    end()
+    assert sorted(r.status_code for r in said) == [200, 503, 503, 503, 503]
+    busy = next(r for r in said if r.status_code == 503)
+    assert busy.json() == {"error": "busy"} and int(busy.headers["retry-after"]) > 0
+    # Its turn given back, even by one refused or in error.
+    assert client.get("/api/area/kept", params={"insee": "97411"}).status_code == 404
+    assert client.get("/api/area/kept", params={"insee": "98001"}).status_code == 200
+
+
+# --- the cameras a kept commune's copy still shows (GET /api/area/shown) ----------------------
+
+AREA = {"insee": "98001"}
+
+
+def around(client, pg_dsn, insee="98001"):
+    """The box a device keeps the tiles of: the commune's cameras, and those beside it."""
+    (box_,) = sql_one(pg_dsn, "SELECT ST_Extent(ST_Transform(geom, 4326)) FROM cameras"
+                      " WHERE camera_id = ANY(%s)", (client.by[insee],))  # fmt: skip
+    w, s, e, n = (float(v) for v in re.findall(r"[\d.]+", box_))
+    return f"{w - 0.002},{s},{e},{n}"
+
+
+def sql_one(pg_dsn, query, args=()):
+    with psycopg.connect(pg_dsn, autocommit=True) as conn:
+        return conn.execute(query, args).fetchone()
+
+
+def shown(client, bbox, known=None, **more):
+    r = client.get("/api/area/shown", params={**AREA, "bbox": bbox, **more,
+                                              **({"known": known} if known else {})})  # fmt: skip
+    return ok(r)
+
+
+def ids_of(body):
+    return {c for part in body["cameras"].values() for c in part}
+
+
+def marks(body):
+    return ",".join(f"{k}:{v}" for k, v in {**body["marks"], "n": body["named"]}.items())
+
+
+def test_the_cameras_shown_now_are_those_of_the_commune_and_of_what_is_kept_around(
+    client, build_id, pg_dsn
+):
+    """Every camera of the box kept (the tiles draw them) and of the commune (its sheets), less
+    those off the map: by whichever way, and nothing said of it."""
+    bbox = around(client, pg_dsn)
+    before = ids_of(shown(client, bbox))
+    assert set(client.by["98001"]) < before, "and some of the commune beside"
+    one, two, three, *_ = client.by["98001"]
+    beside = sorted(before - set(client.by["98001"]))[0]
+    uid, added = add(client, build_id, three, pg_dsn)
+    assert ids_of(shown(client, bbox)) == before | {added}
+    hide(pg_dsn, one)
+    hide(pg_dsn, beside)
+    legacy(pg_dsn, two, sessions.account_id("ana", pg_dsn), answer="not_found",
+           status="published", published=True)  # fmt: skip
+    body = shown(client, bbox)
+    assert ids_of(body) == (before | {added}) - {one, two, beside}
+    assert set(body) == {"marks", "cameras", "named", "names"}, "neither who left nor how"
+    # What the sheets of the copy say, and the map's living layer, said here too.
+    sheets = ok(client.get("/api/area/kept", params=AREA))["cameras"]
+    assert set(sheets) <= ids_of(body)
+    # Put back, it is there again; an add taken back is not.
+    sql(pg_dsn, "DELETE FROM hidden_cameras WHERE camera_id = %s", (one,))
+    r = client.post("/api/contributions/undo", json={"uuid": uid}, headers=headers())
+    assert r.status_code == 200, r.text
+    assert ids_of(shown(client, bbox)) == before - {two, beside}
+
+
+def test_only_what_changed_since_the_last_time_is_sent_again(client, pg_dsn):
+    bbox = around(client, pg_dsn)
+    first = shown(client, bbox)
+    assert set(first["cameras"]) == set(first["marks"])
+    again = client.get("/api/area/shown", params={**AREA, "bbox": bbox, "known": marks(first)})
+    assert ok(again) == {"marks": first["marks"], "cameras": {}, "named": first["named"]}
+    assert len(again.content) < 400
+    gone = client.by["98001"][0]
+    hide(pg_dsn, gone)
+    now = shown(client, bbox, marks(first))
+    assert [k for k, v in now["marks"].items() if first["marks"].get(k) != v] in (
+        [gone[-1]], [])  # fmt: skip
+    assert set(now["cameras"]) <= {gone[-1]} and gone not in ids_of(now)
+    # What is not a list of marks is as none: the whole list.
+    assert set(shown(client, bbox, "x" * 300)["cameras"]) == set(now["marks"])
+
+
+def test_the_cameras_shown_are_the_same_for_all_and_bounded(client, pg_dsn):
+    bbox = around(client, pg_dsn)
+    params = {**AREA, "bbox": bbox}
+    nobody = client.get("/api/area/shown", params=params)
+    signed = client.get("/api/area/shown", params=params, headers=headers("ana"))
+    assert nobody.content == signed.content and "set-cookie" not in signed.headers
+    # A commune the tables no longer know (merged since): the box alone, not nothing.
+    renamed = ok(client.get("/api/area/shown", params={"insee": "97411", "bbox": bbox}))
+    assert ids_of(renamed) == ids_of(nobody.json())
+    for bad in ({"insee": "9", "bbox": bbox}, {**AREA, "bbox": "1,2"}, {**AREA, "bbox": "0,0,9,9"},
+                AREA, {"bbox": bbox}):  # fmt: skip
+        assert client.get("/api/area/shown", params=bad).status_code == 422
 
 
 # --- France (measured, printed; skipped without its tables) -----------------------------

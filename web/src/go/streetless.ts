@@ -12,7 +12,8 @@
 // whose dots are the filter's own (go/filtres/points.ts). A camera changed since the build has none
 // here: what it films now is worked out on the page from its field (filters.ts drawSince), its
 // streets on their own layer, its dot here. They count in no share nor figure; a click on a dot
-// opens its camera, on a way it does what it does on any filmed street.
+// opens its camera, on a way it does what it does on any filmed street. Without a network, those of
+// the communes kept alone: nothing says of the others whether they are still there.
 import type {
   ExpressionSpecification,
   GeoJSONSource,
@@ -21,6 +22,7 @@ import type {
 } from "maplibre-gl";
 import { idsOf } from "../cameratable.ts";
 import { CITY_FADE, DETAIL_MIN, levelColour } from "../layers.ts";
+import { onNet, pointKept } from "../offline/index.ts";
 import { areaCodeAt } from "../participate/place.ts";
 import { palette } from "../theme.ts";
 import { need } from "../tilewatch.ts";
@@ -248,7 +250,17 @@ function draw(map: MlMap): void {
   near = map.getZoom() >= DETAIL_MIN;
   const none = !near && openDep() !== null;
   const units = near ? [] : openUnits();
-  drawOwn(map, none ? [] : camerasShown(built ?? [], asked, gone, units));
+  drawOwn(
+    map,
+    none
+      ? []
+      : camerasShown(
+          (built ?? []).filter((c) => pointKept(c.at)),
+          asked,
+          gone,
+          units,
+        ),
+  );
   drawLanes(map, none, units);
   // Set only when it changes: called at rest, the same one again would draw the map for good.
   const now = colour();
@@ -305,7 +317,9 @@ export function lanesShown(
 
 function drawLanes(map: MlMap, none: boolean, units: readonly string[]): void {
   const read = none ? [] : [...lanesRead].filter(([key]) => key.startsWith(`${asked.est} `));
-  const all = read.flatMap(([, l]) => lanesShown(l, asked, gone, units));
+  const all = read
+    .flatMap(([, l]) => lanesShown(l, asked, gone, units))
+    .filter((l) => pointKept(l.line[0]));
   // A piece is in the file of each of its cameras' départements.
   const seen = new Map(all.map((l) => [`${l.lv} ${l.line[0]} ${l.line.at(-1)}`, l]));
   const key = [...seen.keys()].join();
@@ -371,4 +385,5 @@ export function watchStreetless(map: MlMap): void {
     if (map.getZoom() >= DETAIL_MIN !== near) draw(map);
   });
   onOpen(() => draw(map));
+  onNet(() => draw(map));
 }

@@ -49,7 +49,7 @@ export function onLite(l: (lite: boolean) => void): () => void {
 function settle(): void {
   const choice = liteChoice();
   slow ||= spares();
-  const next = drawless || choice === "oui" || (choice === "auto" && slow);
+  const next = drawless || without || choice === "oui" || (choice === "auto" && slow);
   if (next === on) return;
   on = next;
   mark();
@@ -63,6 +63,14 @@ let drawless = false;
 export const blind = (): boolean => drawless;
 export function liteForGood(): void {
   drawless = true;
+  settle();
+}
+
+/** Without network, where a commune is kept (offline/): what is kept is the light map's, whatever is
+ * chosen, and the choice is not changed. */
+let without = false;
+export function liteWithout(net: boolean): void {
+  without = net;
   settle();
 }
 

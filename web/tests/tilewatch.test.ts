@@ -63,6 +63,42 @@ test("tiles that fail: asked again by themselves, said only if they fail again, 
   mock.timers.reset();
 });
 
+test("a tile that failed is one frame more: the map says it is ready in a frame alone", () => {
+  const heard: Record<string, (e: unknown) => void> = {};
+  let frames = 0;
+  const on = (type: string, f: (e: unknown) => void) => {
+    heard[type] = f;
+  };
+  const watch = tileWatch((async () => ({ data: new Uint8Array() })) as never);
+  watch.install({ on, getStyle: () => ({ sources: {} }), triggerRepaint: () => frames++ } as never, () => {});
+  assert.equal(frames, 0);
+  const said = mock.method(console, "error", () => {});
+  const error = new TypeError("offline");
+  heard.error({ error });
+  assert.deepEqual([frames, said.mock.calls.map((c) => c.arguments)], [1, [[error]]]);
+  said.mock.restore();
+});
+
+test("an archive told again (the network back): its tiles in error are asked for before", async () => {
+  // After, MapLibre has them « loading », waits for what nobody asked, and never says it is ready.
+  const calls: unknown[] = [];
+  const watch = tileWatch((async () => {
+    throw new TypeError("hors ligne");
+  }) as never);
+  const map = {
+    on: () => {},
+    getStyle: () => ({ sources: { streets: { url: A } } }),
+    getSource: () => ({ setUrl: (url: string) => calls.push(url) }),
+    refreshTiles: (id: string, ids: unknown) => calls.push([id, ids]),
+  };
+  watch.install(map as never, () => {});
+  const lost = watch.loader({ url: `${A}/11/2/3` } as never, new AbortController());
+  await (lost as Promise<unknown>).catch(() => null);
+  watch.describe([A]);
+  watch.retry();
+  assert.deepEqual(calls, [["streets", [{ z: 11, x: 2, y: 3 }]], A]);
+});
+
 test("a file the map needs: asked again by the same clock, said and unsaid as the tiles are", async () => {
   mock.timers.enable({ apis: ["setTimeout"] });
   const flush = async () => {

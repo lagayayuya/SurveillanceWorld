@@ -3,7 +3,7 @@
 //   node --test --experimental-strip-types tests/
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { goData } from "../src/go/data.ts";
+import { goData, LENT } from "../src/go/data.ts";
 
 const BUILD = "ci-20260509T085947Z-cd0cc24a";
 const TABLES = { version: 1, region: "ci", build_id: BUILD, kinds: [], pairs: {}, communes: {} };
@@ -47,7 +47,7 @@ test("each file is asked once, with the build's id, and kept", async () => {
   await d.place("92");
   assert.deepEqual(s.asked, [
     `/data/jeu/tables.json?v=${BUILD}`,
-    `/data/jeu/places/92.json?v=${BUILD}&f=2`,
+    `/data/jeu/places/92.json?v=${BUILD}&f=3`,
   ]);
 });
 
@@ -59,7 +59,7 @@ test("without a getter, the build id is tiles/meta.json's, asked once", async ()
   assert.deepEqual(s.asked, [
     "/tiles/meta.json",
     `/data/jeu/tables.json?v=${BUILD}`,
-    `/data/jeu/places/92.json?v=${BUILD}&f=2`,
+    `/data/jeu/places/92.json?v=${BUILD}&f=3`,
   ]);
 });
 
@@ -81,7 +81,7 @@ test("a missing file, a failed fetch or a page that is not JSON is null, never a
     fetch: s.fetch,
   });
   assert.deepEqual(await thrown.place("92"), PLACES);
-  assert.equal(s.asked.at(-1), "/data/jeu/places/92.json?f=2");
+  assert.equal(s.asked.at(-1), "/data/jeu/places/92.json?f=3");
 });
 
 test("a read that failed is asked again by the next screen", async () => {
@@ -197,4 +197,44 @@ test("an indexed coat of arms whose image does not load is no coat of arms", asy
     `/data/blasons/c/92026.png?v=${BUILD}`,
     `/data/blasons/d/2A.png?v=${BUILD}`,
   ]);
+});
+
+// Read from the device (offline/) for want of a network, an older form of a file stood in for the
+// new one for as long as the page lived.
+test("a file lent by the device is asked for again as soon as there is a network", async () => {
+  let offline = true;
+  const old = { ...PLACES, communes: {} };
+  let asked = 0;
+  const d = goData({
+    buildId: () => BUILD,
+    offline: () => offline,
+    fetch: (async () => {
+      asked++;
+      return offline
+        ? Response.json(old, { headers: { [LENT]: "1" } })
+        : Response.json(PLACES);
+    }) as typeof fetch,
+  });
+  assert.deepEqual(await d.place("92"), old);
+  assert.equal(await d.place("92"), await d.place("92"), "read once meanwhile");
+  offline = false;
+  assert.deepEqual(await d.place("92"), PLACES);
+  await d.place("92");
+  assert.equal(asked, 2);
+});
+
+test("a coat of arms is the site's; the device's picture stands in where it does not come", async () => {
+  const s = server(ALL);
+  let loads = true;
+  const d = goData({
+    buildId: () => BUILD,
+    fetch: s.fetch,
+    loads: async () => loads,
+    picture: async (url, come) => ((await come()) ? url : "blob:kept"),
+  });
+  assert.equal(await d.blason("75056"), `/data/blasons/c/75056.png?v=${BUILD}`);
+  loads = false;
+  assert.equal(await d.blason("92026"), "blob:kept");
+  loads = true;
+  assert.equal(await d.blason("92026"), `/data/blasons/c/92026.png?v=${BUILD}`);
 });

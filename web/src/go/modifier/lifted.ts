@@ -11,8 +11,9 @@ import type { Map as MlMap } from "maplibre-gl";
 import { t } from "../../i18n.ts";
 import { KINDS, type Kind } from "../../icons.ts";
 import { still } from "../../motion.ts";
+import { offline } from "../../offline/net.ts";
 import { metresBetween } from "../../participate/onsite.ts";
-import { placeOnMap } from "../../participate/overlay.ts";
+import { mapWidth, placeOnMap } from "../../participate/overlay.ts";
 import { stickerSvg } from "../stickers.ts";
 
 const SVG = "http://www.w3.org/2000/svg";
@@ -25,6 +26,8 @@ const HALO = 47;
 const TAG_ON_LINE = 64;
 /** Its frame's half and a little more (px). */
 const UNSENT = 36;
+/** What it leaves to the map's edge (px). */
+const EDGE = 8;
 
 export function svgEl<K extends keyof SVGElementTagNameMap>(
   tag: K,
@@ -121,24 +124,34 @@ export class Trail {
 }
 
 /** « pas envoyée », by the camera put down where a send that has not left moves it (the sheet's
- * word on its line): under it, over it when it came from below. */
+ * word on its line): under it, over it when it came from below, whole while the camera is in view. */
 export class Unsent {
   readonly tag = el("span", "mt9", "modifier.unsent");
+  /** Half its width, read once a word (0: not drawn yet). */
+  private half = 0;
 
   constructor(
     private map: MlMap,
     over: HTMLElement,
     private from: [number, number],
   ) {
-    this.tag.textContent = t("go.fiche.waiting.kept");
     over.append(this.tag);
   }
 
   draw(at: [number, number]): void {
+    const words = t(offline() ? "go.fiche.waiting.network" : "go.fiche.waiting.kept");
+    if (this.tag.textContent !== words) {
+      this.tag.textContent = words;
+      this.half = 0;
+    }
+    this.half ||= this.tag.offsetWidth / 2;
     const p = this.map.project(at);
     const o = this.map.project(this.from);
     const over = o.y - p.y > Math.abs(o.x - p.x);
-    this.tag.style.transform = `translate(${p.x}px, ${p.y + (over ? -UNSENT : UNSENT)}px) translate(-50%, ${over ? "-100%" : "0"})`;
+    const w = mapWidth(this.map);
+    const edge = this.half + EDGE;
+    const x = p.x < 0 || p.x > w ? p.x : Math.min(Math.max(p.x, edge), w - edge);
+    this.tag.style.transform = `translate(${x}px, ${p.y + (over ? -UNSENT : UNSENT)}px) translate(-50%, ${over ? "-100%" : "0"})`;
   }
 }
 

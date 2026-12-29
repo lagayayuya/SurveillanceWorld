@@ -1042,10 +1042,10 @@ export const STATES = [
       await sheet(k, FIXED);
       await offline(k);
       await notFound(k);
-      // The sheet now says "enregistré sur ce téléphone"; the counter opens the page.
+      // The sheet now says "enregistré sur ce téléphone"; the « hors ligne » bar opens the page.
       await k.page.keyboard.press("Escape");
       await k.page.waitForTimeout(500);
-      await k.tap("#queue-count");
+      await k.tap("[data-go='shell.waiting']");
       await k.page.waitForSelector("#mine");
       await k.page.waitForTimeout(1200);
     },

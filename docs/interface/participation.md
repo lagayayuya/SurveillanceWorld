@@ -157,7 +157,9 @@ the answers about the camera it creates naming it by its id.
   (`leftAdd`), the map unmoved by ✕; « abandonner » or its send drops it.
   An add that waits on the device (offline, the day's limit, a session that has ended) has its sheet
   all the same (`fiche.ts addWaits`: its name, its lines « pas envoyée », why, « annuler »), its
-  sticker on the map (`waiting.ts`); it leaves by itself, then its points are played. Refused then,
+  sticker on the map (`waiting.ts`); it leaves by itself, then its points are played. Without
+  network its sticker stands in dashes and its sheet says « partira avec le réseau » (map.md 1.11).
+  Refused then,
   its sheet says why; « reprendre » opens the add where it was. Benches:
   `smoke-ajouter.mjs`, `smoke-formats-add.mjs` (every touch format, sideways too).
 - **The points announced** (`go/modifier/worth.ts`, on `go/game/points.ts sendPoints`): what the
@@ -857,6 +859,22 @@ a time of day, nor an author who does not sign.
   `NEARLY_EMPTY_MAX`, 2), else `still_there` for a public camera no published or accepted
   on-site row confirms — and `points`, what the task pays now (the game's: « toujours
   là » times the rarity; or every empty line's points).
+- `GET /api/area/kept?insee=`: what a browser keeps of a commune (map.md 1.11): `area`,
+  `build_id`, `list` (the answer above, whole) and `cameras` {id: its sheet as `GET /api/camera`
+  gives it without a session}. Public, the same to everybody, signed in or not: no right, no point
+  waiting, no pseudonym, and of the history only the month of OpenStreetMap's last edit (an author
+  may stop signing, which a copy would not follow). 422 `area`, 404 `unknown_area`. Worked out one
+  commune at a time (`limits.kept`: Paris is two seconds), the next ones waiting their turn without
+  a database connection, so that nothing else of the site waits; 503 `busy` past that.
+- `GET /api/area/shown?insee=&bbox=w,s,e,n&known=`: which cameras such a copy may still show:
+  `marks` {last sign of an id: a mark of the cameras on the map whose id ends so}, `cameras` {the
+  same: their ids}, less the parts whose mark is in `known` (« 0:1a2b3c4d,1:… », the last answer's).
+  The commune's cameras and those of the box, the tiles' or moved or added there. `names` {id: [the
+  name written on it, the one drawn for it]} of those that bear a written one, left out when their
+  mark `named` is known (« n:1a2b3c4d »). Public, the same to everybody; it names the cameras that
+  are there: that one left, or lost its written name, is read by its absence alone, never how nor
+  why. 422 `area`, `bbox` (0.22 square degree at most); a commune the tables no longer know:
+  the box alone.
 - `GET /api/area/history?insee=|dep=&before=YYYY-MM-DD`: `area`, `history` newest first,
   `next`. The camera history's entries (`what`: moved, added, named, shape, direction,
   operator, height, tilt, seen, removed, undone, restored, kept; `status` published, undone
@@ -920,7 +938,7 @@ a time of day, nor an author who does not sign.
 | « ajouter », breadcrumb | the département and the commune once the place is put; on a phone « carte › nouvelle caméra » | the camera has no commune until it is placed; the phone's board has none, and its line cut them to « Rh… › Ly… » |
 | « ajouter », the name's window on a phone held sideways | the margins reduced | otherwise « garder » and « ↻ un autre » leave the screen (the formats bench, five landscape formats) |
 | « ajouter », verdicts | words added to the catalogue for cases the boards lack: waiting, refused, rights too low, offline, add refused, the rule a name does not follow | to reread (tone) |
-| « Vos contributions » (the device's queue of sends): no board draws it | kept, as a Surveillance Go dialog in the names' window's vocabulary; it follows the queue while open, lines in the sheet's words (« forme · demi-boule », « hauteur · vers 4 m », « nom · <the name written> »; participate/words.ts, every kind, answer and status of the database gone through by tests/mine-words.test.ts), days in French; its counter stands in the map's column of buttons, and in the top bar while a sheet covers them on a phone or a page (the account's) covers the map | the only place to withdraw a send still waiting on the device (offline, held); no new component |
+| « Vos contributions » (the device's queue of sends): no board draws it | kept, as a Surveillance Go dialog in the names' window's vocabulary; it follows the queue while open, lines in the sheet's words (« forme · demi-boule », « hauteur · vers 4 m », « nom · <the name written> »; participate/words.ts, every kind, answer and status of the database gone through by tests/mine-words.test.ts), days in French; its counter stands in the map's column of buttons, and in the top bar while a sheet covers them on a phone or a page (the account's) covers the map; without network, in the « hors ligne » bar alone (map.md 1.11) | the only place to withdraw a send still waiting on the device (offline, held); no new component |
 
 ### Suivi (boards V-Suivi-*)
 

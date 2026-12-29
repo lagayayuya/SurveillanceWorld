@@ -4,8 +4,10 @@
 // public profile (?profil=), the person's own row marked « vous » (given apart by the API when
 // she is below the page or not listed). Anyone may read it; the API lists the public accounts
 // that keep « au classement » on.
+
 import { t } from "../../i18n";
 import { endFirstLoad } from "../../loading";
+import { noNet } from "../../offline/net.ts";
 import { keeper } from "../compte/kept.ts";
 import { place } from "../data.ts";
 import { type Handler, mount as mountView, View } from "../dc.ts";
@@ -70,7 +72,7 @@ class Classement extends View<Props, State> {
       if (!this.live || ask !== this.asked) return;
       this.setState({
         waiting: false,
-        error: t(navigator.onLine ? "go.classement.error" : "go.classement.offline"),
+        error: t(noNet() ? "go.classement.offline" : "go.classement.error"),
       });
     }
   }

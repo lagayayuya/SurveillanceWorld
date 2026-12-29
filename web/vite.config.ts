@@ -3,6 +3,7 @@ import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSyn
 import { join, resolve } from "node:path";
 import { defineConfig, type Plugin } from "vite";
 import { licences } from "./scripts/licences.mjs";
+import { offlineShell } from "./scripts/offline-shell.mjs";
 import { tileNumbers } from "./scripts/tile-numbers.mjs";
 
 // Every string of the pages' <head> (title, share metadata) comes from the catalogue, as the
@@ -205,6 +206,8 @@ export default defineConfig({
     publicFiles,
     registreEntry,
     tileNumbers(),
+    // The service worker's list of files, once they are all written (scripts/offline-shell.mjs).
+    offlineShell(),
   ],
   // The tiles' worker is a bundle of its own.
   worker: { plugins: () => [tileNumbers()] },

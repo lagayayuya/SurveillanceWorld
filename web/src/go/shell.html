@@ -12,6 +12,7 @@
 <button class="mn9" type="button" aria-label="{{t.menu}}" aria-expanded="{{menuOpen}}" aria-controls="go-menu" onclick="{{menu}}" data-go="shell.menu"><span aria-hidden="true">⋯</span><sc-if value="{{filtersOn}}"><b aria-hidden="true">{{filtersOn}}</b></sc-if></button>
 </span>
 </div>
+<div class="bn" role="status" hidden="{{online}}" data-go="shell.offline-bar" data-go-obstacle=""><sc-if value="{{away}}"><i aria-hidden="true"></i><span>{{t.offline}}</span><sc-if value="{{waiting}}"><a href="{{offlineHref}}" onclick="{{waits}}" data-go="shell.waiting">{{waiting}}</a></sc-if></sc-if></div>
 <nav class="feed go-menu" id="go-menu" aria-label="{{t.menuLabel}}" hidden="{{menuClosed}}" data-go="shell.menu-list">
 <i class="vf tl" aria-hidden="true"></i><i class="vf tr" aria-hidden="true"></i><i class="vf bl" aria-hidden="true"></i><i class="vf br" aria-hidden="true"></i>
 <ul class="tl">

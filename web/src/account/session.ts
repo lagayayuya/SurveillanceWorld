@@ -4,11 +4,13 @@
 // signed in (200), a visitor (401: no session, or an expired one), unknown (offline, the
 // API down or absent: the screens then behave as before accounts, and what is sent waits in
 // the queue, which says when it needs a login). The session itself is an HttpOnly cookie
-// the page never sees; nothing about the account on the device (the previous version's
+// the page never sees; nothing about the account on the device but its pseudonym while a commune is
+// kept there (below), gone with the session (the previous version's
 // « Depuis votre visite », a month and two counts, is removed at sign-out: profile/context.ts)
 // but, for the team, the mark that its visits are not counted (hit.ts keepUncounted).
-import { keepUncounted, keptUncounted } from "../hit";
-import { ApiError, call } from "../participate/api";
+import { keepUncounted, keptUncounted } from "../hit.ts";
+import { hinted } from "../offline/hint.ts";
+import { ApiError, call, isNetworkError } from "../participate/api.ts";
 
 /** GET /api/me. `author` and `reviewer` are the fields the code read before accounts;
  * `pseudonym`, `role`, `since` and `leaderboard` come with them (an older API has none). */
@@ -62,9 +64,44 @@ export function onSession(listener: (s: Session) => void): () => void {
   return () => listeners.delete(listener);
 }
 
-function set(s: Session): void {
+/** Where a commune is kept (offline/), the pseudonym signed in stays with it, for the visits without
+ * network: what is added then is that account's. Nothing else of it; gone with the session, the
+ * account, or the last commune kept. */
+const NAME = "lacarte.compte";
+export function rememberAccount(): void {
+  try {
+    if (current.state === "signed" && hinted()) localStorage.setItem(NAME, pseudonym(current.me));
+    else if (current.state !== "unknown" || !hinted()) localStorage.removeItem(NAME);
+  } catch {
+    // Blocked storage: nothing is kept either.
+  }
+}
+/** Without an answer: the account last signed in here, as far as the device knows it. */
+function remembered(): Session {
+  try {
+    const name = hinted() ? localStorage.getItem(NAME) : null;
+    if (name)
+      return {
+        state: "signed",
+        me: {
+          author: name,
+          pseudonym: name,
+          reviewer: false,
+          since: "",
+          leaderboard: false,
+          validation: "live",
+        },
+      };
+  } catch {
+    // As above.
+  }
+  return { state: "unknown" };
+}
+
+function set(s: Session, said = true): void {
   current = s;
-  if (s.state !== "unknown") keepUncounted(s.state === "signed" ? s.me : null);
+  if (said && s.state !== "unknown") keepUncounted(s.state === "signed" ? s.me : null);
+  if (said) rememberAccount();
   for (const listener of [...listeners]) listener(s);
 }
 
@@ -80,25 +117,61 @@ export const uncounted = async (): Promise<boolean> => {
   return s.state === "signed" && s.me.uncounted === true;
 };
 
-/** Ask the API who is signed in (one request at a time; concurrent callers share it). */
-export function loadSession(): Promise<Session> {
-  asking ??= call<Me | null>("GET", "/api/me")
+/** The last request made: an older one says nothing any more. */
+let turn = 0;
+/** Whether the API answered it, whatever it said. */
+let answered = true;
+
+/** Ask the API who is signed in (one request at a time; concurrent callers share it, unless one
+ * asks `anew`: a request begun without network may never end). */
+export function loadSession(anew = false): Promise<Session> {
+  if (asking && !anew) return asking;
+  const mine = ++turn;
+  let heard = true;
+  asking = call<Me | null>("GET", "/api/me")
     .then(
       (m): Session =>
         m && typeof m === "object" && typeof (m.pseudonym ?? m.author) === "string"
           ? { state: "signed", me: m }
           : { state: "unknown" },
-      (e): Session =>
-        e instanceof ApiError && e.status === 401 ? { state: "visitor" } : { state: "unknown" },
+      (e): Session => {
+        if (e instanceof ApiError && e.status === 401) return { state: "visitor" };
+        // The network gone mid-visit changes nothing of who is known to be signed in.
+        if (isNetworkError(e)) {
+          heard = false;
+          return current.state === "signed" ? current : remembered();
+        }
+        return { state: "unknown" };
+      },
     )
     .then((s) => {
-      set(s);
-      return s;
-    })
-    .finally(() => {
+      if (mine !== turn) return settled();
       asking = null;
+      answered = heard;
+      set(s, s.state !== "signed" || s.me.since !== "");
+      return s;
     });
   return asking;
+}
+
+/** The page's own: asked at once, and again each time the network comes back (offline/net.ts). From
+ * the page's first lines: the network may be back before the rest of them has run. */
+export function followSession(net: {
+  onNet(l: (offline: boolean) => void): unknown;
+  offline(): boolean;
+  probe(): Promise<void>;
+}): void {
+  const ask = async (again: boolean) => {
+    await loadSession(true);
+    if (answered || !again || net.offline()) return;
+    // One request lost, the server there all the same: nobody will say that it is back.
+    await net.probe();
+    if (!net.offline() && !answered) void ask(false);
+  };
+  net.onNet((off) => {
+    if (!off) void ask(true);
+  });
+  void ask(true);
 }
 
 /** What a login gave: signed in, wrong identifiant or password (one answer for every

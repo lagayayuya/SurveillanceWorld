@@ -168,6 +168,8 @@ def render(env: dict[str, str] | None = None) -> str:
     env = dict(os.environ if env is None else env)
     env.setdefault("PREVIEW_ROOT", "/srv/preview/current")
     env.setdefault("API_PORT", "8791")
+    # Beside the releases, never in one: deploy/offline.sh writes there.
+    env["STOP_ROOT"] = str(Path(env["PREVIEW_ROOT"]).parent / "offline-stop")
     mode = site_mode(env)
     missing = [v for v in (*VARS, ACCOUNTS[mode]) if not env.get(v)]
     if missing:

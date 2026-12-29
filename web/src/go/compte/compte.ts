@@ -4,12 +4,14 @@
 // or the page itself (phone), at ?compte=droits and ?compte=badges&badge=<family>, so that
 // Back closes them. One mounted page for the three addresses (update(params)): the figures
 // are asked once (GET /api/me/dashboard). Signed out, the address is the sign-in window's.
+
 import { loadSession, type Me, session, settled } from "../../account/session";
 import { loadConfig } from "../../config";
 import { has, t } from "../../i18n";
 import { DETAIL_MIN } from "../../layers";
 import { PHONE_QUERY } from "../../layout";
 import { endFirstLoad } from "../../loading";
+import { noNet } from "../../offline/net.ts";
 import { today } from "../../participate/queue.ts";
 import { tracker } from "../../position";
 import { metresBetween } from "../../tracker";
@@ -94,8 +96,7 @@ const TILE_WORD = 15;
  * modifiées, the API's counts) and the page of the one chosen, each camera's sticker, « + »
  * when created, its rarity bars, a link to its sheet. */
 /** Why the filter chosen shows the same list: no network, or no answer. */
-export const invFailed = (): string =>
-  t(navigator.onLine ? "go.compte.inv.error" : "go.compte.inv.offline");
+export const invFailed = (): string => t(noNet() ? "go.compte.inv.offline" : "go.compte.inv.error");
 
 export function inventoryVals(
   ctx: Ctx,
@@ -290,7 +291,7 @@ class Compte extends View<Props, State> {
         invBusy: false,
         which: this.state.d?.inventory?.which ?? "all",
         invFailed: this.state.d && !quiet ? invFailed() : null,
-        error: this.state.d ? null : t(navigator.onLine ? "go.compte.error" : "go.compte.offline"),
+        error: this.state.d ? null : t(noNet() ? "go.compte.offline" : "go.compte.error"),
       });
     }
   }

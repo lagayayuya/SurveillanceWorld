@@ -5,9 +5,13 @@
 // The small files the map draws from (go/data.ts: the country from afar, the cameras without a street,
 // those a filter keeps) go by the same clock and the same words (`need`).
 //
+// Without network (offline/net.ts) nothing is asked again before it is back: the map says at once
+// what it cannot show, unless the device keeps the place (`without`, main.ts).
+//
 // Wraps the loader MapLibre calls (main.ts): a tile dropped because it is no longer needed is not
 // a failure, nor is a tile fetched ahead (prefetch.ts), which nobody waits for.
 import type { AddProtocolAction, Map as MlMap } from "maplibre-gl";
+import { offline, onNet } from "./offline/net.ts";
 
 type Loader = AddProtocolAction;
 
@@ -80,6 +84,7 @@ export function tileWatch(load: Loader) {
   let timer: ReturnType<typeof setTimeout> | undefined;
   let map: MlMap | null = null;
   let tell: (lost: boolean) => void = () => {};
+  let without: (missing: boolean) => boolean = (missing) => missing;
 
   const files = () => [...lacking].filter(([, f]) => f.wanted());
 
@@ -87,6 +92,12 @@ export function tileWatch(load: Loader) {
     // A file asked for the first time is waited for by nobody here; one asked again is.
     if (flying || [...asking].some((name) => lacking.has(name))) return;
     const wanted = files();
+    if (offline()) {
+      clearTimeout(timer);
+      timer = undefined;
+      tell(without(failed.size > 0 || wanted.length > 0));
+      return;
+    }
     if (!failed.size && !wanted.length) {
       tries = 0;
       clearTimeout(timer);
@@ -118,13 +129,17 @@ export function tileWatch(load: Loader) {
     tries++;
     for (const [name, file] of wanted) void need(name, file, true);
     const lost = missing(failed);
+    const tiles = missing([...failed].filter((url) => !lost.has(url)));
     failed.clear();
     for (const [id, source] of Object.entries(map.getStyle().sources)) {
       const url = "url" in source ? source.url : undefined;
       const what = url ? lost.get(url) : undefined;
       if (!what) continue;
+      // Its tiles in error first: told again with them so, MapLibre has them « loading » and never
+      // asks for them, nor says any more that the map is ready.
+      const those = tiles.get(url ?? "");
+      if (those && those !== "all") map.refreshTiles(id, those);
       if (what === "all") (map.getSource(id) as { setUrl?(u: string): void })?.setUrl?.(url ?? "");
-      else map.refreshTiles(id, what);
     }
     // Nothing in view was missing after all.
     setTimeout(settle, 300);
@@ -159,12 +174,26 @@ export function tileWatch(load: Loader) {
       for (const url of failed) if (url.includes(`/${name}.pmtiles`)) return true;
       return false;
     },
-    /** Watches `m`; `lost` hears whether some of it still misses. */
-    install(m: MlMap, lost: (on: boolean) => void): void {
+    /** The archives whose description is to be asked again (offline/: it was the device's). */
+    describe(urls: Iterable<string>): void {
+      for (const url of urls) failed.add(url);
+    },
+    /** Watches `m`; `lost` hears whether some of it still misses; `bare`: without network, whether
+     * the view lacks something, some of what was asked `missing` or not. */
+    install(m: MlMap, lost: (on: boolean) => void, bare = without): void {
       map = m;
       tell = lost;
+      without = bare;
+      onNet((off) => (off ? settle() : retry()));
       clocks.add(settle);
       m.on("moveend", () => settle());
+      // MapLibre draws no frame for a tile that failed, and says « load » in a frame alone: where the
+      // last of the first view failed (without network, at the edge of what is kept), nothing that
+      // waits for it began, such as the layer that masks the cameras gone.
+      m.on("error", (e) => {
+        console.error(e.error); // As it does itself where nobody listens.
+        m.triggerRepaint();
+      });
       addEventListener("online", retry);
       document.addEventListener("visibilitychange", () => {
         if (document.visibilityState === "visible") retry();

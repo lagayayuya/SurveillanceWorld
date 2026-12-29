@@ -82,13 +82,21 @@ export class Journey {
   /** A new person: nobody signed in, a returning visit unless `first`; `role` tells the fault
    * injection who it is. */
   async person({ role = "me", first = false, who = null } = {}) {
-    const context = await this.env.browser.newContext({
+    return this.welcome(await this.env.browser.newContext(this.options()), { role, first, who });
+  }
+
+  options() {
+    return {
       ...FORMATS[this.format].context,
       locale: "fr-FR",
       timezoneId: "Europe/Paris",
       colorScheme: "light",
       acceptDownloads: true,
-    });
+    };
+  }
+
+  /** A person in `context`, a browser of her own (p17: one closed and opened again). */
+  async welcome(context, { role = "me", first = false, who = null, app = this.app } = {}) {
     context.setDefaultTimeout(this.patience);
     context.setDefaultNavigationTimeout(this.patience);
     await context.addInitScript((firstVisit) => {
@@ -105,7 +113,7 @@ export class Journey {
     );
     if (this.env.fault) await this.env.fault.apply(context, role, this);
     const page = await context.newPage();
-    const person = new Person(this, context, page);
+    const person = new Person(this, context, page, app);
     this.people.push(person);
     if (who) await person.signIn(who);
     return person;
@@ -131,8 +139,11 @@ export class Journey {
 }
 
 export class Person {
-  constructor(journey, context, page) {
+  /** `app`: the site's address for her, another than the run's when the journey stands between
+   * them (p17). */
+  constructor(journey, context, page, app = journey.env.app) {
     this.j = journey;
+    this.app = app;
     this.phone = journey.phone;
     this.context = context;
     this.page = page;
@@ -140,7 +151,7 @@ export class Person {
     this.patience = journey.patience;
     // WebKit reports a fetch of this site cut by leaving the page as « access control checks »
     // (no such check exists from a site to itself): not an error of the page.
-    const host = new URL(journey.env.app).host;
+    const host = new URL(app).host;
     page.on("pageerror", (e) => {
       const line = String(e).split("\n")[0];
       if (line.includes("due to access control checks") && line.includes(host)) return;
@@ -159,7 +170,7 @@ export class Person {
 
   /** A link followed: the address opened in this person's browser. */
   async open(path = "") {
-    await this.page.goto(`${this.j.app}${path}`);
+    await this.page.goto(`${this.app}${path}`);
   }
 
   /** A click, or a tap: Playwright waits for the target to be there, still and on top. */
@@ -215,13 +226,20 @@ export class Person {
     return flat(await l.textContent());
   }
 
-  /** True once `test` (run in the page) holds, false when it does not in `ms`. */
+  /** True once `test` (run in the page) holds, false when it does not in `ms`. An asynchronous one
+   * is asked again until its answer is true: Playwright takes the promise itself for a yes. */
   async until(test, arg, ms = this.patience) {
-    const timeout = Math.min(ms, this.patience);
-    return this.page.waitForFunction(test, arg, { timeout, polling: 100 }).then(
-      () => true,
-      () => false,
-    );
+    const end = Date.now() + Math.min(ms, this.patience);
+    for (;;) {
+      const timeout = Math.max(1, end - Date.now());
+      const held = await this.page.waitForFunction(test, arg, { timeout, polling: 100 }).then(
+        (h) => h.evaluate((v) => Boolean(v)),
+        () => null,
+      );
+      if (held !== false) return held === true;
+      if (Date.now() >= end) return false;
+      await new Promise((done) => setTimeout(done, 100));
+    }
   }
 
   /** True once the text of `selector` matches `pattern`. */
@@ -316,7 +334,7 @@ export class Person {
     const held = await this.until(test, arg, 20_000);
     const here = this.page.url();
     this.j.ok(
-      held && here.startsWith(this.j.app),
+      held && here.startsWith(this.app),
       `Back ${label}: still on the site, where expected`,
       here,
     );
@@ -337,7 +355,7 @@ export class Person {
   async api(path) {
     // A read, asked again when the server closed the kept connection as it was taken up again.
     const options = { timeout: PATIENCE, maxRetries: 2 };
-    const r = await this.context.request.get(`${this.j.app}${path}`, options);
+    const r = await this.context.request.get(`${this.app}${path}`, options);
     return { status: r.status(), body: await r.json().catch(() => null) };
   }
 
@@ -380,12 +398,12 @@ export class Person {
     await this.see("#osm-name");
     await this.type("#osm-name", name);
     await this.press("#osm-allow");
-    await this.page.waitForURL((u) => u.href.startsWith(this.j.app));
+    await this.page.waitForURL((u) => u.href.startsWith(this.app));
   }
 
   /** Whether the site's OpenStreetMap button leads to a local fake, and never anywhere else. */
   async fakeOsm() {
-    const r = await this.context.request.get(`${this.j.app}api/osm/login?then=%2F`, {
+    const r = await this.context.request.get(`${this.app}api/osm/login?then=%2F`, {
       maxRedirects: 0,
       timeout: PATIENCE,
     });
