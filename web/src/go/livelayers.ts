@@ -33,6 +33,7 @@ import {
   drawn,
   farBands,
   fromCamera,
+  isUnread,
   LiveClient,
   type LiveFeature,
   type LiveState,
@@ -158,6 +159,12 @@ export class LiveLayers implements LiveApi {
   liveState(id: string): LiveState | null {
     const f = this.client.state.get(id);
     return f ? stateOf(f.p) : null;
+  }
+
+  /** Whether the field drawn of a camera of the map (its tiles' or live feature's properties) is too
+   * small, in estimate `est`, to say what it films. */
+  unread(props: Record<string, unknown>, est: number): boolean {
+    return isUnread(props, this.client.state.get(String(props.id))?.p ?? null, est);
   }
 
   async cameraFeature(id: string): Promise<CameraFeature | null> {
@@ -405,8 +412,8 @@ type LiveField = {
   bands: GeoJSON.Feature[];
   /** Where it films; its place alone when nowhere. */
   box: Box;
-  /** Outdoors, and it films nothing. */
-  empty: boolean;
+  /** The estimates in which its field says nothing of what it films (live.ts isUnread). */
+  unread: number[];
 };
 const fields = new WeakMap<LiveFeature["p"], LiveField>();
 /** The cameras of the living layer and their fields, seen or not: whole, or as told from afar. */
@@ -417,8 +424,7 @@ export const liveFields = (): LiveField[] =>
     if (one?.at !== f.at) {
       const bands = f.p.bands?.features ?? farBands(f);
       const box = boxOf([f.at, ...piecesOf(bands).flatMap((rings) => rings[0])]);
-      const empty = Array.isArray(f.p.far) && !f.p.far.length;
-      one = { at: f.at, props: liveProps(f), bands, box, empty };
+      one = { at: f.at, props: liveProps(f), bands, box, unread: f.p.unread ?? [] };
       fields.set(f.p, one);
     }
     return [one];

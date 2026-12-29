@@ -17,6 +17,8 @@ export type CameraMap = {
   blur(id: string): void;
   /** The camera is no longer on the map (its add taken back): its focus let go at once. */
   forget(id: string): void;
+  /** How the map is turned to go to `id`: as it is when it was touched there, north up else. */
+  angle(id: string): number;
   /** Frame the focused camera's field in the part of the map the panels leave free. */
   fit(): void;
   /** The focused camera's reaches by estimate and level (identifies, recognises, detects), in
@@ -24,6 +26,9 @@ export type CameraMap = {
   reaches(): number[][];
   /** The focused camera's field covers every direction (no direction surveyed). */
   noDirection(): boolean;
+  /** The focused camera's drawn field is too small, in estimate `est`, to say what it films: it
+   * stands in a wall or looks at its own. */
+  unread(est: number): boolean;
   /** The nearest named street of the basemap, null when none is near or loaded. */
   street(at: [number, number]): string | null;
   /** The commune's code under a point, from the admin tiles; null when not loaded. */

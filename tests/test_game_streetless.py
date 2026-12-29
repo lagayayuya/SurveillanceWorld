@@ -390,8 +390,7 @@ def test_the_lanes_by_departement_and_by_part(tmp_path):
 
 
 def test_a_dot_for_a_camera_with_no_way_in_its_field(tmp_path):
-    """None the map measures, none it does not: with a field or none. By estimate; indoors,
-    nothing."""
+    """None the map measures, none it does not. By estimate; with no field, or indoors, nothing."""
     cameras = [("n1", 0), ("n2", 10), ("n3", 20), ("n7", 30)]
     way = [(70, {"highway": "service", "service": "driveway"}, street(0, 1))]
     fields = [
@@ -403,9 +402,41 @@ def test_a_dot_for_a_camera_with_no_way_in_its_field(tmp_path):
     write_tiles(build, [(0, 1, [], street(0, 1))])
     found, _ = write_lanes(build, tmp_path / "jeu", communes={"14001": ["n2"]})
     data = streetless.streetless(build, BUILD_ID, [build], {}, found)
-    assert films(data, "s") == {"n1": DOT, "n2": DOT, "n3": DOT}
-    assert films(data, "p") == {"n1": DOT, "n2": [], "n3": DOT}
+    assert films(data, "s") == films(data, "p") == {"n1": DOT}
     assert list(data["lanes"]) == ["14"]
+
+
+def test_no_dot_for_a_camera_that_sees_a_few_square_metres(tmp_path):
+    """In a wall, or turned to its own (rules/reliability.yaml position_check): what it films is not
+    known, the map says nothing of it from afar. By estimate; its levels are one field; a way in so
+    small a field is coloured all the same."""
+    least = streetless.min_field_m2()
+    assert least > 0
+    small, enough = (least * 0.98) ** 0.5 / 2, (least * 1.02) ** 0.5 / 2
+    off = 6_800_500
+    cameras = [(f"n{i}", 10 * i) for i in (1, 2, 3, 4, 8)]
+    fields = [
+        *field("n1", square(600_010, small, y=off)),
+        *field("n2", square(600_020, enough, y=off)),
+        *field("n3", square(600_030, small, y=off), bands=(1,)),
+        *field("n3", square(600_030, 9, y=off), bands=(2,)),
+        # Its two levels lie one in the other: no more ground for that.
+        *field("n4", square(600_040, small, y=off)),
+        *field("n4", square(600_040, small, y=off), level="recognition"),
+        *field("n8", square(600_080, small)),
+    ]
+    scrap = LineString([(600_080 - small, 6_800_000), (600_080 + small, 6_800_000)])
+    portions = [(0, b, ["n8:1"], scrap) for b in (1, 2)]
+    build = part(tmp_path / "b", cameras, portions, drawn=False, fields=fields)
+    # The tiles draw another street: n8's piece is not in them.
+    write_tiles(build, [(0, 1, [], street(5, 1))])
+    data = streetless.streetless(build, BUILD_ID, [build], {})
+    standard, prudent = films(data, "s"), films(data, "p")
+    assert (standard["n2"], prudent["n2"]) == (DOT, DOT)
+    assert (standard["n3"], prudent["n3"]) == ([], DOT)
+    assert [lv for lv, _ in standard["n8"]] == [1]
+    assert {"n1", "n4"}.isdisjoint(standard)
+    assert data["least"] == least
 
 
 def test_a_part_answers_for_its_own_cameras_only(tmp_path):

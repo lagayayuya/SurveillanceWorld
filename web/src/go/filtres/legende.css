@@ -50,6 +50,9 @@
   height: 5px;
   background: var(--map-level-3);
 }
+:where(.go) .go-area-legend .wl.no {
+  background: var(--map-street-none);
+}
 /* A camera a filter keeps, as the map's dot (go/filtres/points.ts). */
 :where(.go) .go-area-legend .dt9 {
   width: 8px;

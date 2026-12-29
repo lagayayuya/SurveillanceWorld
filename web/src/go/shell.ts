@@ -184,6 +184,7 @@ class ShellView extends View<Props, State> {
         controls: t("go.shell.controls"),
         zoomIn: t("go.shell.zoom_in"),
         zoomOut: t("go.shell.zoom_out"),
+        north: t("go.shell.north"),
         legal: t("go.shell.legal"),
         offline: t("go.shell.menu.offline"),
         legend: t("go.shell.legend"),

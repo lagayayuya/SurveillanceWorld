@@ -66,9 +66,9 @@ const KB = JSON.parse(readFileSync(join(DIST, "data/jeu/places/92.json"), "utf8"
   .kept_kb;
 const CAM = "n1864927349";
 const CAM_AT = [2.23925, 48.89724];
-/** Another, that colours no street: its dot comes from a file of the whole country's. */
-const EDGE = "n1933603418";
-const EDGE_AT = [2.2349, 48.8959];
+/** Another, that colours no street (« Standard »): its dot comes from a file of the whole country's. */
+const EDGE = "n1988182441";
+const EDGE_AT = [2.23675, 48.8964];
 /** The API's part here: what anyone reads of the commune, and who is signed in by its cookie
  * (bench/parcours/p17-keep.mjs has the real one, for what is sent). */
 const SHELL_BYTES = Number(

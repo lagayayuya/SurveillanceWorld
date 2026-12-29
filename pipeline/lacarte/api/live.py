@@ -12,14 +12,16 @@ from __future__ import annotations
 import json
 import math
 from dataclasses import dataclass, replace
+from functools import cache
 
 import numpy as np
 import shapely
 import shapely.geometry
+import yaml
 from pyproj import Transformer
 from shapely import Point, Polygon
 
-from lacarte import buildings, camerafield, optics, participation
+from lacarte import buildings, camerafield, optics, participation, regions
 from lacarte.viewshed import ObstacleIndex
 
 SRID = 2154
@@ -220,6 +222,31 @@ def shown_bands(f: dict | None) -> list[dict]:
 FAR_M = 4.0
 FAR_DIGITS = 5
 FAR_BYTES = 1500
+
+
+# A degree of latitude, in metres.
+M_PER_DEG = 111_320
+
+
+@cache
+def min_field_m2() -> float:
+    """The drawn field under which a camera's position or direction is to be checked."""
+    rule = yaml.safe_load((regions.ROOT / "rules" / "reliability.yaml").read_text())
+    return float(rule["position_check"]["min_field_m2"])
+
+
+def unread(bands: dict) -> list[int]:
+    """The estimates in which a stored field (shown_bands) is too small to say what the camera
+    films: it stands in a wall or looks at its own. The levels lie one in the other: the widest is
+    the field. Its area to 0.5 %, from the degrees there: asked of every live camera in view."""
+    area = dict.fromkeys(optics.shown_estimates(), 0.0)
+    for f in bands["features"]:
+        geom = shapely.geometry.shape(f["geometry"])
+        if not geom.is_empty:
+            m2 = geom.area * M_PER_DEG**2 * math.cos(math.radians(geom.bounds[1]))
+            b = f["properties"]["b"]
+            area[b] = max(area.get(b, 0.0), m2)
+    return [b for b, m2 in area.items() if m2 < min_field_m2()]
 
 
 def far_field(bands: dict) -> list[list]:

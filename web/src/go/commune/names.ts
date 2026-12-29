@@ -150,16 +150,18 @@ export function watchNames(
 
   const around = (all: MapGeoJSONFeature[]) => {
     const units = openUnits();
-    // The map lies flat, north up: two scales and a shift. MapLibre's own takes ten times as long,
-    // and an area has hundreds of corners.
+    // The map lies flat: two scales, a turn and a shift. MapLibre's own takes ten times as long, and
+    // an area has hundreds of corners.
     const world = 512 * 2 ** map.getZoom();
     const centre = map.getCenter();
     const { x: cx, y: cy } = map.project(centre);
     const [mx, my] = [centre.lng / 360, mercator(centre.lat)];
-    const px = (at: readonly number[]): Point => [
-      cx + (at[0] / 360 - mx) * world,
-      cy + (mercator(at[1]) - my) * world,
-    ];
+    const turn = (map.getBearing() * Math.PI) / 180;
+    const [cos, sin] = [Math.cos(turn) * world, Math.sin(turn) * world];
+    const px = (at: readonly number[]): Point => {
+      const [x, y] = [at[0] / 360 - mx, mercator(at[1]) - my];
+      return [cx + x * cos + y * sin, cy - x * sin + y * cos];
+    };
     const shapes = new Map<string, Shape>();
     for (const f of map.queryRenderedFeatures({ layers: ["communes-count"] })) {
       const code = String(f.properties.c);

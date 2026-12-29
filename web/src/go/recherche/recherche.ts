@@ -146,7 +146,12 @@ export function rowsOf(
     open: () => {
       // The step left first: it keeps the place the search was asked from.
       void ctx.go({ cam: c.camera });
-      if (c.position) ctx.map.jumpTo({ center: c.position, zoom: Math.max(ctx.map.getZoom(), 18) });
+      if (c.position)
+        ctx.map.jumpTo({
+          center: c.position,
+          zoom: Math.max(ctx.map.getZoom(), 18),
+          bearing: 0,
+        });
     },
   }));
   const places: Row[] = r.places.rows.map((p) => ({
@@ -161,7 +166,8 @@ export function rowsOf(
     // from, its framing took the map from the street (2026-12-23).
     open: () => {
       void ctx.go({});
-      if (p.position) ctx.map.easeTo({ center: p.position, zoom: PLACE_ZOOM, duration: 600 });
+      if (p.position)
+        ctx.map.easeTo({ center: p.position, zoom: PLACE_ZOOM, bearing: 0, duration: 600 });
     },
   }));
   return [

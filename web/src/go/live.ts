@@ -30,9 +30,12 @@ export type LiveProps = {
   from?: [number, number];
   /** Its field as the tiles draw one: polygons with `lv` (1-3), `b` (the estimate), `r`. */
   bands?: GeoJSON.FeatureCollection;
-  /** From afar (`points=1`), its field simplified: [estimate, level, a polygon's rings]. Empty,
-   * at any zoom: outdoors, it films nothing. None indoors, nor from an API of before 2026-12-29. */
+  /** From afar (`points=1`), its field simplified: [estimate, level, a polygon's rings]. */
   far?: [number, number, [number, number][][]][];
+  /** The estimates in which its field is too small to say what it films: it stands in a wall or
+   * looks at its own (rules/reliability.yaml position_check). None indoors, nor from an API of
+   * before 2026-12-29. */
+  unread?: number[];
 };
 export type LiveFeature = { at: [number, number]; p: LiveProps };
 export type LiveState = "added" | "moved" | "reshaped" | "removed";
@@ -185,6 +188,18 @@ export function readAnswer(fc: unknown): LiveFeature[] {
   return out;
 }
 
+/** Whether a camera's field, in estimate `est`, is too small to say what it films: the tiles' word
+ * (`pv`: in both), the living layer's own for the cameras it draws. None of a camera indoors, which
+ * has no field to check. */
+export function isUnread(
+  tile: Record<string, unknown> | null,
+  live: LiveProps | null,
+  est: number,
+): boolean {
+  if (live) return Array.isArray(live.unread) && live.unread.includes(est);
+  return tile?.pv === 1 && tile.o !== "pri";
+}
+
 /** The field told from afar, as features like `bands`' own. */
 export const farBands = (f: LiveFeature): GeoJSON.Feature[] =>
   (Array.isArray(f.p.far) ? f.p.far : []).map(([b, lv, coordinates]) => ({
@@ -246,9 +261,10 @@ export function withMask(filter: Filter, key: unknown[], ids: readonly number[])
 /** The tiles' properties a live camera keeps from its tiles' feature: who films and the
  * filters' flags (the filters keep it as they kept it), the sheet's facts. Not its compact
  * number `n` (its filmed streets are the build's, at its old place or shape: none in focus),
- * its extents (computed from the live field), nor, once reshaped (a new shape, direction,
+ * its extents (computed from the live field) nor whether that place was to be checked (`pv`:
+ * `unread` says it of the field it has now), nor, once reshaped (a new shape, direction,
  * height or tilt published), its direction. */
-const DROPPED = new Set(["n", "x0", "x1", "x2"]);
+const DROPPED = new Set(["n", "x0", "x1", "x2", "pv"]);
 const RESHAPED_DROPPED = new Set(["d", "ds", "dc"]);
 /** An added camera's defaults where the tiles would say: who films unknown, no flag. */
 const ADDED_DEFAULTS = { o: "unk", fl: 0, kc: 1 };

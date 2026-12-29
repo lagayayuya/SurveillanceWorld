@@ -35,6 +35,7 @@ import { mountMissing } from "../pages/missing.ts";
 import type { Params } from "../router.ts";
 import type { Crumb } from "../shell.ts";
 import { gaugeSticker, stickerSvg } from "../stickers.ts";
+import { onScreen } from "../turned.ts";
 import type { Ctx, Mounted } from "../views.ts";
 import {
   endSentBut,
@@ -1373,24 +1374,35 @@ class LegendView extends View<LegendProps, { n: number }> {
     const o = reaches[other] ?? [];
     const words = reachTexts(r, t);
     const num = (m: number | undefined) => (reachTexts(o, t) ? String(metres(m)) : wait);
-    return {
-      levels: LEVELS.map((l, i) => ({
-        glyph: GLYPHS[i],
-        word: t(`go.fiche.legend.${l}`),
-        // focus.ts cameraReaches: level 1 detects, 3 identifies.
-        reach: words ? words[2 - i] : wait,
-      })),
-      other: t("go.fiche.legend.other", {
-        est: t(`go.fiche.legend.est.${ctx.meta.estimates[other] ?? "cautious"}`),
-        a: num(o[2]),
-        b: num(o[1]),
-        c: num(o[0]),
-      }),
+    // In a wall, or turned to its own: its reaches would say what nobody knows.
+    const [unread, otherUnread] = [cmap.unread(est), cmap.unread(other)];
+    const said = [
+      otherUnread
+        ? ""
+        : t("go.fiche.legend.other", {
+            est: t(`go.fiche.legend.est.${ctx.meta.estimates[other] ?? "cautious"}`),
+            a: num(o[2]),
+            b: num(o[1]),
+            c: num(o[0]),
+          }),
       // The API's direction line first (a camera the living layer reshaped has no `d`).
-      noDirection: (answer ? answer.lines.direction?.status === "empty" : cmap.noDirection())
+      (answer ? answer.lines.direction?.status === "empty" : cmap.noDirection())
         ? t("go.fiche.legend.no_direction")
         : "",
+    ];
+    return {
+      unread,
+      levels: unread
+        ? []
+        : LEVELS.map((l, i) => ({
+            glyph: GLYPHS[i],
+            word: t(`go.fiche.legend.${l}`),
+            // focus.ts cameraReaches: level 1 detects, 3 identifies.
+            reach: words ? words[2 - i] : wait,
+          })),
+      said: said.filter(Boolean).join(" · "),
       t: {
+        unread: t("go.fiche.legend.unread"),
         mine: t("go.fiche.legend.street_mine"),
         other: t("go.fiche.legend.street_other"),
         infoLabel: t("go.fiche.legend.info_label"),
@@ -1797,8 +1809,12 @@ export function mount(host: HTMLElement, params: Params, ctx: Ctx): Mounted {
     if (!alive || (view.state.at && !view.addWaits())) return;
     const at = placeOf(view.state.answer) ?? view.state.at;
     if (!at) return;
-    if (mayMove && (!ctx.map.getBounds().contains(at) || ctx.map.getZoom() < DETAIL_MIN))
-      ctx.map.jumpTo({ center: at, zoom: Math.max(ctx.map.getZoom(), 18) });
+    if (mayMove && (!onScreen(ctx.map, at) || ctx.map.getZoom() < DETAIL_MIN))
+      ctx.map.jumpTo({
+        center: at,
+        zoom: Math.max(ctx.map.getZoom(), 18),
+        bearing: cmap.angle(id),
+      });
     view.setState({ at, street: cmap.street(at) });
     settleFrame();
     ready();
@@ -1818,7 +1834,8 @@ export function mount(host: HTMLElement, params: Params, ctx: Ctx): Mounted {
         located(live.properties ?? {}, at);
         // Out of the view: the map goes there, then focuses it.
         if (!mayMove) return;
-        ctx.map.easeTo({ center: at, zoom: Math.max(ctx.map.getZoom(), 18) });
+        const zoom = Math.max(ctx.map.getZoom(), 18);
+        ctx.map.easeTo({ center: at, zoom, bearing: cmap.angle(id) });
         void cmap.focus(id).then(() => alive && lm.update());
       }
     }

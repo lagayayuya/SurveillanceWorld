@@ -1,7 +1,8 @@
 // The streets a field films, cut on the page (src/go/filmed.ts).
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { filmedParts, type Pieces, type Ring } from "../src/go/filmed.ts";
+import { filmedParts,
+  squareMetres, type Pieces, type Ring } from "../src/go/filmed.ts";
 
 const square = (x: number, y: number, r: number): Ring => [
   [x - r, y - r],
@@ -103,4 +104,14 @@ test("a field cut in two by its tiles films the street once, through the seam", 
       [5, 1],
     ],
   ]);
+});
+
+test("a polygon's area in m², its holes taken off", () => {
+  const at = (x: number, y: number) => [
+    2.3 + x / (111_320 * Math.cos((48.9 * Math.PI) / 180)),
+    48.9 + y / 111_320,
+  ];
+  const square = (x: number, r: number) => [at(x, 0), at(x + r, 0), at(x + r, r), at(x, r), at(x, 0)];
+  assert.ok(Math.abs(squareMetres([square(0, 3)]) - 9) < 0.01);
+  assert.ok(Math.abs(squareMetres([square(0, 10), square(2, 3)]) - 91) < 0.05);
 });

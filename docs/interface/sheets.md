@@ -124,7 +124,9 @@ focus, the field and its reach tags, the framing) stays main.ts's, lent through
   (participation.md), and the open camera's reaches and framing go from where it is now.
 - **Legend box.** « ce qu'elle peut voir » (the shell's Standard / Prudent): identifie,
   reconnaît, détecte at the chosen estimate, the two street colours, « en prudent : a · b · c m »
-  (the other estimate) and « direction non relevée » when the API's direction is empty. A level
+  (the other estimate) and « direction non relevée » when the API's direction is empty. Under 10 m² of
+  field in an estimate (`rules/reliability.yaml` `position_check`), « position ou direction à vérifier »
+  in place of its three reaches: the camera stands in a wall or looks at its own. A level
   the camera has no field at says « personne ». The box is not there for a camera that is gone or
   unknown, nor while one is modified; the field is framed beside it or over it (`main.ts
   fitField`).

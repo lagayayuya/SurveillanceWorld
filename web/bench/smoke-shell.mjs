@@ -227,7 +227,8 @@ try {
       );
     check("MapLibre's zoom buttons and attribution control gone", bar.nativeControls === 0);
 
-    // Flat, north up, whatever the hand does; then the zoom buttons (wide).
+    // Flat whatever the hand does, and turned by it: its compass is there meanwhile, and brings
+    // the north back up. Then the zoom buttons (wide).
     check(
       "no « 3D » button",
       (await page.locator("#go button").filter({ hasText: /3D/i }).count()) === 0,
@@ -237,13 +238,46 @@ try {
         const m = window.__map;
         return [m.getPitch(), m.getBearing()].map((n) => Math.round(n * 10) / 10).join("/");
       });
-    /** `gesture`, then how the map lies: a gesture that is refused leaves it as it was. */
-    const lies = async (name, gesture) => {
+    const compass = page.locator(hook("shell.north"));
+    /** `gesture`, then how the map lies: flat, and turned if `turns`. */
+    const lies = async (name, gesture, turns = false) => {
       await gesture();
       await settle(page, 700);
       const now = await lying();
-      check(`${name}: the map stays flat, north up`, now === "0/0", `pitch/bearing ${now}`);
-      await page.evaluate(() => window.__map.jumpTo({ pitch: 0, bearing: 0 }));
+      const [pitch, bearing] = now.split("/").map(Number);
+      const shown = await compass.isVisible();
+      check(
+        `${name}: the map stays flat, ${turns ? "turned, its compass there" : "north up, no compass"}`,
+        pitch === 0 && Math.abs(bearing) > 7 === turns && shown === turns,
+        `pitch/bearing ${now}, compass ${shown}`,
+      );
+      if (!turns) return;
+      const box = await compass.boundingBox();
+      check(
+        `${name}: the compass, ${device === "phone" ? "alone at the top right, 44 × 44" : "under « − »"}`,
+        device === "phone"
+          ? box.width >= 44 &&
+              box.height >= 44 &&
+              (await page.locator(`${hook("shell.controls")} button:visible`).count()) === 1
+          : box.y > (await page.locator(hook("shell.zoom-out")).boundingBox()).y + 40,
+        JSON.stringify(box),
+      );
+      if (device === "phone") await compass.tap();
+      else {
+        await compass.focus();
+        await page.keyboard.press("Enter");
+      }
+      await settle(page, 900);
+      check(
+        `${name}: the compass pressed, the north is back up and it goes`,
+        (await lying()) === "0/0" && !(await compass.isVisible()),
+        await lying(),
+      );
+      if (device === "wide")
+        check(
+          `${name}: the keyboard goes on from the map`,
+          await page.evaluate(() => document.activeElement === window.__map.getCanvas()),
+        );
     };
     const [cx, cy] = device === "wide" ? [600, 450] : [195, 420];
     if (device === "wide") {
@@ -253,23 +287,34 @@ try {
         await page.mouse.move(cx + 160, cy - 140, { steps: 8 });
         await page.mouse.up({ button });
       };
-      await lies("a drag with the right button", () => drag("right"));
-      await lies("a drag with ctrl held", async () => {
-        await page.keyboard.down("Control");
-        await drag("left");
-        await page.keyboard.up("Control");
-      });
-      await lies("shift and the arrows", async () => {
-        await page.locator(".maplibregl-canvas").focus();
-        for (const k of ["ArrowUp", "ArrowUp", "ArrowRight", "ArrowRight"])
-          await page.keyboard.press(`Shift+${k}`);
-      });
+      await lies("a drag with the right button", () => drag("right"), true);
+      await lies(
+        "a drag with ctrl held",
+        async () => {
+          await page.keyboard.down("Control");
+          await drag("left");
+          await page.keyboard.up("Control");
+        },
+        true,
+      );
+      await lies(
+        "shift and the arrows",
+        async () => {
+          await page.locator(".maplibregl-canvas").focus();
+          for (const k of ["ArrowUp", "ArrowUp", "ArrowRight", "ArrowRight"])
+            await page.keyboard.press(`Shift+${k}`);
+        },
+        true,
+      );
     } else {
-      await lies("two fingers turned", () =>
-        fingers(page, [
-          [arc(cx, cy, 90, 0), arc(cx, cy, 90, 60)],
-          [arc(cx, cy, 90, 180), arc(cx, cy, 90, 240)],
-        ]),
+      await lies(
+        "two fingers turned",
+        () =>
+          fingers(page, [
+            [arc(cx, cy, 90, 0), arc(cx, cy, 90, 60)],
+            [arc(cx, cy, 90, 180), arc(cx, cy, 90, 240)],
+          ]),
+        true,
       );
       await lies("two fingers slid up side by side", () =>
         fingers(page, [
@@ -290,6 +335,12 @@ try {
       await page.waitForFunction(() => window.__map?.loaded());
     });
     if (device === "wide") {
+      await page.evaluate(() => window.__map.jumpTo({ bearing: 40 }));
+      await tap(page, hook("shell.account"));
+      await page.waitForFunction(() => location.search.includes("compte="));
+      await page.goBack();
+      await settle(page, 700);
+      check("back from a page, the north is up", (await lying()) === "0/0", await lying());
       const z0 = await page.evaluate(() => window.__map.getZoom());
       await tap(page, hook("shell.zoom-in"));
       await settle(page, 900);

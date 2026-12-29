@@ -3,7 +3,9 @@
 // that are no axis (a footpath beside a road, a sidewalk) or too short for the tiles, until the tiles
 // have them. Of every camera: the ways the map does not measure (lanes.ts), at every zoom. Never a
 // street guessed beside a camera; one with no way at all in its field is a dot, up to the cameras'
-// own zoom (user decision, 2026-12-29). From one file made with the build
+// own zoom, unless that field is so small that nobody knows what the camera films (it stands in a
+// wall, or looks at its own: the file has nothing of it, the living layer says it, live.ts isUnread):
+// it appears with the others, its sheet says why (2026-12-29). From one file made with the build
 // (/data/jeu/places/streetless.json, lacarte_jeu.streetless) and one per département in view, asked
 // for from just below that zoom, never by an opening farther out.
 //
@@ -49,6 +51,9 @@ export type StreetlessFile = {
   fine?: number;
   s?: number[][][];
   p?: number[][][];
+  /** The drawn field, in m², under which a camera has no dot here and no reach in its sheet
+   * (rules/reliability.yaml position_check). None in a file made before 2026-12-29. */
+  least?: number;
   /** The départements with a file of lanes, and where these lie. */
   lanes?: Record<string, Around>;
 };
@@ -140,6 +145,10 @@ const FROM = CITY_FADE[1];
 const ASK_FROM = FROM - 0.5;
 
 let built: Camera[] | null = null;
+/** A drawn field under this (m²) says nothing of what the camera films; 0: not known yet, or a file
+ * of before it was said. */
+let least = 0;
+export const leastField = (): number => least;
 /** Where each département's lanes lie, and those read, by estimate. */
 let boxes: Record<string, Around> = {};
 const lanesRead = new Map<string, Lane[]>();
@@ -382,6 +391,7 @@ function want(map: MlMap): void {
     ask: () =>
       drawnFrom(streetless, (f) => {
         built = camerasOf(f);
+        least = f.least ?? 0;
         boxes = f.lanes ?? {};
         draw(map);
         wantLanes(map);

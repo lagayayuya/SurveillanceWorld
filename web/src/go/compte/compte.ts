@@ -27,6 +27,7 @@ import { RULES } from "../game/rules.ts";
 import type { LegacyCtx } from "../legacy/hooks.ts";
 import { figureClass } from "../numbers.ts";
 import type { Params } from "../router.ts";
+import { onScreen } from "../turned.ts";
 import type { Ctx, Mounted } from "../views.ts";
 import template from "./compte.html?raw";
 import "./bar.css";
@@ -241,7 +242,7 @@ const NEAR_ZOOM = DETAIL_MIN;
 /** Whether the map has loaded the cameras around `at`: in view, at a zoom that draws them. */
 function covers(ctx: Ctx, at: [number, number]): boolean {
   const m = ctx.map;
-  return m.getZoom() >= DETAIL_MIN && m.getBounds().contains(at);
+  return m.getZoom() >= DETAIL_MIN && onScreen(m, at);
 }
 
 class Compte extends View<Props, State> {
@@ -353,7 +354,7 @@ class Compte extends View<Props, State> {
     const at = tracker.fix?.lngLat;
     if (!at) return this.nearAsk();
     const { map, go } = this.props.ctx;
-    const there = { center: nearby(at), zoom: NEAR_ZOOM };
+    const there = { center: nearby(at), zoom: NEAR_ZOOM, bearing: 0 };
     map.jumpTo(there);
     await go({});
     // In the middle of what the account no longer covers.

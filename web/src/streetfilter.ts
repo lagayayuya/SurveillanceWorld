@@ -7,6 +7,7 @@
 // every write repaints, and this runs on each idle.
 import type { Map as MlMap } from "maplibre-gl";
 import { type CameraProps, type CameraTable, cameraTable, propsOf } from "./cameratable";
+import { has, viewOf } from "./go/turned.ts";
 
 // The street level (pipeline tiles.PORTIONS_MIN): portions list their cameras from there.
 export const STREET_FILTER_MIN = 15;
@@ -123,7 +124,7 @@ export class StreetFilter {
   refresh(): void {
     this.count = 0;
     if (!this.pass || this.map.getZoom() < STREET_FILTER_MIN) return;
-    const bounds = this.map.getBounds();
+    const view = viewOf(this.map);
     const inView = new Set<number>();
     for (const f of this.map.querySourceFeatures("streets", { sourceLayer: "portions" })) {
       if (f.id === undefined) continue;
@@ -133,7 +134,7 @@ export class StreetFilter {
       this.mark("portions", id, sel);
       if (!sel || inView.has(id) || Number(f.properties.b) !== this.est) continue;
       if (f.geometry.type !== "LineString") continue;
-      if (f.geometry.coordinates.some(([lng, lat]) => bounds.contains([lng, lat]))) inView.add(id);
+      if (f.geometry.coordinates.some(([lng, lat]) => has(view, [lng, lat]))) inView.add(id);
     }
     this.count = inView.size;
   }

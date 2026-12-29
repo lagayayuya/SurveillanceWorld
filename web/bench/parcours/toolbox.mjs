@@ -551,40 +551,91 @@ export class Person {
     await this.fingers([[from, to]]);
   }
 
-  /** Touch events on the map's canvas, one path per finger: Playwright's touchscreen only taps
+  /** Touch events on the map's canvas, one path per finger (its two ends, or more points on the
+   * way), at rest before they lift unless `flick`: Playwright's touchscreen only taps
    * (as smoke-participate.mjs: the events MapLibre's handlers read). */
-  async fingers(paths) {
-    await this.page.evaluate(async (list) => {
-      const canvas = window.__map.getCanvas();
-      const STEPS = 10;
-      const frame = () => new Promise((r) => requestAnimationFrame(() => r()));
-      const touches = (i) =>
-        list.map(([a, b], n) => {
-          const x = a.x + ((b.x - a.x) * i) / STEPS;
-          const y = a.y + ((b.y - a.y) * i) / STEPS;
-          const at = { identifier: n + 1, target: canvas, clientX: x, clientY: y };
-          return { ...at, pageX: x, pageY: y };
-        });
-      const send = async (type, all) => {
-        const ev = new Event(type, { bubbles: true, cancelable: true });
-        const down = type === "touchend" ? [] : all;
-        for (const [k, v] of Object.entries({
-          touches: down,
-          targetTouches: down,
-          changedTouches: all,
-        }))
-          Object.defineProperty(ev, k, { value: v });
-        canvas.dispatchEvent(ev);
-        await frame();
-        await frame();
+  async fingers(paths, flick = false) {
+    await this.page.evaluate(
+      async ([list, quick]) => {
+        const canvas = window.__map.getCanvas();
+        const STEPS = Math.max(10, list[0].length - 1);
+        const frame = () => new Promise((r) => requestAnimationFrame(() => r()));
+        const touches = (i) =>
+          list.map((path, n) => {
+            const along = (i * (path.length - 1)) / STEPS;
+            const from = Math.min(path.length - 2, Math.floor(along));
+            const [a, b] = [path[from], path[from + 1]];
+            const x = a.x + (b.x - a.x) * (along - from);
+            const y = a.y + (b.y - a.y) * (along - from);
+            const at = { identifier: n + 1, target: canvas, clientX: x, clientY: y };
+            return { ...at, pageX: x, pageY: y };
+          });
+        const send = async (type, all) => {
+          const ev = new Event(type, { bubbles: true, cancelable: true });
+          const down = type === "touchend" ? [] : all;
+          for (const [k, v] of Object.entries({
+            touches: down,
+            targetTouches: down,
+            changedTouches: all,
+          }))
+            Object.defineProperty(ev, k, { value: v });
+          canvas.dispatchEvent(ev);
+          await frame();
+          await frame();
+        };
+        await send("touchstart", touches(0));
+        for (let i = 1; i <= STEPS; i++) await send("touchmove", touches(i));
+        // Resting before the lift: no fling.
+        if (!quick) await new Promise((r) => setTimeout(r, 220));
+        await send("touchmove", touches(STEPS));
+        await send("touchend", touches(STEPS));
+      },
+      [paths, flick],
+    );
+  }
+
+  /** How the map is turned, in degrees from north, and what the compass says of it. */
+  turned() {
+    return this.page.evaluate(() => {
+      const compass = document.querySelector("[data-go='shell.north']");
+      return {
+        bearing: window.__map.getBearing(),
+        pitch: window.__map.getPitch(),
+        compass: !!compass?.getClientRects().length,
       };
-      await send("touchstart", touches(0));
-      for (let i = 1; i <= STEPS; i++) await send("touchmove", touches(i));
-      // Resting before the lift: no fling.
-      await new Promise((r) => setTimeout(r, 220));
-      await send("touchmove", touches(STEPS));
-      await send("touchend", touches(STEPS));
-    }, paths);
+    });
+  }
+
+  /** The map turned by hand until it is about `deg` from north: two fingers round one another, or
+   * the mouse's right button. */
+  async turnTo(deg) {
+    for (let i = 0; i < 12; i++) {
+      await this.atRest();
+      const { bearing } = await this.turned();
+      const left = ((deg - bearing + 540) % 360) - 180;
+      if (Math.abs(left) < 6) return bearing;
+      const { x, y } = await this.freeMiddle();
+      if (this.phone) {
+        // The map turns once the fingers have gone some way (src/go/flat.ts TWIST).
+        const by = Math.sign(left) * Math.min(100, Math.abs(left) + 22);
+        const [steps, r] = [20, 70];
+        const arc = (from) =>
+          Array.from({ length: steps + 1 }, (_, k) => {
+            const a = ((from - (by * k) / steps) * Math.PI) / 180;
+            return { x: x + r * Math.cos(a), y: y + r * Math.sin(a) };
+          });
+        await this.fingers([arc(0), arc(180)]);
+      } else {
+        await this.page.mouse.move(x, y + 60);
+        await this.page.mouse.down({ button: "right" });
+        // MapLibre: 0.8 degree a pixel.
+        await this.page.mouse.move(x + Math.max(-250, Math.min(250, left / 0.8)), y + 60, {
+          steps: 12,
+        });
+        await this.page.mouse.up({ button: "right" });
+      }
+    }
+    throw new Error(`the map never turned to ${deg}: ${(await this.turned()).bearing}`);
   }
 
   /** The map dragged until [lon, lat] stands in the middle of its free part. */

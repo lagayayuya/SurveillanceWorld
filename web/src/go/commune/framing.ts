@@ -54,6 +54,8 @@ function target(map: MlMap, bounds: Bounds, padding: Required<PaddingOptions>) {
   // offset at the zoom before a limit, and a capped area stood off by the panel's width
   // (2026-12-22; main.ts knows the same trap).
   return {
+    // North up: the area as anyone knows it, and the frame is worked out so.
+    bearing: 0,
     center: [(w + e) / 2, (s + n) / 2] as [number, number],
     zoom: zoom + Math.log2(by.scale),
     offset: [

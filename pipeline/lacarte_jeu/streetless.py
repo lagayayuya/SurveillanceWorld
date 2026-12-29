@@ -12,8 +12,10 @@ read. France is built in parts that overlap: a camera's own part answers for it
 What it films then is what the map shows of it from z15, never a street guessed beside it (user
 decision, 2026-12-29): the pieces of way in its field, those that are no axis (a footpath beside a
 road, a sidewalk) and those too short for the tiles included. The one with no way at all in its
-field, one the map does not measure included (lanes.py), is a dot where it stands. A camera indoors
-is not in the file.
+field, one the map does not measure included (lanes.py), is a dot where it stands. Unless that field
+is under rules/reliability.yaml position_check's few square metres: the camera stands in a wall or
+looks at its own, what it films is not known, and nothing is said of it before the cameras' own zoom
+(2026-12-29). A camera indoors is not in the file.
 
     {version, build_id, scale, always, last, n: […], id: […], x: […], y: […], areas: […], a: […],
      fine, s: [[piece, …], …], p: [[piece, …], …], lanes: {département: [west, south, east, north]}}
@@ -26,7 +28,8 @@ the rank in `areas` of its commune (or municipal arrondissement), -1 for none: a
 shows its own, its neighbours keep their colours. `s` and `p`: each camera's pieces in « Standard »
 and in « Prudent », whole numbers: the level it reaches there (1 to 3), then the piece's points,
 each from the one before (the first from the camera's `x`, `y`), in 1/(scale × fine) of a degree;
-0 alone, a dot.
+0 alone, a dot; none, nothing to draw in that estimate. `least`: the field, in m2, under which a
+camera has no dot (and its sheet no reach).
 `lanes`: the départements that have a file of the ways the map does not measure, and where these
 lie. A page of the version before reads all but the pieces, and draws a dot for each camera."""
 
@@ -39,6 +42,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 import shapely
+import yaml
 
 from lacarte_jeu.lanes import LEVELS, Lanes
 from lacarte_jeu.positions import SCALE, id_steps, steps
@@ -182,6 +186,35 @@ def filmed(part: Path, cams: set[str], bands: list[int]) -> dict[int, dict[str, 
     return out
 
 
+def min_field_m2() -> float:
+    """The drawn field under which a camera's position or direction is to be checked."""
+    from lacarte import regions
+
+    rule = yaml.safe_load((regions.ROOT / "rules" / "reliability.yaml").read_text())
+    return float(rule["position_check"]["min_field_m2"])
+
+
+def seeing(part: Path, cams: set[str], bands: list[int], least: float) -> dict[int, set[str]]:
+    """Per estimate, those of `cams` whose drawn field in this part's build is `least` m2 or more:
+    its levels together, as the map draws them."""
+    import geopandas as gpd
+
+    fields = gpd.read_parquet(
+        part / "bands.parquet",
+        columns=["camera_id", "band", "geometry"],
+        filters=[
+            ("camera_id", "in", sorted(cams)),
+            ("band", "in", bands),
+            ("level", "in", list(LEVELS)),
+        ],
+    )
+    out: dict[int, set[str]] = {b: set() for b in bands}
+    for (b, camera), field in fields.groupby(["band", "camera_id"]).geometry:
+        if field.union_all().area >= least:
+            out[b].add(camera)
+    return out
+
+
 def moves(at: np.ndarray, x: int, y: int) -> list[int]:
     """Points (4326) on the fine grid, from the camera's `x`, `y` (on the coarse one)."""
     steps = np.diff(np.round(at * SCALE * FINE).astype(int), axis=0, prepend=[[x * FINE, y * FINE]])
@@ -227,16 +260,25 @@ def streetless(
     none = cams.assign(without=without)[without < 3]
     none = none[~none.indoor.fillna(False).astype(bool)]
     films: dict[int, dict[str, list]] = {b: {} for b in bands}
+    sees: dict[int, set[str]] = {b: set() for b in bands}
+    least = min_field_m2()
     for i, part in enumerate(parts):
         own = set(
             none.camera_id if rank is None else none.camera_id[none.camera_id.map(rank).eq(i)]
         )
-        for b, some in filmed(part, own, bands).items() if own else ():
+        if not own:
+            continue
+        for b, some in filmed(part, own, bands).items():
             films[b] |= some
-    # Said for the estimates that give it no street alone; with no way at all, a dot.
+        for b, some in seeing(part, own, bands, least).items():
+            sees[b] |= some
+    # Said for the estimates that give it no street alone; with no way at all in a field that says
+    # something, a dot.
     asked = {bands[0]: none.without != 2, bands[-1]: none.without != 1}
     dots = {
-        b: set(none.camera_id[asked[b]]) - films[b].keys() - (lanes.cameras[b] if lanes else set())
+        b: (set(none.camera_id[asked[b]]) & sees[b])
+        - films[b].keys()
+        - (lanes.cameras[b] if lanes else set())
         for b in bands
     }
     films = {b: {c: films[b][c] for c in none.camera_id[asked[b]] if c in films[b]} for b in films}
@@ -272,6 +314,7 @@ def streetless(
         "fine": FINE,
         "s": pieces[bands[0]],
         "p": pieces[bands[-1]],
+        "least": least,
         "lanes": lanes.boxes if lanes else {},
     }
 

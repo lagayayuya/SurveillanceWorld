@@ -87,3 +87,18 @@ export function filmedParts(line: Point[], pieces: Pieces): Point[][] {
   end();
   return parts;
 }
+
+/** A polygon's area, its holes taken off, on a plane tangent to the ground there. */
+export function squareMetres(rings: GeoJSON.Position[][]): number {
+  const [lng0, lat0] = rings[0][0];
+  const [kx, ky] = [111_320 * Math.cos((lat0 * Math.PI) / 180), 111_320];
+  const at = ([lng, lat]: GeoJSON.Position) => [(lng - lng0) * kx, (lat - lat0) * ky];
+  const ring = (r: GeoJSON.Position[]) =>
+    Math.abs(
+      r.reduce((sum, p, i) => {
+        const [[ax, ay], [bx, by]] = [at(p), at(r[(i + 1) % r.length])];
+        return sum + ax * by - bx * ay;
+      }, 0),
+    ) / 2;
+  return ring(rings[0]) - rings.slice(1).reduce((m2, r) => m2 + ring(r), 0);
+}

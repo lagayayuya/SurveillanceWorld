@@ -14,6 +14,7 @@
 // it only when they differ noticeably (tracker.ts worthMoving). No position within the wait:
 // the button says so and turns off.
 import type { GeoJSONSource, Map as MlMap, PaddingOptions } from "maplibre-gl";
+import { onScreen } from "./go/turned.ts";
 import { t } from "./i18n";
 import { tracker } from "./position";
 import { MAX_WAIT_MS, worthMoving } from "./tracker";
@@ -197,7 +198,7 @@ export class Locate {
       // in between: a jump. Under « Réduire les animations » MapLibre jumps by itself (an
       // easeTo that is not `essential`: camera.ts in 6.11.2; its flyTo's own fallback drops
       // the offset).
-      const far = !this.map.getBounds().contains(fix.lngLat);
+      const far = !onScreen(this.map, fix.lngLat);
       this.landing = true;
       this.map.easeTo(
         {

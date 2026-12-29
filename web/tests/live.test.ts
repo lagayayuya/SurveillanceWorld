@@ -15,6 +15,7 @@ import {
   drawn,
   extents,
   fromCamera,
+  isUnread,
   type LiveFeature,
   LiveClient,
   type LiveProps,
@@ -169,6 +170,22 @@ test("a live camera in the tiles' shape: its tiles' properties, the live kind an
   assert.equal(cameraProps(live("c000000000003", at, { added: true, o: "pub" }), null).o, "pub");
   assert.equal(cameraProps(live("n1", at, { moved: true, o: "pro" }), { o: "unk", k: "dome" }).o, "pro");
   assert.deepEqual(extents(live("n1", at)), []);
+});
+
+test("a field too small to say what it films: the tiles' word, the living layer's own over it", () => {
+  const wall = { id: "n10", o: "pub", pv: 1 };
+  assert.deepEqual([isUnread(wall, null, 1), isUnread(wall, null, 2)], [true, true]);
+  // Indoors a camera has no field to check, and nothing says so of one that has a field.
+  assert.equal(isUnread({ ...wall, o: "pri" }, null, 1), false);
+  assert.equal(isUnread({ id: "n10", o: "pub" }, null, 1), false);
+  // Moved out of its wall: the tiles' word is of where it was.
+  const at: [number, number] = [2.24, 48.9];
+  const moved = live("n10", at, { moved: true });
+  assert.equal(isUnread(wall, moved.p, 1), false);
+  assert.equal(cameraProps(moved, wall).pv, undefined);
+  // By estimate; an API of before says nothing of it.
+  const turned = live("n10", at, { reshaped: true, unread: [1] });
+  assert.deepEqual([isUnread({}, turned.p, 1), isUnread({}, turned.p, 2)], [true, false]);
 });
 
 test("what the layers draw: cameras by their tiles' id, their bands with `i`, never a removed one", () => {

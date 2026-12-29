@@ -340,7 +340,11 @@ try {
       .map((i) => i.parentElement.textContent.trim())
       .join(),
   );
-  check("the legend shows the three levels", levels === "identifie,reconnaît,détecte", levels);
+  check(
+    "the legend shows the three levels, then the streets no camera films",
+    levels === "identifie,reconnaît,détecte,non filmée",
+    levels,
+  );
   const before = await count();
   // The shape with the fewest cameras in view (a shape with none is greyed, not pressed).
   await openPanel(page);

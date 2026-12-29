@@ -456,8 +456,9 @@ def live_features(
     or field), removed (whichever way, and nothing else said of it); with who films
     (`o`, the tiles' code) and the stored field (`bands`) when it is drawn; with `points` (the map
     from afar, where the streets it films are coloured, not the field) its simplified field
-    instead (`far`, live.far_field; empty: outdoors, it films nothing). The client masks the
-    tiles' feature by id and draws this one."""
+    instead (`far`, live.far_field); `unread`, the estimates in which that field, outdoors, is too
+    small to say what the camera films (live.unread). The client masks the tiles' feature by id and
+    draws this one."""
     w, s, e, n = bbox
     ids = [r[0] for r in conn.execute(
         LIVE_SQL.format(env=ENVELOPE, off=hidden.OFF.format(c="c.camera_id")),
@@ -483,10 +484,11 @@ def live_features(
         if cam in bands and not points:
             props["bands"] = bands[cam]
         if cam in bands:
-            far = live.far_field(bands[cam]) if points or not bands[cam]["features"] else None
-            # Outdoors, a camera that films nothing says so: a dot from afar.
-            if far or (far == [] and not (cam in tiles and tiles[cam][2])):
+            if points and (far := live.far_field(bands[cam])):
                 props["far"] = far
+            indoor = cam in tiles and tiles[cam][2]
+            if not indoor and (unread := live.unread(bands[cam])):
+                props["unread"] = unread
         out.append({"type": "Feature",
                     "geometry": {"type": "Point", "coordinates": [lon, lat]},
                     "properties": props})  # fmt: skip

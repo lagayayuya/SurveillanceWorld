@@ -5888,7 +5888,7 @@
   "go.fiche.legend.street_mine": "rue dans son champ",
   "go.fiche.legend.street_other": "dans le champ d’une autre",
   "go.fiche.legend.other": "en {est} : {a} · {b} · {c} m",
-  "go.fiche.legend.no_direction": " · direction non relevée",
+  "go.fiche.legend.no_direction": "direction non relevée",
   "go.fiche.legend.info_label": "Précision",
   "go.fiche.legend.info": "Standard : ce qu’une caméra ordinaire de ce type peut faire ; prudent : une caméra récente et performante. Quand la direction n’est pas relevée, le champ couvre toutes les directions.",
   "go.fiche.legend.est.probable": "standard",
@@ -6917,5 +6917,8 @@
   "go.horsligne.failed.network": "Le réseau s’est arrêté. « garder » reprend où c’en était.",
   "go.horsligne.failed.room": "Pas assez de place dans cet appareil.",
   "go.horsligne.failed.off": "Rien ne peut être gardé pour l’instant.",
-  "go.horsligne.failed.failed": "La commune n’a pas pu être gardée : réessayez."
+  "go.horsligne.failed.failed": "La commune n’a pas pu être gardée : réessayez.",
+  "go.shell.north": "Remettre le nord en haut",
+  "go.fiche.legend.unread": "position ou direction à vérifier",
+  "go.filtres.legend.unfilmed": "non filmée"
 }

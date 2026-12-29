@@ -26,7 +26,7 @@ import { DEBUG, debugEvent, debugInit } from "./debug";
 import { keepAround } from "./fararound";
 import { clearOf } from "./fieldframe";
 import { FilterPanel, initialEstimate, type Meta, withoutDirection } from "./filters";
-import { cameraReaches, type Focus, fieldBounds, type LabelRoom } from "./focus";
+import { cameraReaches, drawnArea, type Focus, fieldBounds, type LabelRoom } from "./focus";
 import { installGestures } from "./gestures";
 import { firstVisit } from "./go/accueil/visit";
 import { risen } from "./go/commune/aside.ts";
@@ -36,12 +36,13 @@ import { Ground } from "./go/commune/ground";
 import { hovered as areaHovered, onHover, watchHover } from "./go/commune/hover";
 import { depOf } from "./go/commune/model";
 import { paintNames, watchNames } from "./go/commune/names";
+import { compass } from "./go/compass";
 import { land, landingNow, takeLanding } from "./go/connexion/land";
 import { configureGoData } from "./go/data";
 import type { CameraMap } from "./go/fiche/hooks";
 import { MapLegend } from "./go/filtres/legende";
 import { pressedCount } from "./go/filtres/model";
-import { handTurns } from "./go/flat";
+import { handTilts, steadyPinch } from "./go/flat";
 import { watchFrance } from "./go/france";
 import type { LegacyCtx, LegacyHooks } from "./go/legacy/hooks";
 import { scopeLegacy } from "./go/legacy/scope";
@@ -50,7 +51,8 @@ import { mountMissing } from "./go/pages/missing";
 import type { Params } from "./go/router";
 import { type Arrival, browserEnv, type Mounted, type RouteMatch, Router } from "./go/router";
 import { Shell } from "./go/shell";
-import { ALONE, watchStreetless } from "./go/streetless";
+import { ALONE, leastField, watchStreetless } from "./go/streetless";
+import { boxFrom, onScreen } from "./go/turned";
 import { ROUTES, resolve, resolver, route } from "./go/views";
 import { onHandover, paintHandover, watchHandover } from "./handover";
 import { hitWhenShown, skipHitsIf } from "./hit";
@@ -260,6 +262,8 @@ const options = (): MapOptions => ({
   // A finger moves a little during a tap: 3 px (the default) turned taps into drags.
   clickTolerance: 10,
   maxZoom: 21,
+  // It turns, and stays flat (go/flat.ts).
+  maxPitch: 0,
   ...(lite() ? { pixelRatio: 1 } : {}),
   attributionControl: false,
   style: {
@@ -293,7 +297,8 @@ const options = (): MapOptions => ({
   },
 });
 const map = makeMap(options);
-handTurns(map, false);
+handTilts(map, false);
+steadyPinch(map);
 // The first load's « Chargement » (index.html, loading.ts) gone at the map's first
 // complete display (MapLibre's "load": every resource of the first view in and drawn).
 // Opened on the whole country: once that is drawn (go/france.ts).
@@ -343,7 +348,7 @@ map.on("moveend", () => {
 // A link to another place of the map, followed in this very page (url.ts).
 onArrival(() => {
   const to = readHash();
-  if (to) map.jumpTo(to);
+  if (to) map.jumpTo({ ...to, bearing: 0 });
 });
 // The level labels are drawn when asked for (icons.ts, `punk-tag:<text>`, `go-tag:<text>`).
 map.on("styleimagemissing", (e: { id: string }) => {
@@ -475,10 +480,11 @@ const router = new Router(
       keep: () => {
         if (!atAddress()) writeHash(...placeNow());
       },
-      // Not for the few pixels that the address rounds away.
+      // North up. Not for the few pixels that the address rounds away.
       restore: () => {
         const to = readHash();
-        if (to && !atAddress()) map.jumpTo(to);
+        if (to && !atAddress()) map.jumpTo({ ...to, bearing: 0 });
+        else if (map.getBearing()) map.jumpTo({ bearing: 0 });
       },
     },
   ),
@@ -601,6 +607,7 @@ router.onChange((m) => {
   // A screen that drew the legend box is gone: the bare map's takes it again.
   mapLegend.draw();
 });
+compass(map, shell.part("shell.north"));
 // The bare map's legend (go/filtres/legende.ts), a skin of the filters; the bar's « filtres ·
 // n » follows them.
 const mapLegend = new MapLegend(
@@ -910,7 +917,7 @@ const buttons = (bottom: number): Box[] =>
   boxesOver(OVER).map((b) => (isPhone() ? risen(b, bottom) : b));
 /** The closest a field is framed. */
 const FIELD_ZOOM = 19;
-const fitField = () => {
+const fitField = (bearing = map.getBearing()) => {
   if (!panel.focus) return;
   const est = panel.mode.est;
   // The drawn field, from its extent computed by the pipeline (tiles.field_extents).
@@ -930,22 +937,26 @@ const fitField = () => {
       left: p.left + wide,
       right: p.right + wide,
     };
-    return { pad, cam: map.cameraForBounds(bounds, { padding: pad, maxZoom: FIELD_ZOOM }) };
+    return {
+      pad,
+      cam: map.cameraForBounds(bounds, { padding: pad, maxZoom: FIELD_ZOOM, bearing }),
+    };
   };
   // Never the camera nor its field under the legend or the map's buttons; on a phone, whose strip
   // is narrow, never the camera, and its field as little as half a level's zoom can do.
-  const [sw, ne] = [map.project(bounds.getSouthWest()), map.project(bounds.getNorthEast())];
-  const eyed = map.project(panel.focus.lngLat);
+  const field = boxFrom(map, bounds, panel.focus.lngLat, bearing);
+  // The camera, from the field's middle.
+  const eye = [-(field.left + field.right) / 2, -(field.top + field.bottom) / 2] as const;
   const { pad, cam } = around(
     clearOf(
-      [ne.x - sw.x, sw.y - ne.y],
+      [field.right - field.left, field.bottom - field.top],
       2 ** (FIELD_ZOOM - map.getZoom()),
       free,
       [wide, high],
       buttons(clientHeight - free.bottom + 12),
       [clientWidth, clientHeight],
       {
-        eye: [eyed.x - (sw.x + ne.x) / 2, eyed.y - (sw.y + ne.y) / 2],
+        eye: [eye[0], eye[1]],
         least: isPhone() ? 0.7 : 0,
       },
     ),
@@ -955,7 +966,7 @@ const fitField = () => {
   // Below the street level the detail tiles (and the camera) are gone.
   const zoom = Math.max(cam.zoom ?? DETAIL_MIN, DETAIL_MIN + 0.3);
   if (zoom === cam.zoom) {
-    map.easeTo({ center: cam.center, zoom });
+    map.easeTo({ center: cam.center, zoom, bearing });
     return;
   }
   // A zoom raised to the street level: the field's middle in the middle of the free part,
@@ -964,16 +975,15 @@ const fitField = () => {
   // from a half sheet, lot U). Its field larger than the free part, the camera in it first.
   const middle = [(pad.left - pad.right) / 2, (pad.top - pad.bottom) / 2];
   const scale = 2 ** (zoom - map.getZoom());
-  const from = map.project(bounds.getCenter());
-  const eye = map.project(panel.focus.lngLat);
   const at = {
-    x: clientWidth / 2 + middle[0] + (eye.x - from.x) * scale,
-    y: clientHeight / 2 + middle[1] + (eye.y - from.y) * scale,
+    x: clientWidth / 2 + middle[0] + eye[0] * scale,
+    y: clientHeight / 2 + middle[1] + eye[1] * scale,
   };
   const [dx, dy] = inward(at, clientWidth, clientHeight, pad, 0);
   map.easeTo({
     center: bounds.getCenter(),
     zoom,
+    bearing,
     offset: [middle[0] + dx, middle[1] + dy],
   });
 };
@@ -1055,9 +1065,9 @@ function revealNow(): void {
     const { est } = panel.mode;
     const extent = shown ? (shown as Record<string, unknown>)[`x${est}`] : undefined;
     const bounds = fieldBounds(map, panel.focus, est, extent as string | undefined);
-    const [sw, ne] = [map.project(bounds.getSouthWest()), map.project(bounds.getNorthEast())];
+    const box = boxFrom(map, bounds, panel.focus.lngLat, map.getBearing());
     const field = touched
-      ? { x: Math.max(at.x - sw.x, ne.x - at.x), y: Math.max(sw.y - at.y, at.y - ne.y) }
+      ? { x: Math.max(-box.left, box.right), y: Math.max(-box.top, box.bottom) }
       : { x: 0, y: 0 };
     const m = middle(at, field, w, h, pad, CAMERA_HIT_RADIUS, over);
     if (!m) return;
@@ -1167,17 +1177,25 @@ const showCamera = (f: MapGeoJSONFeature, how: string, frame = true) => {
   participation?.select(String(p.id));
   locate.release();
   // Just added: seen as it was put, close by, not from as far as its field reaches.
-  const still = how === "added" && map.getZoom() >= DETAIL_MIN && map.getBounds().contains(lngLat);
+  const still = how === "added" && map.getZoom() >= DETAIL_MIN && onScreen(map, lngLat);
   if (!frame) return;
   if (how === "tap" || how === "click" || still) revealCamera(!still);
-  else fitField();
+  else fitField(angleFor(String(p.id)));
 };
+/** The camera last touched on the map: the map keeps the angle it is held at. */
+let handed = "";
+/** How the map is turned to show the camera `id`: as it is for one touched there, north up for one a
+ * link, a list or an address opens. */
+const angleFor = (id: string): number => (id === handed ? map.getBearing() : 0);
 /** A camera's sheet by id: the map's camera (its tile loaded), else the sheet asks the API (a
  * camera the living layer holds out of the view, an add no build has applied yet). */
 const openById = async (id: string, how: string): Promise<boolean> => {
   const f = live.find(id);
   if (f) openCamera(f as MapGeoJSONFeature, how);
-  else void router.go({ cam: id });
+  else {
+    if (how === "tap" || how === "click") handed = id;
+    void router.go({ cam: id });
+  }
   return true;
 };
 // A tap, the list, the account open a screen through the address (go/router.ts): what was
@@ -1322,7 +1340,10 @@ const ground = new Ground(map, {
   bare: () => router.route === null,
   host: shell.root,
 });
-router.onChange(() => ground.leave());
+router.onChange(() => {
+  ground.leave();
+  if (router.route?.params.cam !== handed) handed = "";
+});
 const canvasBox = map.getCanvasContainer();
 const touches = new Touches();
 canvasBox.addEventListener("pointerdown", (e) => {
@@ -1563,8 +1584,16 @@ const cameraMap: CameraMap = {
     if (shown && String(shown.id) === id) letGo();
   },
   fit: () => fitField(),
+  angle: (id) => angleFor(id),
   reaches: () => (panel.focus ? cameraReaches(map, panel.focus.id, meta.estimates.length) : []),
   noDirection: () => (shown ? withoutDirection(meta, shown) : false),
+  unread: (est) => {
+    if (!shown || !panel.focus) return false;
+    if (live.unread(shown, est)) return true;
+    // Too small in one estimate alone: the tiles do not say it.
+    const m2 = drawnArea(map, panel.focus.id, est);
+    return m2 !== null && m2 < leastField();
+  },
   street: (at) =>
     nearestStreet(map.querySourceFeatures("protomaps", { sourceLayer: "roads" }), at) ?? null,
   communeAt: (at) =>

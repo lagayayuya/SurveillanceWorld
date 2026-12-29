@@ -55,6 +55,7 @@ import { followHere } from "../nomap.ts";
 import type { Params } from "../router.ts";
 import type { Crumb } from "../shell.ts";
 import { gaugeSticker, stickerSvg } from "../stickers.ts";
+import { onScreen } from "../turned.ts";
 import type { Ctx, Mounted } from "../views.ts";
 import "../fiche/fiche.css";
 import "../modifier/ligne.css";
@@ -189,7 +190,8 @@ class NearLayer {
       this.centre[0] + this.metres / (111_320 * Math.cos((this.centre[1] * Math.PI) / 180)),
       this.centre[1],
     ];
-    const r = Math.abs(this.map.project(east).x - p.x);
+    const e = this.map.project(east);
+    const r = Math.hypot(e.x - p.x, e.y - p.y);
     this.circle.setAttribute("cx", String(p.x));
     this.circle.setAttribute("cy", String(p.y));
     this.circle.setAttribute("r", String(r));
@@ -339,7 +341,7 @@ export class Add {
     // elsewhere: she adds another, but under what ✕ or Back closes it is the one she left.
     const kept = keptAdd(this.who());
     this.back =
-      kept && ctx.map.getBounds().contains(kept.at)
+      kept && onScreen(ctx.map, kept.at)
         ? kept
         : ctx.arrival === "opened"
           ? null
@@ -443,7 +445,7 @@ export class Add {
     // camera's sheet does.
     const { map } = this.ctx;
     const stays = this.ctx.arrival === "closed";
-    if (!stays && (map.getZoom() < DETAIL_MIN || !map.getBounds().contains(this.at())))
+    if (!stays && (map.getZoom() < DETAIL_MIN || !onScreen(map, this.at())))
       map.jumpTo({ center: this.at(), zoom: 18 });
     if (!this.back.near) {
       void this.locate();

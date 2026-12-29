@@ -21,7 +21,7 @@ The zoom bands are the constants of `web/src/layers.ts` (`OUTLINES_FADE`, `AREA_
 | up to 15, a territory open | the communes' colours stay (`handover.ts` holdColours), over the streets and their names, under the names of places (below); the open commune has none, in its place its streets and what is filmed there up to its border, from z8.5 (below z11, from the streets' z11 tiles, those that touch it: `mapside.ts` ownTiles; they stay in memory further out, `streets-kept`). Paris, Lyon and Marseille open whole are a window like another, each arrondissement in it in a thin line, answering as a neighbour does. From one commune to the next the first takes its colour back as the second loses its own. Closed, the colours leave as at z11.5, the map at rest |
 | 11.5, none open | the colours give way to the streets (`handover.ts`): in 0.7 s to a tint of 18 % over them, without waiting for them, then in 0.7 s to nothing once every street tile of the view is there; the legend changes as the first fade starts. Back out, the tint comes back from z12.1, the colours whole in 0.25 s at z11.5. A zoom out uncovers what stands around the view: the same communes from their z8 tiles (`communes-far`, `fararound.ts`), one or two for a region, asked for when the map rests between z11.5 and z13 or as a zoom out starts. A jump of more than two levels has no fade. Under reduced motion, three steps instead of a fade. No view at rest has half its colours: the fades start from a moment, not from the zoom |
 | from 11.5 | only what is filmed, in the colour of the highest level reached (identifie, reconnaît, détecte): the filmed intervals of the axes, then from z15 the portions with their cameras; every street's axis in grey from z14 (« Non filmé »); sidewalks, crossings and paths beside a road from z16 |
-| 11.5 – 15 | with those streets, what each camera that colours none in the estimate chosen films (`go/streetless.ts`), so that nothing appears elsewhere at z15: the pieces of way in its field at their level (footpaths beside a road and sidewalks too, which the tiles have from z16, and those too short for the tiles: a street that falls on one point of a tile's grid, 13 m at z11, is not drawn; read in the tiles themselves, no length says which), drawn as every filmed street, under the build's own. One with no way at all in its field, measured or not, is a dot of 6 px, with no line in the legend: a click there opens its camera, before the ground. A camera indoors appears at z15. In the open commune alone while one is open, none while a département is. From `places/streetless.json` (44 KB, `lacarte_jeu/streetless.py`: 518 cameras of 76,987 with such pieces, 171 under « Prudent »; 1,756 and 1,075 dots), read from z11. No share nor figure counts them. Under a filter, those of the cameras it keeps, whose dots are the filter's. A camera removed or moved since the build has none there |
+| 11.5 – 15 | with those streets, what each camera that colours none in the estimate chosen films (`go/streetless.ts`), so that nothing appears elsewhere at z15: the pieces of way in its field at their level (footpaths beside a road and sidewalks too, which the tiles have from z16, and those too short for the tiles: a street that falls on one point of a tile's grid, 13 m at z11, is not drawn; read in the tiles themselves, no length says which), drawn as every filmed street, under the build's own. One with no way at all in its field, measured or not, is a dot of 6 px, with no line in the legend: a click there opens its camera, before the ground. Unless that field, in the estimate chosen, is under the 10 m² of `rules/reliability.yaml` `position_check` (it stands in a wall or looks at its own: nobody knows what it films): nothing before z15, and its sheet says why (sheets.md, the legend box); the same for a camera added or moved since the build, by the API's word (`unread`). A camera indoors appears at z15. In the open commune alone while one is open, none while a département is. From `places/streetless.json` (44 KB, `lacarte_jeu/streetless.py`: 518 cameras of 76,987 with such pieces, 171 under « Prudent »; 1,085 and 506 dots), read from z11. No share nor figure counts them. Under a filter, those of the cameras it keeps, whose dots are the filter's. A camera removed or moved since the build has none there |
 | from 11.5, no end | the ways the map does not measure (`rules/streets.yaml`: a car park's aisles, a bus station's lanes, a private road), where a camera films them, for every camera and at the highest level reached by those shown, as every filmed street (`go/lanes.ts`): the tiles have none of them, and left white in a field they read as not filmed. From `places/<dép>-lanes.json`, `-lanes-prudent.json` with that estimate (`lacarte_jeu/lanes.py`; 11 KB each on average, 75 KB for the Rhône, 172 with « Prudent »; they add ways to 33,667 cameras; a way is cut where a camera starts or stops filming it, each piece naming those that film all of it with their level: kept or open alone, a camera colours its own part and no more), asked for when the département comes into view; one that does not come draws nothing and says nothing. Not those in a tunnel, under a roof or indoors. The same rules as above for the open commune, the filters and the cameras changed since; with a camera open, from z15 its own stand out and the others are dimmed, as its streets are; none is counted |
 | from 15 (fade to 15.5) | the cameras' pictograms and their fields: the IEC 62676-4 levels, each an opaque pattern of its own drawn détecte, reconnaît, identifie, so that each point shows the highest level reached, never a sum; the levels differ by the halftone's density and the outline (dotted, dashed, solid), each outline under its own fill so that only the union's edge shows; no trace of an unknown direction (a full circle drawn like every other); the basemap's buildings above the fields, the filmed streets above them |
 
@@ -104,8 +104,8 @@ MapLibre's expressions at build).
   `tests/advanced.test.ts`, `tests/cameratable.test.ts`, `tests/test_game_tables.py`.
 - The bare map's legend (`go/filtres/legende.ts`, in the shell's legend frame while no screen
   draws its own): « rues filmées », the six fixed classes of the communes' colours, « couleur
-  d'une commune » below z8, where « 0 » is plain as on the map; from the streets' zoom « rue dans un champ »; from z15, the streets' colours by what a
-  camera can do there (« identifie », « reconnaît », « détecte »). A screen that takes the frame (a
+  d'une commune » below z8, where « 0 » is plain as on the map; from the streets' zoom « rue dans un champ » and « non filmée »; from z15, the streets' colours by what a
+  camera can do there (« identifie », « reconnaît », « détecte »), then « non filmée ». A screen that takes the frame (a
   commune, a département) empties it; this one draws again once that screen is gone. Its last line
   names the commune or the département aimed at, as the map draws it: « Bron · 20 % » among the
   colours, « Bron · 314 caméras » among the streets, « Rhône · 5 069 caméras · 8 % des rues »
@@ -168,8 +168,9 @@ images and basemap read it when they are built, punk's map unchanged.
   départements: the five greens of `--map-ramp-*`, opaque, a 0.75 px green border, « 0 »
   hatched (`--line` on `--sunken`, 1.6 px at 45°), the open one fuchsia 3.5 px with round
   ends on 7 px of the page's ground. The plan: earth `--bg`, squares and buildings
-  `--surface`, parks `--map-park`, water `--tile`, roads hollow (`--map-road` casing,
-  `--surface` inside); place names in `--text`, street names and house numbers in `--text-2`.
+  `--surface`, parks `--map-park`, water `--tile`, roads one full
+  line, inside and edge alike (`--map-road`, the one key of a street no camera films, on the account's
+  plan too: 1.97:1 on the ground in dark, 1.59:1 in light), railways and tunnels quieter; place names in `--text`, street names and house numbers in `--text-2`.
 - Streets: each level's colour from the ramp's class 3 to the camera's green; with a camera
   open, its own streets in `--cam` whatever the level, the others' in the ramp's class 3.
 - Fields: each level an opaque pattern (`--cam` at 0.10, 0.28, 0.55 over the ground, made
@@ -182,8 +183,20 @@ images and basemap read it when they are built, punk's map unchanged.
   (« IDENTIFIE 6 M », VT323, the level in `--text`, the metres in `--cam`, on `--field`
   edged in green), upright.
 - In a view, `stickerSvg(kind, { size, variant })` gives a camera's sticker as inline SVG in
-  the map's tokens. The map lies flat, north up: no button nor gesture tilts or
-  turns it (`go/flat.ts`), but in the register's drone view.
+  the map's tokens. The map lies flat, always: nothing tilts it (`go/flat.ts`), but the
+  register's drone view.
+- The map turns under the hand: two fingers, the right button or ctrl and a drag, shift and the
+  arrows. A pinch does not turn it: the fingers have to go `TWIST` (18°) round one another first
+  (MapLibre's own threshold, a length, let a pinch 300 px wide turn it from 10°), and an angle under
+  7° goes back to north. The compass (board 2.30, `go/compass.ts`) is there only while it is turned:
+  under « − » on a wide screen, alone at the top right on a phone; pressed, the north comes back up
+  (at once under reduced motion), and the keyboard goes on from the map. What a person does on the
+  map keeps the angle: a camera touched, added, moved, aimed, « me localiser », the zoom. What opens
+  a place brings the north back: a commune, a département, a camera from a link or a list, an
+  address, Back and Forward (✕ closes a screen and leaves the map as it is). The page's address says nothing of it.
+- `getBounds()` is the box, north up, around the screen: once the map is turned it holds what the
+  screen does not show. It asks (the API, tiles); it never says that a place is seen nor that its
+  tiles are there (`go/turned.ts`: `onScreen`, `viewOf`).
 - The names of the towns and of the arrondissements are over the areas' colours, in the map's ink on a
   2 px halo (the basemap's grey was one of the greens). While a commune is open, from z8 to z15, they
   are ours (`go/commune/names.ts`; the basemap's four layers unseen, so that none is there twice).
