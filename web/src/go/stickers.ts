@@ -730,7 +730,7 @@ const HATCH_NEAR = "hatch-near";
  * fields' patterns, the « 0 » hatching, and punk's marks in go's inks. */
 export function addGoImages(map: MlMap, w: GoWiring): void {
   const g = w.inks();
-  // Drawn again in place on a change of mode; replaced when its size differs (punk's image
+  // A sticker, drawn again in place on a change of mode; replaced when its size differs (punk's image
   // of the same name, the page having changed its design).
   const image = (name: string, data: ImageData, pixelRatio: number) => {
     const old = map.hasImage(name) ? map.getImage(name) : null;
@@ -740,6 +740,13 @@ export function addGoImages(map: MlMap, w: GoWiring): void {
       if (old) map.removeImage(name);
       map.addImage(name, data, { pixelRatio });
     }
+  };
+  // A pattern is taken away and put back, for the tiles that have it to be read again: MapLibre
+  // draws an image changed in place over the one a tile holds, but not over the edge it keeps
+  // round a pattern, where the colours before stayed as a line at each of its repeats.
+  const pattern = (name: string, data: ImageData, pixelRatio: number) => {
+    if (map.hasImage(name)) map.removeImage(name);
+    map.addImage(name, data, { pixelRatio });
   };
   const sticker = (name: string, el: HTMLCanvasElement) => image(name, pixels(el), MAP_RATIO);
   for (const kind of w.kinds) {
@@ -780,9 +787,9 @@ export function addGoImages(map: MlMap, w: GoWiring): void {
   // The patterns at 4 device pixels a CSS pixel: an 8 px tile is 32 px, a power of two.
   const FIELD_RATIO = 4;
   for (const lv of [1, 2, 3] as const)
-    image(n.fields[lv - 1], goFieldPattern(FIELD_RATIO, g, lv, w.flat), FIELD_RATIO);
-  image(n.fieldDim, goDimFieldPattern(FIELD_RATIO, g, w.flat), FIELD_RATIO);
-  image(n.hatchNone, goHatch(FIELD_RATIO, g, w.flat), FIELD_RATIO);
+    pattern(n.fields[lv - 1], goFieldPattern(FIELD_RATIO, g, lv, w.flat), FIELD_RATIO);
+  pattern(n.fieldDim, goDimFieldPattern(FIELD_RATIO, g, w.flat), FIELD_RATIO);
+  pattern(n.hatchNone, goHatch(FIELD_RATIO, g, w.flat), FIELD_RATIO);
   // The same for « admin-near », which draws its patterns larger (layers.ts NEAR_SCALE).
-  image(HATCH_NEAR, goHatch(FIELD_RATIO, g, w.flat), FIELD_RATIO * 4);
+  pattern(HATCH_NEAR, goHatch(FIELD_RATIO, g, w.flat), FIELD_RATIO * 4);
 }

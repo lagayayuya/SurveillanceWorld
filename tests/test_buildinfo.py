@@ -1,5 +1,6 @@
 import ast
 import re
+from dataclasses import replace
 
 import pyarrow as pa
 import pyarrow.parquet as pq
@@ -27,6 +28,27 @@ def test_build_id_changes_with_any_input(tmp_path, monkeypatch):
     a_region, a = _build(tmp_path / "a", ["2026-09-28T20:15:02+00:00"])
     b_region, b = _build(tmp_path / "b", ["2026-09-28T20:15:02+00:00"], extra=b"!")
     assert buildinfo.digest(a) != buildinfo.digest(b)
+
+
+def test_an_export_made_again_changes_the_build_id(tmp_path, monkeypatch):
+    """The contributions' and the hidden cameras' files, of a region and of one built in parts:
+    deploy/deploy.sh stops tiles made before such an export by that alone."""
+    monkeypatch.setattr(regions, "CONTRIB_ROOT", tmp_path)
+    part, d = _build(tmp_path, ["2026-09-01T10:00:00+00:00"])
+    whole = regions.Region(name="w", crs="EPSG:2154", parts=("r",))
+    monkeypatch.setattr(regions.Region, "build_dir", property(lambda self: d))
+    monkeypatch.setattr(regions, "parts", lambda _: [replace(part, aggregate="w")])
+    line = '{"camera": "n1", "kind": "%s"}\n'
+    for of in (part, whole):
+        ids = [buildinfo.build_id(of)]
+        for path, text in ((of.contrib_file, line % "verify"), (of.contrib_file, line % "remove"),
+                           (of.hidden_file, "n1\n"), (of.hidden_file, "n1\nn2\n")):  # fmt: skip
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(text)
+            ids.append(buildinfo.build_id(of))
+        assert len(set(ids)) == 5
+        of.contrib_file.unlink()
+        of.hidden_file.unlink()
 
 
 def _code(root):

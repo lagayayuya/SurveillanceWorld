@@ -15,13 +15,16 @@ function fakeMap() {
   const heard = new Map<string, (() => void)[]>();
   const drawn = { features: [] as GeoJSON.Feature[], sets: 0, reads: 0 };
   /** The streets' tiles have none here (« bare »), or are still on their way. */
-  const world = { bare: false, loaded: true };
+  const world = { bare: false, loaded: true, zoom: 15 };
   const tile = (x: number) => Math.floor(x / 0.01);
+  const at0 = (t: number, share: number): [number, number] => [(t + share) * 0.01, 0];
   return {
     drawn,
     world,
     isSourceLoaded: () => world.loaded,
+    getZoom: () => world.zoom,
     getSource: () => ({
+      maxzoom: 16,
       setData: (d: { features: GeoJSON.Feature[] }) => {
         drawn.features = d.features;
         drawn.sets++;
@@ -52,13 +55,21 @@ function fakeMap() {
       if (world.bare) return [];
       drawn.reads++;
       const tiles = [...new Set([tile(at - 0.004), tile(at + 0.004)])];
-      return tiles.map((t) => {
-        const line: Line = [
-          [t * 0.01, 0],
-          [(t + 1) * 0.01, 0],
-        ];
-        return { geometry: { type: "LineString", coordinates: line }, properties: {} };
-      });
+      // From z16 the streets in two pieces and their sidewalk, below them whole and alone (tiles.py).
+      const lines = (t: number): Line[] =>
+        world.zoom < 16
+          ? [[at0(t, 0), at0(t, 1)]]
+          : [
+              [at0(t, 0), at0(t, 0.5)],
+              [at0(t, 0.5), at0(t, 1)],
+              [
+                [t * 0.01, 0.0001],
+                [(t + 1) * 0.01, 0.0001],
+              ],
+            ];
+      return tiles
+        .flatMap(lines)
+        .map((coordinates) => ({ geometry: { type: "LineString", coordinates }, properties: {} }));
     },
     /** The map there, its tiles in memory: no "sourcedata". */
     go: (x: number) => {
@@ -114,6 +125,51 @@ test("at rest nothing is read again, but what comes into view", () => {
   m.rest();
   // The first one stays: back there, nothing goes out.
   assert.equal(m.drawn.features.length, 2);
+});
+
+test("closer, from tiles the map had kept: the streets of that level, and those alone", () => {
+  const m = fakeMap();
+  const s = streets(m);
+  m.go(0.005);
+  s.draw(field(0.005));
+  m.rest();
+  const at15 = m.drawn.features;
+  assert.equal(at15.length, 1);
+  // To z18 and back: the tiles of z16 have the sidewalk too, and the street in two.
+  m.world.zoom = 18;
+  s.draw(field(0.005));
+  m.rest();
+  assert.equal(m.drawn.features.length, 3, "neither fewer, nor those of z15 with them");
+  const { reads, sets } = m.drawn;
+  m.world.zoom = 16.5;
+  m.rest();
+  m.rest();
+  assert.deepEqual([m.drawn.reads, m.drawn.sets], [reads, sets], "the same tiles");
+  m.world.zoom = 15.2;
+  m.rest();
+  assert.deepEqual(m.drawn.features, at15);
+});
+
+test("read on the way, over tiles still there from the level left: at rest, one level", () => {
+  const m = fakeMap();
+  const s = streets(m);
+  m.go(0.005);
+  // Already at 18, the map still draws the tiles of z15.
+  const { querySourceFeatures } = m;
+  Object.assign(m, {
+    querySourceFeatures: (source: string) => {
+      m.world.zoom = 15;
+      const found = querySourceFeatures(source);
+      m.world.zoom = 18;
+      return found;
+    },
+  });
+  m.world.zoom = 18;
+  s.draw(field(0.005));
+  assert.equal(m.drawn.features.length, 1);
+  Object.assign(m, { querySourceFeatures });
+  m.rest();
+  assert.equal(m.drawn.features.length, 3);
 });
 
 test("removed, it hears the map no more", () => {

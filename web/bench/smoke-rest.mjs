@@ -4,8 +4,9 @@
 // its link, by a click, by the search; a département; a camera's sheet; a filter; an add's, a moved
 // and a removed camera's own place), whole then light, and the map's frames are counted. A state
 // is at rest when two seconds go by without one; `map.loaded()` is then true.
+// Closer and back over the added camera: the streets in its field are those a page opened there shows.
 // Told apart from a slow machine: a map that draws for good never has such two seconds, ever.
-//   node bench/smoke-rest.mjs [--browser webkit|chromium] [--port 4686]
+//   node bench/smoke-rest.mjs [--browser webkit|chromium] [--port 4686] [--only rest|zooms]
 // WebKit on a phone, Chromium wide. Exits non-zero if a check failed.
 import { spawn } from "node:child_process";
 import { chromium, devices, webkit } from "playwright";
@@ -261,11 +262,61 @@ const STATES = [
   ["a camera taken away since the build, its link", `?cam=${GONE}#17.6/${WAS[1]}/${WAS[0]}`],
 ];
 
+/** The streets drawn for the cameras changed since the build, piece by piece, at rest. */
+const streets = async (page) => {
+  await page.waitForFunction(() => window.__map.getSource("live-streets"), null, {
+    timeout: 20000,
+  });
+  await quiet(page);
+  return page.evaluate(async () => {
+    const drawn = await window.__map.getSource("live-streets").getData();
+    return drawn.features
+      .map((f) => `${f.properties.lv} ${JSON.stringify(f.geometry.coordinates)}`)
+      .sort();
+  });
+};
+/** The tiles from z16 have the sidewalks and cut the streets elsewhere; MapLibre keeps those it has
+ * read, and says nothing when they come back. */
+async function zooms(browser) {
+  const at = (z) => `#${z}/${FREE[1]}/${FREE[0]}`;
+  const opened = {};
+  for (const z of [15.3, 18]) {
+    const { context, page } = await visit(browser, at(z), "non");
+    opened[z] = await streets(page);
+    await context.close();
+  }
+  check(
+    "a page opened at z18 has more of its streets than at z15",
+    opened[18].length > opened[15.3].length && opened[15.3].length > 0,
+    `${opened[15.3].length} → ${opened[18].length} pieces`,
+  );
+  const { context, page, errors } = await visit(browser, at(18), "non");
+  await streets(page);
+  for (const [z, how] of [
+    [15.3, "jumpTo"],
+    [18, "jumpTo"],
+    [15.3, "easeTo"],
+    [18, "easeTo"],
+  ]) {
+    await page.evaluate(([zoom, move]) => window.__map[move]({ zoom, duration: 600 }), [z, how]);
+    const seen = await streets(page);
+    check(
+      `an added camera's streets, to z${z} by ${how}: those of a page opened there`,
+      seen.join() === opened[z].join(),
+      `${seen.length} pieces for ${opened[z].length}`,
+    );
+  }
+  check("closer and back: no page error", errors.length === 0, errors.join(" | ").slice(0, 300));
+  await context.close();
+}
+
+const only = arg("--only", null);
 const server = spawn("npx", preview(PORT), { cwd: WEB, stdio: "ignore" });
 await served(APP);
 const browser = await { chromium, webkit }[engine].launch(launchOptions(engine));
 try {
-  for (const lite of ["non", "oui"])
+  if (only !== "rest") await zooms(browser);
+  for (const lite of only === "zooms" ? [] : ["non", "oui"])
     for (const [name, path, act] of STATES) {
       const what = `${lite === "oui" ? "light" : "whole"}, ${name}: at rest`;
       const { context, page, errors, since } = await visit(browser, path, lite);

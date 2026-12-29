@@ -719,9 +719,10 @@ FAKE_UV = r"""#!/usr/bin/env bash
 echo "uv $*" >> "$FAKE_LOG"
 case "$*" in
   *"lock acquire"*) echo token ;;
+  *buildinfo.build_id*) echo "${FAKE_CODE_ID:-b1}" ;;
   *build_id*) echo b1 ;;
   *"db load"*) d="${@: -1}"; mkdir -p "$d"
-               echo '{"build_id": "b1"}' > "$d/export.json"
+               echo "{\"build_id\": \"${FAKE_CODE_ID:-b1}\"}" > "$d/export.json"
                printf 'a\tb\tc\td\te\tf\n' > "$d/meta.tsv" ;;
   *"site.py render"*) echo "site" ;;
 esac
@@ -870,6 +871,19 @@ def test_deploy_prepares_a_build_s_tables_once(tmp_path, prepared, again):
     assert r.returncode == 0, r.stderr + log
     assert ("lacarte db load" in log) is again
     assert (export.parent / "db.ready").read_text() == "b1\n"
+
+
+@pytest.mark.parametrize("prepared", [None, "b1"])
+def test_deploy_refuses_an_export_made_again_without_a_build(tmp_path, prepared):
+    """The contributions or the hidden cameras exported again after the build: the files are then
+    the database's, and deploy/fresh.py would say yes to tiles that never read them. Stopped
+    before it is asked: both files enter the build's id (test_buildinfo.py), worked out
+    again and no longer the tiles'; the tables an earlier deploy of them prepared change nothing."""
+    r, log, _, _ = fake_deploy(tmp_path, None, register_data=False, prepared=prepared,
+                               FAKE_CODE_ID="b2")  # fmt: skip
+    assert r.returncode == 1, r.stdout + log
+    assert "the tables' build differs from the tiles' (b1): rebuild" in r.stderr
+    assert not [x for x in log.splitlines() if "fresh.py" in x or x.startswith(("npm", "rsync"))]
 
 
 def test_deploy_asks_whether_the_build_may_be_sent_before_the_site_is_built():
