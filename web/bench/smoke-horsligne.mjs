@@ -428,8 +428,8 @@ const NOTICE = hook("shell.map-lost");
   await loaded(page);
   const there = await seen(page);
   check(
-    "on the commune kept: its streets, its cameras",
-    there.streets > 3 && there.protomaps > 20 && there.streetless > 0,
+    "on the commune kept: its streets, those the map does not measure too",
+    there.streets > 3 && there.protomaps > 20 && there["streetless-lanes"] > 0,
     JSON.stringify(there),
   );
   check(
