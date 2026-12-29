@@ -761,6 +761,33 @@ const NOTICE = hook("shell.map-lost");
   await c.close();
 }
 
+// --- /sw.js that is neither the program nor its stop ------------------------------------------------
+
+{
+  // A file missing, the page of a portal or of a site in repair: no word of the site's.
+  const c = await browser("keep");
+  const { page: open } = await visit(c);
+  await drawn(open);
+  const had = Object.keys(await packs(open)).join();
+  for (const how of [404, "portal"]) {
+    site.broken["/sw.js"] = how;
+    site.asked.length = 0;
+    const { page } = await visit(c);
+    await until(() => site.asked.some((a) => a.path === "/sw.js"));
+    await sleep(1500);
+    check(
+      `/sw.js ${how === 404 ? "missing" : "another page"}: what is kept stays, the program too`,
+      had !== "" &&
+        Object.keys(await packs(page)).join() === had &&
+        Object.values(await shells(page)).some((s) => s.whole),
+      JSON.stringify(await page.evaluate(() => caches.keys())),
+    );
+    await page.close();
+  }
+  site.broken = {};
+  await c.close();
+}
+
 // --- kept too long, another build of the map, no room, « retirer » ------------------------------
 
 {

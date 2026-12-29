@@ -10,6 +10,8 @@ const bytes = readFileSync(
   new URL("../../tests/fixtures/ci-basemap.pmtiles", import.meta.url),
 ) as unknown as Uint8Array<ArrayBuffer>;
 
+const OFF = readFileSync(new URL("../sw/off.js", import.meta.url), "utf8");
+
 class Caches {
   all = new Map<string, Map<string, Response>>();
   /** Told before each write: a full disk throws here. */
@@ -42,8 +44,9 @@ const site = {
   asked: [] as Asked[],
   build: "b1",
   etag: '"a"',
-  /** The program as served: its own, the stopping one, nothing, or no network at all. */
-  program: "on" as "on" | "off" | "absent" | "down",
+  /** The program as served: its own, the stopping one (off.js as it is), nothing, another page (a
+   * portal, a site in repair), or no network at all. */
+  program: "on" as "on" | "off" | "absent" | "page" | "down",
   /** Answers in place of the site's. */
   wrong: ((_: string, _n: number) => null) as (url: string, n: number) => Response | null | "cut",
   registered: 0,
@@ -75,7 +78,8 @@ const fetched = async (input: string | URL | Request, init: RequestInit = {}) =>
   if (wrong) return basic(wrong);
   if (url === "/sw.js") {
     if (site.program === "absent") return basic(new Response("", { status: 404 }));
-    return basic(new Response(site.program === "on" ? 'const VERSION = "0a1b";\n' : "// off"));
+    if (site.program === "page") return basic(new Response("<html>sign in</html>"));
+    return basic(new Response(site.program === "on" ? 'const VERSION = "0a1b";\n' : OFF));
   }
   if (range) {
     const [from, to] = range.slice(6).split("-").map(Number);
@@ -380,6 +384,16 @@ test("the site stops the program: the page erases what is kept; a network that f
   await refresh(true);
   assert.equal((await saved()).length, 1);
   site.wrong = () => null;
+  // No program, or a page that is not one, is not the stopping version: nothing is erased.
+  for (const other of ["absent", "page"] as const) {
+    site.program = other;
+    await refresh(true);
+    assert.equal(kept().kept.length, 1, other);
+    assert.ok(site.registered && store.size, other);
+    await keep({ ...city, insee: "92027" });
+    assert.equal(kept().failed?.why, "off", "nothing more is kept meanwhile");
+    assert.equal((await saved()).length, 1);
+  }
   site.program = "off";
   await refresh(true);
   assert.deepEqual(await caches_.keys(), []);

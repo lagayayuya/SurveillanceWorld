@@ -33,7 +33,7 @@ import {
   writePlan,
   written,
 } from "./pack.ts";
-import { installProgram, programOffered, removeProgram, shellKept } from "./program.ts";
+import { installProgram, programServed, removeProgram, shellKept } from "./program.ts";
 import { completed, known, type Shown } from "./shown.ts";
 
 /** The most asked in one request, and the longest useless stretch read over rather than ask twice. */
@@ -347,8 +347,8 @@ async function make(w: Wanted, half: Half | null, asked: boolean): Promise<void>
   hint(true);
   let name = half?.cache ?? cacheOf(w.insee);
   try {
-    const offered = await programOffered();
-    if (!offered) throw new Stop(offered === null ? "network" : "off");
+    const served = await programServed();
+    if (served !== "program") throw new Stop(served === null ? "network" : "off");
     const room = await navigator.storage?.estimate?.().catch(() => null);
     if (room?.quota && room.quota - (room.usage ?? 0) < w.bytes * 1.1) throw new Stop("room");
     for (let turn = 0; ; turn++) {
@@ -476,15 +476,16 @@ const asWanted = ({ insee, name, dep, frame, bytes }: Plan): Wanted => ({
 
 /** At a visit with network: what the stopping version left, what was cut short, what is old. */
 export async function refresh(good: boolean): Promise<void> {
-  const offered = await programOffered();
-  if (offered === null) return;
-  if (!offered) {
+  const served = await programServed();
+  if (served === "stop") {
     // Stopped by the site (deploy/offline.sh): nothing stays, whatever the program could erase.
     for (const name of await names()) await erase(name);
     await readShelf();
     await tidy();
     return;
   }
+  // Neither the program nor its stop is no word of the site's: what is kept stays.
+  if (served !== "program") return;
   const { whole: all, half, stale } = await shelves();
   for (const name of stale) await erase(name);
   if (all.length && !(await shellKept())) await installProgram();

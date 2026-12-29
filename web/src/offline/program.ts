@@ -6,13 +6,16 @@ import { erase } from "./pack.ts";
 const PATH = "/sw.js";
 const SHELL = "habillage-";
 
-/** Whether the server gives the program now: not its stopping version (web/sw/off.js), nor nothing.
- * Null without an answer, or with the error of a server in need. */
-export async function programOffered(): Promise<boolean | null> {
+/** What the server gives as the program now: it, its stopping version (web/sw/off.js), or neither: no
+ * such file, the page of a portal or of a site in repair. Null without an answer, or with the error
+ * of a server in need. */
+export async function programServed(): Promise<"program" | "stop" | "neither" | null> {
   try {
     const r = await fetch(PATH, { cache: "no-store" });
-    if (!r.ok) return r.status === 404 ? false : null;
-    return /^const VERSION = "[0-9a-f]+";$/m.test(await r.text());
+    if (!r.ok) return r.status === 404 ? "neither" : null;
+    const text = await r.text();
+    if (/^const VERSION = "[0-9a-f]+";$/m.test(text)) return "program";
+    return /^self\.stopped = true;$/m.test(text) ? "stop" : "neither";
   } catch {
     return null;
   }
@@ -35,12 +38,13 @@ export async function installProgram(signal?: AbortSignal): Promise<"in" | "refu
     coming = registration.installing;
     there = registration.active;
   } catch {
-    return (await programOffered()) === null ? "cut" : "refused";
+    return (await programServed()) === null ? "cut" : "refused";
   }
+  let timer = 0;
   if (!(await shellKept()))
     await new Promise<void>((done) => {
       signal?.addEventListener("abort", () => done());
-      setTimeout(done, SHELL_MS);
+      timer = setTimeout(done, SHELL_MS) as unknown as number;
       if (coming) {
         const look = () => {
           if (coming.state !== "installing") done();
@@ -54,6 +58,7 @@ export async function installProgram(signal?: AbortSignal): Promise<"in" | "refu
         there.postMessage({ fill: true }, [port2]);
       } else done();
     });
+  clearTimeout(timer);
   return (await shellKept()) ? "in" : "cut";
 }
 
