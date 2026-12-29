@@ -1117,6 +1117,24 @@ try {
     check("a camera out of the view: the map goes to it, its field drawn", there);
     await context.close();
   }
+  if (device === "wide") {
+    // Its field under 10 m2 (tiles `pv`): in a wall, or turned to it. No reach is said.
+    const { context, page } = await visit(`${APP}${AT}`);
+    await page.route("**/api/camera*", (r) =>
+      r.fulfill({ contentType: "application/json", body: JSON.stringify(answer()) }),
+    );
+    await page.goto(`${APP}?cam=n1925222794#18/48.8960185/2.23791`);
+    const unread = page.locator(hook("fiche.legend-unread"));
+    await unread.waitFor({ timeout: 30000 }).catch(() => {});
+    const legend = (await page.textContent(hook("fiche.legend")).catch(() => "")) ?? "";
+    check(
+      "a field too small to say anything: « position ou direction à vérifier », no reach",
+      legend.includes("position ou direction à vérifier") &&
+        !/identifie|reconnaît|détecte/.test(legend),
+      legend,
+    );
+    await context.close();
+  }
   {
     // A removed camera (410), not on the map: said.
     const { context, page } = await visit(`${APP}?cam=n1${AT}`);
