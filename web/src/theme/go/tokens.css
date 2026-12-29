@@ -77,12 +77,13 @@
   --map-ramp-4: #2c8a52;
   /* class 5 (.q5; the account's --cam2) */
   --map-ramp-5: #08502a;
-  /* roads (the map's --mrd) */
-  --map-road: #ddd6e0;
-  /* the account's plan close to the street (.z9): buildings and streets (its --mblk, --bld) */
+  /* a street no camera films, its inside and its edge alike (the map's --mrd): 1.59:1 on the
+     ground here, 1.97:1 in dark */
+  --map-road: #c9c0ce;
+  /* the account's plan close to the street (.z9): its buildings (its --bld) */
   --map-street: #e6e0d7;
-  /* and the streets' edge there (its --mrd) */
-  --map-street-edge: #cfc7d3;
+  /* and its streets, the map's */
+  --map-street-edge: var(--map-road);
   /* a commune's border, another camera's field in the legend (.brd, .ls.ot) */
   --map-edge: #8cc4a0;
   /* a zone's label on the map (the map's --mzl) */
@@ -201,9 +202,8 @@
   --map-ramp-3: #1f7f45;
   --map-ramp-4: #2fb765;
   --map-ramp-5: #7dffa8;
-  --map-road: #24202b;
+  --map-road: #443d52;
   --map-street: #121017;
-  --map-street-edge: #24202b;
   --map-edge: #1d6b39;
   --map-zone-ink: #a8ffc6;
   --map-number: #5a5266;

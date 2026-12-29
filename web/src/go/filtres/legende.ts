@@ -26,14 +26,15 @@ import template from "./legende.html?raw";
 
 type Props = { map: MlMap; breaks: readonly number[] };
 
-/** The streets' colours by what a camera can do there, the strongest first (an open area's
- * legend too, go/commune/). */
+/** The streets' colours by what a camera can do there, the strongest first, then those none films (an
+ * open area's legend too, go/commune/). */
 export function streetLevels(): { colour: string; label: string }[] {
-  const { level } = palette();
+  const { level, streetNone } = palette();
   return [
     { colour: level[2], label: t("go.filtres.legend.identify") },
     { colour: level[1], label: t("go.filtres.legend.recognise") },
     { colour: level[0], label: t("go.filtres.legend.detect") },
+    { colour: streetNone, label: t("go.filtres.legend.unfilmed") },
   ];
 }
 
@@ -121,6 +122,7 @@ class LegendView extends View<Props, State> {
         beyond: t("go.legende.beyond"),
         coming: t("loading.said.map"),
         inside: t("go.commune.legend.street"),
+        unfilmed: t("go.filtres.legend.unfilmed"),
         infoLabel: t("go.commune.legend.info_label"),
         info: t("go.commune.legend.info"),
       },

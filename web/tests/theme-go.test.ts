@@ -415,6 +415,29 @@ for (const [mode, v] of Object.entries(MODES)) {
     assert.deepEqual(low, []);
   });
 
+  test(`go map ${mode}: a street no camera films is one full line, seen on the ground and never a filmed one`, () => {
+    // Its inside was the buildings' colour and its edge 1.28:1 on the ground: nobody saw it (2026-12-29).
+    const road = v("map-road");
+    const flavour = Object.keys(namedFlavor("light")).filter((k) =>
+      /^(bridges_)?(highway|major|minor|minor_a|minor_b|minor_service|link|other)(_casing(_early|_late)?)?$/.test(k),
+    );
+    assert.ok(flavour.length > 20, `${flavour.length} road colours`);
+    const other = [...flavour.map((k) => `basemap-${k}`), "map-street-none", "map-road-edge"]
+      .filter((n) => v(n) !== road);
+    assert.deepEqual(other, []);
+    // The account's plan too.
+    assert.equal(v("map-street-edge"), road);
+    const least = mode === "dark" ? 1.9 : 1.55;
+    assert.ok(contrast(road, v("bg")) >= least, `on the ground: ${contrast(road, v("bg")).toFixed(2)}`);
+    // Buildings and squares are not streets.
+    assert.ok(contrast(road, v("basemap-buildings")) >= 1.4);
+    for (const lv of [1, 2, 3])
+      assert.ok(seen(road, v(`map-level-${lv}`)) >= 9, `against level ${lv}`);
+    // The railways, and what is under the ground, stay behind the streets.
+    for (const n of ["basemap-railway", "basemap-tunnel_major", "basemap-tunnel_major_casing"])
+      assert.ok(contrast(v(n), v("bg")) < contrast(road, v("bg")), n);
+  });
+
   test(`go map ${mode}: each level's ground is the boards' green over the page's ground`, () => {
     for (const [lv, alpha] of [
       [1, 0.1],

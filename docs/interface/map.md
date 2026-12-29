@@ -104,8 +104,8 @@ MapLibre's expressions at build).
   `tests/advanced.test.ts`, `tests/cameratable.test.ts`, `tests/test_game_tables.py`.
 - The bare map's legend (`go/filtres/legende.ts`, in the shell's legend frame while no screen
   draws its own): « rues filmées », the six fixed classes of the communes' colours, « couleur
-  d'une commune » below z8, where « 0 » is plain as on the map; from the streets' zoom « rue dans un champ »; from z15, the streets' colours by what a
-  camera can do there (« identifie », « reconnaît », « détecte »). A screen that takes the frame (a
+  d'une commune » below z8, where « 0 » is plain as on the map; from the streets' zoom « rue dans un champ » and « non filmée »; from z15, the streets' colours by what a
+  camera can do there (« identifie », « reconnaît », « détecte »), then « non filmée ». A screen that takes the frame (a
   commune, a département) empties it; this one draws again once that screen is gone. Its last line
   names the commune or the département aimed at, as the map draws it: « Bron · 20 % » among the
   colours, « Bron · 314 caméras » among the streets, « Rhône · 5 069 caméras · 8 % des rues »
@@ -168,8 +168,9 @@ images and basemap read it when they are built, punk's map unchanged.
   départements: the five greens of `--map-ramp-*`, opaque, a 0.75 px green border, « 0 »
   hatched (`--line` on `--sunken`, 1.6 px at 45°), the open one fuchsia 3.5 px with round
   ends on 7 px of the page's ground. The plan: earth `--bg`, squares and buildings
-  `--surface`, parks `--map-park`, water `--tile`, roads hollow (`--map-road` casing,
-  `--surface` inside); place names in `--text`, street names and house numbers in `--text-2`.
+  `--surface`, parks `--map-park`, water `--tile`, roads one full
+  line, inside and edge alike (`--map-road`, the one key of a street no camera films, on the account's
+  plan too: 1.97:1 on the ground in dark, 1.59:1 in light), railways and tunnels quieter; place names in `--text`, street names and house numbers in `--text-2`.
 - Streets: each level's colour from the ramp's class 3 to the camera's green; with a camera
   open, its own streets in `--cam` whatever the level, the others' in the ramp's class 3.
 - Fields: each level an opaque pattern (`--cam` at 0.10, 0.28, 0.55 over the ground, made

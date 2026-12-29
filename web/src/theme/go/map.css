@@ -47,8 +47,8 @@
   /* derived: the portions the filters keep, one colour: the camera's green */
   --map-kept: var(--cam);
   --map-focus-street: var(--cam);
-  /* an unfilmed street: the road's inside (.cm --mblk, the roads' 6 / 8 / 11 px line) */
-  --map-street-none: var(--surface);
+  /* an unfilmed street: one full line, its inside as its edge (board 2.30) */
+  --map-street-none: var(--map-road);
 
   /* --- fields (.cm patterns z1, z2, z3, dim) ---------------------------------------------- */
   /* the camera's field: its green (--mz) for the dots and the outline, the identify level's
@@ -135,21 +135,22 @@
   --map-water-shore: var(--line-2);
   /* buildings (--mblk at 0.9) */
   --basemap-buildings: var(--surface);
-  /* roads: the inside in --mblk, the casing in --mrd (roadedge.ts edges every casing above
-     ground and the paths with --map-road-edge) */
+  /* roads: full lines, the inside and the casing in --mrd (roadedge.ts edges every casing above
+     ground and the paths with --map-road-edge). Hollow, in the buildings' colour with an edge of
+     1.28:1, nobody saw the streets no camera films (2026-12-29) */
   --map-road-edge: var(--map-road);
-  --basemap-highway: var(--surface);
-  --basemap-major: var(--surface);
-  --basemap-link: var(--surface);
-  --basemap-minor_a: var(--surface);
-  --basemap-minor_b: var(--surface);
-  --basemap-minor_service: var(--surface);
-  --basemap-other: var(--surface);
-  --basemap-bridges_highway: var(--surface);
-  --basemap-bridges_major: var(--surface);
-  --basemap-bridges_link: var(--surface);
-  --basemap-bridges_minor: var(--surface);
-  --basemap-bridges_other: var(--surface);
+  --basemap-highway: var(--map-road);
+  --basemap-major: var(--map-road);
+  --basemap-link: var(--map-road);
+  --basemap-minor_a: var(--map-road);
+  --basemap-minor_b: var(--map-road);
+  --basemap-minor_service: var(--map-road);
+  --basemap-other: var(--map-road);
+  --basemap-bridges_highway: var(--map-road);
+  --basemap-bridges_major: var(--map-road);
+  --basemap-bridges_link: var(--map-road);
+  --basemap-bridges_minor: var(--map-road);
+  --basemap-bridges_other: var(--map-road);
   --basemap-highway_casing_early: var(--map-road);
   --basemap-highway_casing_late: var(--map-road);
   --basemap-major_casing_early: var(--map-road);
@@ -162,7 +163,7 @@
   --basemap-bridges_link_casing: var(--map-road);
   --basemap-bridges_minor_casing: var(--map-road);
   --basemap-bridges_other_casing: var(--map-road);
-  /* derived: tunnels under the ground, railways, boundaries */
+  /* derived: tunnels under the ground, railways (quieter than a street), boundaries */
   --basemap-tunnel_highway: var(--bg);
   --basemap-tunnel_major: var(--bg);
   --basemap-tunnel_link: var(--bg);
@@ -173,7 +174,7 @@
   --basemap-tunnel_link_casing: var(--line-2);
   --basemap-tunnel_minor_casing: var(--line-2);
   --basemap-tunnel_other_casing: var(--line-2);
-  --basemap-railway: var(--map-road);
+  --basemap-railway: var(--line);
   --basemap-boundaries: var(--map-edge);
   /* names: places in the text's ink (.lbl), streets in the names' grey (.rl), each on a halo of
      the page's ground (their stroke, 1.5 px a side); house numbers (.ad, --map-number) in the
