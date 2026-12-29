@@ -3413,18 +3413,32 @@ try {
     const busy = await shown("reglages.delete-error");
     const busySaid = await page.locator(hook("reglages.delete-error")).innerText();
     check(
-      "the site busy: said in view, nothing deleted, the button ready again",
+      "the site busy: said in view, nothing deleted, the proof asked again",
       busy.seen &&
-        busy.focus === "reglages.delete-error" &&
+        busy.focus === "reglages.delete-input" &&
+        (await confirmInput.inputValue()) === "" &&
         /trop occupé.*réessayez/.test(busySaid) &&
         /[Rr]ien n'a été supprimé/.test(busySaid),
       `${JSON.stringify(busy)} ${busySaid}`,
     );
     const deletions = () => api.posted.filter((line) => line.startsWith("delete ")).length;
-    // Gone to another field while the site is busy: what is typed there stays there. A space on the
-    // button would send the deletion again, for good.
-    api.deleteBusy = 1500;
+    // The page has moved under her finger: a tap meant for « se déconnecter » falls on the button, a
+    // key too. The site is free again: neither may delete the account.
+    api.deleteBusy = 0;
     let sentBefore = deletions();
+    await press(page.locator(hook("reglages.delete-confirm")));
+    await page.locator(hook("reglages.delete-confirm")).focus();
+    await page.keyboard.press("Space");
+    await page.keyboard.press("Enter");
+    await settle(page, 300);
+    check(
+      "after such a refusal, a tap or a key on the button sends nothing",
+      deletions() === sentBefore && api.signed,
+      `${deletions() - sentBefore}`,
+    );
+    // Gone to another field while the site is busy: what is typed there stays there.
+    api.deleteBusy = 1500;
+    await confirmInput.fill("rev");
     await press(page.locator(hook("reglages.delete-confirm")));
     await settle(page, 100);
     const waiting = await page.evaluate(() =>
@@ -3454,9 +3468,14 @@ try {
       `${await nameField.inputValue()} · ${deletions() - sentBefore}`,
     );
     await nameField.fill(nameBefore);
-    // Enter held on the button, then in the field: sent once.
-    api.deleteBusy = 60;
-    for (const from of ["reglages.delete-confirm", "reglages.delete-input"]) {
+    // Enter held, from the button or the field, the site busy or the pseudonym wrong: sent once.
+    for (const [from, proof, wait] of [
+      ["reglages.delete-confirm", "rev", 60],
+      ["reglages.delete-input", "rev", 60],
+      ["reglages.delete-input", "x", 0],
+    ]) {
+      api.deleteBusy = wait;
+      await confirmInput.fill(proof);
       sentBefore = deletions();
       await page.locator(hook(from)).focus();
       for (let i = 0; i < 20; i++) {
@@ -3466,7 +3485,7 @@ try {
       await page.keyboard.up("Enter");
       await settle(page, 200);
       check(
-        `Enter held on ${from} sends one deletion`,
+        `Enter held on ${from} (${wait ? "busy" : "wrong"}) sends one deletion`,
         deletions() === sentBefore + 1,
         `${deletions() - sentBefore}`,
       );
