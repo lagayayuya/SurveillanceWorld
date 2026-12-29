@@ -494,8 +494,7 @@ def sent_answer(conn, uid: str, who) -> dict:
 # --- the account's cameras -------------------------------------------------------------------
 
 INVENTORY_SQL = """
-SELECT c.camera_id, bool_or(c.kind = 'add'),
-       max(coalesce(c.published_on, c.decided_on, c.day))
+SELECT c.camera_id, bool_or(c.kind = 'add'), min(c.day)
 FROM contributions c
 WHERE c.author_id = %s
   AND c.kind IN ('add', 'move', 'shape', 'direction', 'operator', 'height', 'tilt')
@@ -507,20 +506,28 @@ WHERE c.author_id = %s
                   AND (d.status = 'published' AND d.kind = 'verify' AND d.answer = 'not_found'
                        OR d.status = 'undone' AND d.kind = 'add'))
 GROUP BY c.camera_id
-ORDER BY 3 DESC, 1
 """
+# To its owner, the last she added first: the day of her first change of it that counts, then the
+# order they were published in. To anyone else, the last changed first, as it always was: her
+# order of adding is hers to know. Both end on the id, so that no page repeats nor skips one.
+ADDED_ORDER = "ORDER BY 3 DESC, min(c.published_seq) DESC NULLS LAST, 1"
+CHANGED_ORDER = "ORDER BY max(coalesce(c.published_on, c.decided_on, c.day)) DESC, 1"
 
 
 def inventory(conn, tabs, account_id: str, which: str, offset: int, limit: int,
-              where: dict | None = None, *, with_at: bool = False) -> dict:  # fmt: skip
-    """The account's cameras, newest first: those it created (its add stands) and those it
-    modified (a published or accepted change of a line, not its own add) — disjoint —, how
-    many of each, and a page of `which` (all, created, modified): name, kind, rarity step,
-    commune, n / 6. Never an address nor a day. `with_at` (the plan of the account's page, and
-    of the public profile of an account that chose so): each camera's point as the map draws
-    it, `at` [lon, lat]. A camera taken off the map, or whose add is undone, is neither
-    listed nor counted."""
-    rows = conn.execute(INVENTORY_SQL, (account_id,)).fetchall()
+              where: dict | None = None, *, with_at: bool = False,
+              own: bool = False) -> dict:  # fmt: skip
+    """The account's cameras: those it created (its add stands) and those it modified (a
+    published or accepted change of a line, not its own add) — disjoint —, how many of each,
+    and a page of `which` (all, created, modified): name, kind, rarity step, commune, n / 6.
+    Never an address. `own` (the account's page, never a public profile): the last added
+    first, each with the day it was, `added`; else the last changed first, and no day.
+    `with_at` (the plan of the account's page, and of the public profile of an account that
+    chose so): each camera's point as the map draws it, `at` [lon, lat]. A camera taken off
+    the map, or whose add is undone, is neither listed nor counted."""
+    order = ADDED_ORDER if own else CHANGED_ORDER
+    rows = conn.execute(INVENTORY_SQL + order, (account_id,)).fetchall()
+    added = {c: day for c, _, day in rows}
     created = [c for c, add, _ in rows if add]
     chosen = [c for c, add, _ in rows if which == "all" or add == (which == "created")]
     page = chosen[offset : offset + limit]
@@ -540,6 +547,8 @@ def inventory(conn, tabs, account_id: str, which: str, offset: int, limit: int,
         })  # fmt: skip
         if with_at:
             items[-1]["at"] = list(live.to_lonlat(*st["lines"]["position"]["value"]))
+        if own:
+            items[-1]["added"] = added[cam].isoformat()
     return {
         "counts": {"all": len(rows), "created": len(created), "modified": len(rows) - len(created)},
         "which": which, "offset": offset, "limit": limit, "cameras": items,
@@ -676,7 +685,8 @@ def install(api: ModuleType) -> None:
             tabs = gametables.get(conn)
             items = scoring.earned(conn, today)
             b = board_of(conn, tabs, who.id, today, items, scoring.ranked_accounts(conn))
-            inv = inventory(conn, tabs, who.id, which, *page(offset, limit), with_at=True)
+            inv = inventory(conn, tabs, who.id, which, *page(offset, limit), with_at=True,
+                            own=True)  # fmt: skip
             where = scoring.communes(conn, tabs, inv["ids"])
             units, towns = places_of(tabs, where, inv["ids"])
             pending = pending_rows(conn, tabs, b["mine"])
