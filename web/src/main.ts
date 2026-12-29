@@ -480,10 +480,11 @@ const router = new Router(
       keep: () => {
         if (!atAddress()) writeHash(...placeNow());
       },
-      // Not for the few pixels that the address rounds away.
+      // North up. Not for the few pixels that the address rounds away.
       restore: () => {
         const to = readHash();
         if (to && !atAddress()) map.jumpTo({ ...to, bearing: 0 });
+        else if (map.getBearing()) map.jumpTo({ bearing: 0 });
       },
     },
   ),

@@ -193,7 +193,7 @@ images and basemap read it when they are built, punk's map unchanged.
   (at once under reduced motion), and the keyboard goes on from the map. What a person does on the
   map keeps the angle: a camera touched, added, moved, aimed, « me localiser », the zoom. What opens
   a place brings the north back: a commune, a département, a camera from a link or a list, an
-  address, Back to another place. The page's address says nothing of it.
+  address, Back and Forward (✕ closes a screen and leaves the map as it is). The page's address says nothing of it.
 - `getBounds()` is the box, north up, around the screen: once the map is turned it holds what the
   screen does not show. It asks (the API, tiles); it never says that a place is seen nor that its
   tiles are there (`go/turned.ts`: `onScreen`, `viewOf`).

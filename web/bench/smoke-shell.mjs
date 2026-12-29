@@ -335,6 +335,12 @@ try {
       await page.waitForFunction(() => window.__map?.loaded());
     });
     if (device === "wide") {
+      await page.evaluate(() => window.__map.jumpTo({ bearing: 40 }));
+      await tap(page, hook("shell.account"));
+      await page.waitForFunction(() => location.search.includes("compte="));
+      await page.goBack();
+      await settle(page, 700);
+      check("back from a page, the north is up", (await lying()) === "0/0", await lying());
       const z0 = await page.evaluate(() => window.__map.getZoom());
       await tap(page, hook("shell.zoom-in"));
       await settle(page, 900);
