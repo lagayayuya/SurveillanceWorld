@@ -20,9 +20,14 @@
   position: absolute;
   inset: 0;
 }
-/* A finger scrolls the page over the plan, two move and zoom it: said before the first touch. */
-:where(.go) .go-compte .mp .pc9 .maplibregl-canvas-container {
+/* Over the whole town a finger scrolls the page, two zoom the plan; closer (planmap.ts approach), a
+   finger moves the plan: said to the browser before the next touch. */
+:where(.go) .go-compte .mp .pm9:not([data-near]) .maplibregl-canvas-container,
+:where(.go) .go-compte .mp .pm9:not([data-near]) .maplibregl-canvas-container .maplibregl-canvas {
   touch-action: pan-x pan-y;
+}
+:where(.go) .go-compte .mp .pm9[data-near] .maplibregl-canvas-container {
+  touch-action: none;
 }
 /* The page scrolls under the finger: nothing to explain over the town. */
 :where(.go) .go-compte .mp .pc9 .maplibregl-cooperative-gesture-screen {
@@ -52,9 +57,9 @@
 }
 :where(.go) .go-compte .mp .pb {
   position: absolute;
-  left: -19px;
+  left: -15px;
   bottom: 0;
-  width: 38px;
+  width: 30px;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -63,8 +68,10 @@
   position: relative;
   display: grid;
   place-items: center;
-  width: 38px;
-  height: 38px;
+  width: 30px;
+  height: 30px;
+  /* Its ring takes the finger (.hit): on a phone the kit makes every button 44 px high. */
+  min-height: 0;
   padding: 0;
   border: 1.5px solid var(--action);
   background: var(--bg);
@@ -105,7 +112,18 @@
 :where(.go) .go-compte .mp .icb {
   pointer-events: auto;
 }
+/* Far on the tilted ground a pin is drawn smaller (plan.ts grown, 0.85 at least): a ring under all
+   the pins keeps 44 px under a finger, where two meet for the nearest pin (planmap.ts clicked). */
 :where(.go) .go-compte .mp .hit {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 44px;
+  height: 44px;
+  pointer-events: auto;
+  cursor: pointer;
+}
+:where(.go) .go-compte .mp .hit[hidden] {
   display: none;
 }
 /* The corner's sign: a letter (to do), a count (several cameras too close to stand apart). */
@@ -120,6 +138,11 @@
   color: var(--on-action);
   font: 400 15px / 17px var(--font-display);
   text-align: center;
+}
+/* A pin in front hides that corner: the other one. */
+:where(.go) .go-compte .mp .pin.lf .icb b {
+  right: auto;
+  left: -9px;
 }
 :where(.go) .go-compte .mp .pin.t .icb b {
   background: var(--cam);
@@ -435,8 +458,9 @@
 }
 
 @media (max-width: 600px), (pointer: coarse) and (max-height: 500px) {
+  /* Approached, a finger on it moves it: some of the page always shows around it, to scroll by. */
   .go .go-compte .mp {
-    height: 420px;
+    height: clamp(300px, calc(100dvh - 208px), 420px);
   }
   .go .go-compte .mp .sw3 {
     left: 16px;
@@ -465,24 +489,10 @@
     font-size: 16px;
     line-height: 16px;
   }
-  .go .go-compte .mp .pb {
-    left: -22px;
-    width: 44px;
-  }
-  .go .go-compte .mp .icb {
-    width: 44px;
-    height: 44px;
-  }
-  /* Far on the tilted ground a pin is drawn smaller (planmap.ts, 0.85 at least): a ring under
-     the pins keeps 44 px under a finger. */
-  .go .go-compte .mp .hit:not([hidden]) {
-    display: block;
-    position: absolute;
-    left: 0;
-    top: 0;
-    width: 44px;
-    height: 44px;
-    pointer-events: auto;
-    cursor: pointer;
+}
+@media (pointer: coarse) and (max-height: 500px) {
+  .go .go-compte .mp {
+    height: 420px;
+    margin-inline: 48px;
   }
 }

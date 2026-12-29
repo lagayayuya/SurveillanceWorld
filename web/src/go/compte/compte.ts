@@ -46,6 +46,7 @@ import {
   bigName,
   type Dashboard,
   day,
+  dayAdded,
   INV_LIMIT,
   type Inventory,
   month,
@@ -92,12 +93,12 @@ export function waitLine(p: Pending): string {
  * by hand, never drawn), its camera takes two tiles. */
 const TILE_WORD = 15;
 
-/** « mes caméras » / « ses caméras » (G-Compte, G-Profil): the filter (toutes / créées /
- * modifiées, the API's counts) and the page of the one chosen, each camera's sticker, « + »
- * when created, its rarity bars, a link to its sheet. */
 /** Why the filter chosen shows the same list: no network, or no answer. */
 export const invFailed = (): string => t(noNet() ? "go.compte.inv.offline" : "go.compte.inv.error");
 
+/** « mes caméras » / « ses caméras » (G-Compte, G-Profil): the filter (toutes / créées /
+ * modifiées, the API's counts) and the page of the one chosen, each camera's sticker, « + »
+ * when created, its rarity bars, the day it was added (the account's page), a link to its sheet. */
 export function inventoryVals(
   ctx: Ctx,
   inv: Inventory | undefined,
@@ -117,6 +118,7 @@ export function inventoryVals(
     const long = longestWord(name);
     const rarity = c.rarity ? t(`go.compte.rarity.${c.rarity}`) : "";
     const how = t(c.created ? "go.compte.inv.was_created" : "go.compte.inv.was_modified");
+    const added = c.added ? dayAdded(c.added) : null;
     return {
       kind: c.kind,
       name,
@@ -124,7 +126,9 @@ export function inventoryVals(
       cls: long > TILE_WORD ? "w2" : "",
       created: c.created,
       bars: rarityBars(c.rarity),
-      label: [name, how, rarity].filter(Boolean).join(", "),
+      added,
+      // The words shown first, together (WCAG 2.5.3).
+      label: [added ? `${name} ${added}` : name, how, rarity].filter(Boolean).join(", "),
       href: ctx.href({ cam: c.camera }),
       open: o.nav({ cam: c.camera }),
     };

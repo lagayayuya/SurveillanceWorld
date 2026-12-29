@@ -1,18 +1,23 @@
 // The account's plan without DOM (plan.ts, outlines.ts): the towns and their cameras, the ground of
 // a town of several arrondissements, the tilted view's arithmetic, whose turn a wheel is.
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import type { InvCamera } from "../src/go/compte/model.ts";
 import { drawn, groundName, type Outlines } from "../src/go/compte/outlines.ts";
 import {
+  around,
   boundsAround,
   cameraPins,
+  EYE,
   fits,
   gather,
   held,
   lngLat,
   places,
   type Pin,
+  type Seat,
+  SEEN,
   seen,
   sideFor,
   todoPins,
@@ -215,39 +220,108 @@ const pin = (id: string, lon: number, letter: string | null = null): Pin => ({
   at: world([lon, 48.85]),
 });
 
+/** The phone's block (390 × 420), looking at `lon`, 48.85. */
+const seat = (zoom: number, turn = 0, lon = 2.35): Seat => ({
+  center: world([lon, 48.85]),
+  zoom,
+  turn,
+  eye: EYE * sideFor(390, 420),
+  up: 227,
+  down: 249,
+});
+const ids = (all: ReturnType<typeof gather>) => all.map((s) => s.pins.map((p) => p.id));
+/** A pin `x`, `y` px from the middle of the ground at zoom 14. */
+const put = (id: string, x: number, y: number, letter: string | null = null): Pin => {
+  const [cx, cy] = world([2.35, 48.85]);
+  const px = 512 * 2 ** 14;
+  return { id, kind: "fixed", name: null, letter, at: [cx + x / px, cy + y / px] };
+};
+
 test("pins too close to be told apart are one; closer to the ground, they part", () => {
   const pins = [pin("a", 2.35), pin("b", 2.3501), pin("c", 2.37)];
-  assert.deepEqual(
-    gather(pins, 95, 11).map((s) => s.pins.map((p) => p.id)),
-    [["a", "b", "c"]],
-  );
-  assert.deepEqual(
-    gather(pins, 95, 14).map((s) => s.pins.map((p) => p.id).sort()),
-    [["a", "b"], ["c"]],
-  );
-  assert.equal(gather(pins, 95, 20).length, 3);
+  assert.deepEqual(ids(gather(pins, [seat(8)])), [["a", "b", "c"]]);
+  assert.deepEqual(ids(gather(pins, [seat(14)])), [["a", "b"], ["c"]]);
+  assert.equal(gather(pins, [seat(18)]).length, 3);
 });
 
-test("a group stands at one of its cameras, and takes no pin for being near one it took", () => {
-  // A row of pins, each 40 px from the next: the middle one takes its two neighbours only.
-  const px = (n: number) => world([2.35, 48.85])[0] + n / (512 * 2 ** 11);
-  const row = [0, 40, 80, 120, 160, 200].map((x, i) => ({
-    ...pin(`n${i}`, 2.35),
-    at: [px(x), 0.34] as [number, number],
-  }));
-  const all = gather(row, 50, 11);
-  assert.deepEqual(
-    all.map((s) => s.pins.map((p) => p.id)),
-    [
-      ["n1", "n0", "n2"],
-      ["n4", "n3", "n5"],
-    ],
-  );
-  for (const s of all) assert.deepEqual(s.at, s.pins[0].at);
+test("two pins are one when less than 14 px is seen of the one behind, in the view of the moment", () => {
+  // Side by side the ground shows whole; one behind the other, half of it.
+  const two = (x: number, y: number, turn = 0) =>
+    gather([put("a", 0, 0), put("b", x, y)], [seat(14, turn)]).length;
+  assert.deepEqual([two(SEEN - 1, 0), two(SEEN + 1, 0)], [1, 2]);
+  assert.deepEqual([two(0, 24), two(0, 30)], [1, 2]);
+  // The same two, the ground turned a quarter: now one behind the other.
+  assert.equal(two(20, 0), 2);
+  assert.equal(two(20, 0, Math.PI / 2), 1);
+});
+
+test("turning by itself, 14 px at the worst of the turn: the same pins all the way round", () => {
+  const pins = [put("a", 0, 0), put("b", 20, 0), put("c", 40, 40)];
+  const all = around(seat(14, 0.3));
+  assert.deepEqual(ids(gather(pins, all)), [["a", "b"], ["c"]]);
+  for (const s of all)
+    assert.deepEqual(ids(gather(pins, around(s))), [["a", "b"], ["c"]]);
+});
+
+test("a group stands at one of its cameras, takes no pin for being near one it took, and keeps the list's order", () => {
+  // A row of pins, each 10 px from the next: one takes those it stands beside only.
+  const row = [0, 10, 20, 30, 40, 50].map((x, i) => put(`n${i}`, x, 0));
+  const all = gather(row, [seat(14)]);
+  assert.deepEqual(ids(all), [
+    ["n0", "n1"],
+    ["n2", "n3"],
+    ["n4", "n5"],
+  ]);
+  for (const s of all) assert.ok(s.pins.includes(s.foot) && s.at === s.foot.at);
+  // The list opened from a pin is in the order given, wherever the group stands.
+  const [one] = gather([put("new", 12, 0), put("mid", 0, 0), put("old", 1, 0)], [seat(14)]);
+  assert.deepEqual(one.pins.map((p) => p.id), ["new", "mid", "old"]);
+});
+
+test("a pin that two others hide between them joins one of them", () => {
+  // Each alone leaves 15 px of it: together, nothing.
+  const [a, b, c] = [put("back", 0, 0), put("left", -15, 2), put("right", 15, 2)];
+  assert.equal(gather([a, b], [seat(14)]).length, 2);
+  assert.equal(gather([a, c], [seat(14)]).length, 2);
+  const all = gather([a, b, c], [seat(14)]);
+  assert.equal(all.length, 2);
+  assert.ok(all.every((s) => s.foot.id !== "back"));
+});
+
+test("a count that a pin in front would hide goes to the other corner", () => {
+  const two = [put("a", 0, 0), put("b", 1, 0)];
+  assert.deepEqual(gather([...two, put("c", 22, 3)], [seat(14)]).map((s) => s.left), [true, false]);
+  assert.deepEqual(gather([...two, put("c", -22, 3)], [seat(14)]).map((s) => s.left), [false, false]);
 });
 
 test("two cameras at the same spot stay one, however close one looks", () => {
-  assert.equal(gather([pin("a", 2.35), pin("b", 2.35)], 95, 20).length, 1);
+  assert.equal(gather([pin("a", 2.35), pin("b", 2.35)], [seat(18.5)], true).length, 1);
+});
+
+test("at the closest zoom, all but those at the same spot stand apart, at the plan's far edge too", () => {
+  // Some 6 m apart, one behind the other, near the top of the plan: half a dozen px of it.
+  const [x, y] = world([2.35, 48.85]);
+  const px = 512 * 2 ** 18.5;
+  const two = [0, 45].map((d, i) => ({ ...pin(`n${i}`, 2.35), at: [x, y + (d - 600) / px] as [number, number] }));
+  assert.equal(gather(two, [seat(18.5)]).length, 1);
+  assert.equal(gather(two, [seat(18.5)], true).length, 2);
+});
+
+test("41 cameras around Paris 12e on a phone: 26 pins at zoom 14, 33 at zoom 15, 40 closest", () => {
+  const cameras: [number, number][] = JSON.parse(
+    readFileSync(new URL("../../tests/fixtures/plan-paris12.json", import.meta.url), "utf8"),
+  ).cameras;
+  const pins = cameras.map((at, i) => ({ ...pin(`n${i}`, 0), at: world(at) }));
+  const center = [0, 1].map((k) => pins.reduce((n, p) => n + p.at[k], 0) / pins.length);
+  const least = (zoom: number) =>
+    Math.min(
+      ...around({ ...seat(zoom), center: center as [number, number] }).map(
+        (s) => gather(pins, [s], zoom === 18.5).length,
+      ),
+    );
+  assert.ok(least(14) >= 26, `zoom 14: ${least(14)}`);
+  assert.ok(least(15) >= 33, `zoom 15: ${least(15)}`);
+  assert.equal(least(18.5), 40); // two at the same spot
 });
 
 test("a camera without a position has no pin; what is to do, only over the town", () => {

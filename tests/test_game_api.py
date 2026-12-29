@@ -8,6 +8,7 @@ privacy first."""
 import dataclasses
 import json
 import random
+import re
 import uuid
 import zlib
 from datetime import date, timedelta
@@ -730,7 +731,7 @@ def test_the_dashboard_s_inventory_ranks_and_communes(client, domes, build_id, p
     [c] = inv["cameras"]
     assert c["camera"] == domes[0].camera_id and c["kind"] == "dome" and c["rarity"] == "common"
     assert c["surveyed"]["of"] == 6 and c["created"] is False
-    assert c["commune"]["code"] in UNITS and "street" not in c and "day" not in c
+    assert c["commune"]["code"] in UNITS and "street" not in c and c["added"] == TODAY
     # The camera's point (the commune's plan), on a public profile too.
     # In degrees, where its sheet puts it (not the projection's metres: a plan drawn anywhere).
     assert c["at"] == sheet(client, domes[0].camera_id)["lines"]["position"]["value"]
@@ -743,6 +744,111 @@ def test_the_dashboard_s_inventory_ranks_and_communes(client, domes, build_id, p
                      " WHERE pseudonym = 'bob'")  # fmt: skip
     assert dashboard(client)["rank"]["all"] == 2
     assert dashboard(client, which="created")["inventory"]["cameras"] == []
+
+
+def dated(pg_dsn, uid, day, changed=None):
+    """A row made on `day`, published on it or on `changed`."""
+    with psycopg.connect(pg_dsn, autocommit=True) as conn:
+        conn.execute("UPDATE contributions SET day = %s, received_on = %s, published_on = %s"
+                     " WHERE uuid = %s", (day, day, changed or day, uid))  # fmt: skip
+
+
+def test_her_cameras_are_the_last_added_first_and_a_change_moves_none(
+    client, domes, build_id, pg_dsn
+):
+    """The day a camera was added is that of her first change of it that counts: an old one
+    touched again stays where it was. « Je ne sais pas » and a sighting add nothing."""
+    days = ["2026-10-21", "2026-11-03", "2026-12-19"]
+    for cam, day in zip(domes[:3], days, strict=True):
+        uid, r = send(client, cam, build_id, "height", answer="first")
+        ok(r)
+        dated(pg_dsn, uid, day)
+    ok(send(client, domes[0], build_id, "height", answer="upper")[1])  # today, the oldest
+    for kind, answer in (("tilt", "unknown"), ("verify", "present")):
+        uid, r = send(client, domes[1], build_id, kind, answer=answer)
+        ok(r)
+        dated(pg_dsn, uid, "2026-10-01")
+    listed = [(c["camera"], c["added"]) for c in dashboard(client)["inventory"]["cameras"]]
+    assert listed == [(domes[i].camera_id, days[i]) for i in (2, 1, 0)]
+    # Added the same day, the last one sent comes first.
+    ok(send(client, domes[3], build_id, "height", answer="first")[1])
+    lon, lat = live.TO_LL.transform(domes[0].x + 9, domes[0].y + 9)
+    uid = str(uuid.uuid4())
+    ok(client.post("/api/contributions", headers=headers(), json={
+        "kind": "add", "uuid": uid, "build_id": build_id, "day": TODAY, "on_site": True,
+        "lon": lon, "lat": lat, "placement": "free", "name_draw": 2}))  # fmt: skip
+    mine = participation.added_id(uid)
+    order = [mine, domes[3].camera_id, domes[2].camera_id, domes[1].camera_id, domes[0].camera_id]
+    ids = lambda **q: [c["camera"] for c in dashboard(client, **q)["inventory"]["cameras"]]  # noqa: E731
+    assert ids() == order
+    assert ids(which="created") == [mine] and ids(which="modified") == order[1:]
+
+
+def many(pg_dsn, who, n):
+    """`n` cameras of the build changed once each by the account, seven a day, one in five by a
+    row of the old queue (no points, no order of publication); their ids."""
+    with psycopg.connect(pg_dsn, autocommit=True) as conn:
+        cams = [r[0] for r in conn.execute(
+            "SELECT camera_id FROM cameras WHERE osm_type IS NOT NULL ORDER BY camera_id"
+            " LIMIT %s", (n,))]  # fmt: skip
+        assert len(cams) == n
+        for i, cam in enumerate(cams):
+            conn.execute(
+                "INSERT INTO contributions (uuid, kind, camera_id, osm_type, osm_id, osm_version,"
+                " build_id, author_id, day, answer, geom, payload, body_sha256, osm_tags, status,"
+                " points) SELECT %s, 'height', c.camera_id, c.osm_type, c.osm_id, c.osm_version,"
+                " 'b', %s, DATE '2026-12-20' - %s, 'first', ST_SetSRID(ST_MakePoint(0, 0), 2154),"
+                " '{}', 'x', '{}', %s, %s FROM cameras c WHERE c.camera_id = %s",
+                (str(uuid.uuid4()), account(pg_dsn, who), i // 7,
+                 *(("applied", None) if i % 5 == 0 else ("published", 0)), cam),
+            )  # fmt: skip
+    return cams
+
+
+def test_pages_of_24_repeat_and_skip_no_camera(client, build_id, pg_dsn):
+    """Seven cameras a day over three pages: a day cut by a page's edge keeps its order."""
+    cams = many(pg_dsn, "ana", 60)
+    whole = dashboard(client, limit=100)["inventory"]["cameras"]
+    assert len(whole) == 60 and {c["camera"] for c in whole} == set(cams)
+    assert [c["added"] for c in whole] == sorted((c["added"] for c in whole), reverse=True)
+    for which in ("all", "modified"):
+        pages = [dashboard(client, which=which, offset=o)["inventory"] for o in (0, 24, 48)]
+        assert [len(p["cameras"]) for p in pages] == [24, 24, 12]
+        assert [c for p in pages for c in p["cameras"]] == whole
+
+
+def test_a_profile_says_no_day_and_not_the_order_of_adding(client, domes, build_id, pg_dsn):
+    """The whole answer of a public profile, read as text and key by key: no date, no day; its
+    cameras in the order of before, the last changed first, which is not the account's."""
+    # Added in the order 0, 1, 2; changed last in the order 2, 0, 1.
+    for cam, day, changed in (
+        (domes[0], "2026-10-21", "2026-12-02"),
+        (domes[1], "2026-11-03", "2026-12-19"),
+        (domes[2], "2026-12-01", None),
+    ):
+        uid, r = send(client, cam, build_id, "height", answer="first")
+        ok(r)
+        dated(pg_dsn, uid, day, changed)
+    ok(client.post("/api/me/settings", json=SAID, headers=headers()))
+    ids = [cam.camera_id for cam in domes[:3]]
+    assert [c["camera"] for c in dashboard(client)["inventory"]["cameras"]] == ids[::-1]
+
+    def keys(x):
+        if isinstance(x, dict):
+            return set(x) | {k for v in x.values() for k in keys(v)}
+        return {k for v in x for k in keys(v)} if isinstance(x, list) else set()
+
+    for who in (None, "bob", "ana"):  # nor to its own reader
+        for q in ({}, {"which": "modified"}, {"offset": 1}, {"limit": 100}):
+            r = client.get("/api/profile", params={"pseudonym": "ana", **q},
+                           headers=headers(who) if who else {})  # fmt: skip
+            p = ok(r)
+            shown = [c["camera"] for c in p["inventory"]["cameras"]]
+            assert shown == [ids[1], ids[0], ids[2]][q.get("offset", 0) :]
+            assert not re.search(r"\d{4}-\d{2}-\d{2}", r.text), r.text
+            assert not keys(p) & {"added", "day", "days", "date", "on", "published_on"}
+            # The months it has always said, and no other: since when, the rank's.
+            assert set(re.findall(r"\d{4}-\d{2}", r.text)) <= {p["since"], TODAY[:7]}
 
 
 # « public » chosen on a page that says beside it what a profile shows of the cameras' places.

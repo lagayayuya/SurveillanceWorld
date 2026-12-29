@@ -15,7 +15,7 @@ import {
   todoNear,
 } from "../src/go/compte/lists.ts";
 import { RULES } from "../src/go/game/rules.ts";
-import { bigName, day, type InvCamera, month, n, nextKey, type Tier, tierBar } from "../src/go/compte/model.ts";
+import { bigName, day, dayAdded, type InvCamera, month, n, nextKey, type Tier, tierBar } from "../src/go/compte/model.ts";
 
 test("a rarity step lights one bar per step reached, none when unknown", () => {
   assert.deepEqual(rarityBars("common"), ["on", "", "", "", ""]);
@@ -145,4 +145,11 @@ test("« autour de moi »: a view near the place, the same for its neighbours, t
     const east = Math.abs(lon - 2.23749) * 111320 * Math.cos((lat * Math.PI) / 180);
     assert.ok(east < 160 * pixel, `${lat}: ${east} m`);
   }
+});
+
+test("the day a camera was added: its year once the day alone could be this year's", () => {
+  const now = new Date("2027-01-02T10:00:00Z");
+  assert.equal(dayAdded("2026-12-29", now), "29 déc.");
+  assert.equal(dayAdded("2026-03-04", now), "4 mars");
+  assert.equal(dayAdded("2026-01-03", now), "3 janv. 2026");
 });
