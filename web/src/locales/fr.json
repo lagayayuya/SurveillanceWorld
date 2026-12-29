@@ -6887,5 +6887,6 @@
   "go.suivi.error.on_map": "cette caméra est de nouveau sur la carte",
   "go.suivi.team.hide_why": "{aux} supprimé une caméra, {why}",
   "go.suivi.team.removal_kept_wrong": "{aux} gardé une caméra dite fausse ou en double",
-  "go.suivi.team.title.hide_why": "caméra supprimée, {why}"
+  "go.suivi.team.title.hide_why": "caméra supprimée, {why}",
+  "board.delete.busy": "Le site est trop occupé : réessayez dans un moment. Rien n'a été supprimé."
 }

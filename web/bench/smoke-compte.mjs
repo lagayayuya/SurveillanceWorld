@@ -373,6 +373,7 @@ async function visit(path, opts = {}) {
     if (p === "/api/me/delete") {
       const body = r.request().postDataJSON();
       api.posted = [...(api.posted ?? []), `delete ${JSON.stringify(body)}`];
+      if (api.deleteBusy) return json(r, 503, { error: "busy" });
       if (body.pseudonym !== "rev") return json(r, 400, { error: "confirmation" });
       api.signed = false;
       return json(r, 200, {});
@@ -3400,6 +3401,23 @@ try {
       asked.focus === "reglages.delete-input" && asked.seen,
       JSON.stringify(asked),
     );
+    // First, where the page stood by itself: the line comes under what was in view.
+    api.deleteBusy = true;
+    await confirmInput.fill("rev");
+    await press(page.locator(hook("reglages.delete-confirm")));
+    await page.waitForSelector(hook("reglages.delete-error"));
+    await settle(page, 200);
+    const busy = await shown("reglages.delete-error");
+    const busySaid = await page.locator(hook("reglages.delete-error")).innerText();
+    check(
+      "the site busy: said in view, nothing deleted, the button ready again",
+      busy.seen &&
+        busy.focus === "reglages.delete-confirm" &&
+        /trop occupé.*réessayez/.test(busySaid) &&
+        /[Rr]ien n'a été supprimé/.test(busySaid),
+      `${JSON.stringify(busy)} ${busySaid}`,
+    );
+    api.deleteBusy = false;
     await confirmInput.fill("x");
     await press(page.locator(hook("reglages.delete-confirm")));
     await page.waitForSelector(hook("reglages.delete-error"));

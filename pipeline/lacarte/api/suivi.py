@@ -1703,6 +1703,7 @@ def install(api: ModuleType) -> None:
             api.proved(request, api.admin(who), f"sweep:{api.v4(body.account)}")
         api.review_rate(who)
         with api.pool.connection() as conn, conn.transaction():
+            lifecycle.accounts_stay(conn)
             aid, pseudonym, _ = account_or_404(conn, body.account)
             uuids = [u for (u,) in conn.execute(
                 f"SELECT c.uuid::text FROM contributions c WHERE c.author_id = %s"
@@ -1866,6 +1867,7 @@ def install(api: ModuleType) -> None:
         unblocking."""
         api.review_rate(who)
         with api.pool.connection() as conn, conn.transaction():
+            lifecycle.accounts_stay(conn)
             aid, pseudonym, before = account_or_404(conn, body.account)
             limiting(api, request, who, aid, before, body.per_day)
             line = None

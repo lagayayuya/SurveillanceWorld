@@ -512,6 +512,10 @@ password alone, as before.
   the entry, before a grave gesture, for a new key, for the account's deletion.
 - Deleting one's account (`POST /api/me/delete`): 202 {key: options} once the password is right, then
   the same with `credential` (422 `challenge`, `served`, `key`).
+- A deletion, one's own or an administrator's, waits 10 seconds at most for the gestures under way,
+  then answers 503 `busy`, nothing deleted: « le site est trop occupé : réessayez dans un moment »
+  in the account, the page coming to it, the line read again in the suivi. Deleted meanwhile from another
+  device: 401 `session`, as what its owner was sending.
 - An administrator's only: another role given (« comptes », or the server's command) forgets the
   account's keys (`keys_forget`) and ends its sessions; the question says it.
 - One's own, an administrator's (« réglages »): `GET /api/review/keys` {available, max, keys: [{id,

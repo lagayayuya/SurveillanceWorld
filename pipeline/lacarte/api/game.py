@@ -32,7 +32,7 @@ from datetime import date
 from types import ModuleType
 from typing import Annotated, Literal
 
-from fastapi import Depends, Query
+from fastapi import Depends, HTTPException, Query
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
@@ -639,11 +639,15 @@ class SettingsIn(BaseModel):
 
 
 def settings_of(conn, account_id: str) -> dict:
-    pseudonym, public, signs, board, places = conn.execute(
+    """What GET /api/me/settings answers; 401 session, the account deleted since it was read."""
+    row = conn.execute(
         "SELECT pseudonym, public, history_pseudonym, leaderboard, places_public_on IS NOT NULL"
         " FROM accounts WHERE id = %s",
         (account_id,),
     ).fetchone()
+    if row is None:
+        raise HTTPException(401, "session")
+    pseudonym, public, signs, board, places = row
     return {"pseudonym": pseudonym, "public": public, "history_pseudonym": signs,
             "leaderboard": board, "places": places}  # fmt: skip
 

@@ -475,7 +475,8 @@ def fail(status: int, error: str):
 @app.exception_handler(HTTPException)
 async def http_error(_request: Request, exc: HTTPException):
     more = {"for": exc.gesture} if isinstance(exc, ProofAsked) else {}
-    return JSONResponse({"error": exc.detail, **more}, status_code=exc.status_code)
+    return JSONResponse({"error": exc.detail, **more}, status_code=exc.status_code,
+                        headers=exc.headers)  # fmt: skip
 
 
 # --- the site ----------------------------------------------------------------------------
@@ -1418,7 +1419,9 @@ def post_contribution(body: ContributionIn, who: Annotated[Account, Depends(auth
     camera_id = participation.added_id(uid) if body.kind == "add" else body.camera
     with pool.connection() as conn, conn.transaction():
         # One camera at a time: its contributions' statuses are recomputed together.
-        conn.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", (camera_id,))
+        lifecycle.lock(conn, [camera_id])
+        if not conn.execute("SELECT FROM accounts WHERE id = %s", (who.id,)).rowcount:
+            fail(401, "session")  # deleted since the session was read
         old = conn.execute(
             "SELECT author_id::text, body_sha256, status FROM contributions WHERE uuid = %s",
             (uid,),
@@ -1720,7 +1723,7 @@ def withdraw(body: WithdrawIn, who: Annotated[Account, Depends(author)]):
         lim = participation.rules()["limits"]["writes_per_minute"]
         if not limits.allow(who.id, "withdraw", lim):
             fail(429, "rate")
-        conn.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", (camera_id,))
+        lifecycle.lock(conn, [camera_id])
         done = [r[0] for r in conn.execute(
             "UPDATE contributions SET status = 'withdrawn', decided_by_id = %s, decided_on = %s"
             " WHERE (uuid = %s OR (%s AND target = %s AND author_id = %s))"
@@ -1745,7 +1748,7 @@ def withdraw_batch(conn, uid: str, batch: str, who: str) -> dict:  # who: the ac
         fail(409, "not_pending")
     if not limits.allow(who, "withdraw", participation.rules()["limits"]["writes_per_minute"]):
         fail(429, "rate")
-    conn.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", (rows[0][1],))
+    lifecycle.lock(conn, [rows[0][1]])
     done = [r[0] for r in conn.execute(
         "UPDATE contributions SET status = 'withdrawn', decided_by_id = %s, decided_on = %s"
         " WHERE batch = %s AND status = 'pending' RETURNING uuid::text",
@@ -2215,8 +2218,11 @@ def sign_in(pseudonym: str, password: str) -> str | None:
         account_id, stored, role = auth.login_account(conn, pseudonym)
     if not auth.verify(stored, password) or role in auth.PRIVILEGED:
         return None
-    with pool.connection() as conn, conn.transaction():
-        return open_session(conn, account_id)
+    try:
+        with pool.connection() as conn, conn.transaction():
+            return open_session(conn, account_id)
+    except pg_errors.ForeignKeyViolation:  # deleted since its password was read
+        return None
 
 
 @app.post("/api/session")
@@ -2322,7 +2328,8 @@ async def delete_me(body: DeleteIn, request: Request, who: Annotated[Account, De
     contributions would lose what marks them as test; the owner deletes it with the CLI,
     which takes them with it. An account with an access key gives it too, after the
     password: 202 {"key": the options}, then the same again with the key's answer as
-    `credential` (422 challenge, served or key)."""
+    `credential` (422 challenge, served or key). 503 busy: nothing is deleted (going). 401
+    session when the account went meanwhile, from another device."""
     if who.test:
         return JSONResponse({"error": "test_account"}, status_code=409)
     if who.password:
@@ -2331,6 +2338,8 @@ async def delete_me(body: DeleteIn, request: Request, who: Annotated[Account, De
         if not await throttled(
             who.pseudonym.lower(), lambda: password_matches(who.id, body.password or "")
         ):
+            if await run_in_threadpool(visitor, request) is None:
+                fail(401, "session")
             return credentials_refused()
     # No password (an OpenStreetMap account): the pseudonym retyped, exactly, confirms it —
     # the session alone (SameSite=Strict, our Origin) is who asks.
@@ -3098,14 +3107,17 @@ def privileged_refused(account_id: str, *, entry: str | None = None) -> None:
     if n != REFUSALS_LOGGED and entry is None:
         return
     with pool.connection() as conn, conn.transaction():
+        # The account first, as a deletion does (it then takes the entries).
+        account = conn.execute("SELECT pseudonym FROM accounts WHERE id = %s FOR UPDATE",
+                               (account_id,)).fetchone()  # fmt: skip
+        if account is None:
+            return
         if entry is not None:
             if entry == "key":
                 team_keys.followed(conn, account_id)
             team_keys.entered(conn, account_id, entry, False)
         if n == REFUSALS_LOGGED:
-            name = conn.execute("SELECT pseudonym FROM accounts WHERE id = %s",
-                                (account_id,)).fetchone()[0]  # fmt: skip
-            journal(conn, None, "signin_refused", account=account_id, name=name)
+            journal(conn, None, "signin_refused", account=account_id, name=account[0])
 
 
 def privileged_accepted(account_id: str) -> None:
@@ -4015,10 +4027,26 @@ def review_account_reset(body: AccountIn, request: Request,
     return JSONResponse({"password": password}, headers={"Cache-Control": "no-store"})
 
 
+def going(delete) -> None:
+    """An account's deletion, `delete(conn)`, once no gesture is under way (lifecycle.account_goes,
+    patiently): 503 busy when they do not end in time, and nothing is done."""
+
+    def attempt(left: float) -> None:
+        with pool.connection(timeout=left) as conn:
+            lifecycle.account_goes(conn)
+            delete(conn)
+
+    try:
+        lifecycle.patiently(attempt, lifecycle.GOES_WITHIN_S)
+    except lifecycle.Busy:
+        raise HTTPException(503, "busy", headers={"Retry-After": "5"}) from None
+
+
 def remove_account(conn, account_id: str) -> None:
     """An account deleted (« Supprimer mon compte », or an administrator's), in the caller's
-    transaction, which holds ADMINS_LOCK: never the last administrator (409 last_admin,
-    checked in the transaction that deletes, so two deletions cannot pass it together).
+    transaction, which holds the accounts' lock (going), ADMINS_LOCK, then the account's row: never
+    the last administrator (409 last_admin, checked in the transaction that deletes, so two
+    deletions cannot pass it together).
     Its write token goes with it and is revoked at OSM once committed (best effort), its
     marks are dropped; the account and its sessions go, its contributions stay without
     author (migration 014: ON DELETE SET NULL), and the journal keeps its pseudonym."""
@@ -4035,10 +4063,16 @@ def remove_account(conn, account_id: str) -> None:
 
 def remove_self(account_id: str) -> None:
     """« Supprimer mon compte »: the last administrator cannot (409 last_admin), as from
-    « Comptes »."""
-    with pool.connection() as conn:
+    « Comptes ». 401 session: it went meanwhile, from another device."""
+
+    def delete(conn) -> None:
         conn.execute(ADMINS_LOCK)
+        if not conn.execute("SELECT FROM accounts WHERE id = %s FOR UPDATE",
+                            (account_id,)).rowcount:  # fmt: skip
+            fail(401, "session")
         remove_account(conn, account_id)
+
+    going(delete)
 
 
 @app.post("/api/review/account/delete")
@@ -4046,9 +4080,11 @@ def review_account_delete(body: DeleteAccountIn, request: Request,
                           who: Annotated[Account, Depends(admin)]):  # fmt: skip
     """« Supprimer… »: the pseudonym retyped exactly (400 confirmation); as « Supprimer mon
     compte » does; not a test account (409 test_account, as there: the CLI deletes it with
-    its contributions), not one's own, never the last administrator. 204."""
+    its contributions), not one's own, never the last administrator. 204; 503 busy: nothing is
+    deleted (going)."""
     proved(request, who, f"delete:{v4(body.id)}")
-    with pool.connection() as conn:
+
+    def delete(conn) -> None:
         t = target(conn, body, who)
         if body.pseudonym != t["pseudonym"]:
             fail(400, "confirmation")
@@ -4059,6 +4095,8 @@ def review_account_delete(body: DeleteAccountIn, request: Request,
         journal(conn, who, "delete", account=t["id"], name=t["pseudonym"],
                 detail={"contributions": n})  # fmt: skip
         remove_account(conn, t["id"])
+
+    going(delete)
     return Response(status_code=204)
 
 

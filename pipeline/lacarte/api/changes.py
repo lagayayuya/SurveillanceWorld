@@ -147,6 +147,7 @@ def looked(conn, account_id: str, lines: list[tuple[str, int]]) -> None:
     """Lines she opened, up to the number each showed (a team's: that of its last gesture),
     never past what exists. The account a line is of is written as one (deleted, its lines go
     with it), and not at all once it is gone."""
+    lifecycle.accounts_stay(conn)
     published, gesture = marks(conn, account_id)
     top, last = tops(conn)
     for key, num in sorted(lines):

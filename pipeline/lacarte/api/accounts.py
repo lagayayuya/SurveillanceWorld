@@ -34,6 +34,7 @@ from psycopg.types.json import Jsonb
 from lacarte.api import auth
 
 GENERATED_BYTES = 18  # 24 urlsafe characters
+GOES_WITHIN_S = 60.0  # how long `delete` asks again while the site is in use
 
 
 def connect(dsn: str):
@@ -193,18 +194,33 @@ def delete(conn, pseudonym: str) -> None:
                   " Type the pseudonym again: ")  # fmt: skip
     if typed != name:
         raise SystemExit("not deleted: the pseudonym typed differs")
-    sessions = revoke(conn, account_id)
-    write = drop_write(conn, account_id)  # the cascade would take it silently
-    if test:
-        # What others said about them (opinions, answers on a test add) is about test data
-        # that never reaches the map, and cannot stand without its target: it goes too.
-        on = conn.execute("DELETE FROM contributions WHERE target IN"
-                          " (SELECT uuid FROM contributions WHERE author_id = %s)",
-                          (account_id,)).rowcount  # fmt: skip
-        conn.execute("DELETE FROM contributions WHERE author_id = %s", (account_id,))
-        if on:
-            print(f"{on} contribution(s) of others about them deleted too")
-    conn.execute("DELETE FROM accounts WHERE id = %s", (account_id,))
+    from lacarte.api import lifecycle  # the API's: heavier than the other commands need
+
+    def attempt(_left: float) -> tuple[int, str, int]:
+        with conn.transaction():
+            lifecycle.account_goes(conn)
+            # The account before its sessions, as « couper l'accès » and the site's deletions do.
+            conn.execute("SELECT FROM accounts WHERE id = %s FOR UPDATE", (account_id,))
+            sessions = revoke(conn, account_id)
+            write = drop_write(conn, account_id)  # the cascade would take it silently
+            on = 0
+            if test:
+                # What others said about them (opinions, answers on a test add) is about test data
+                # that never reaches the map, and cannot stand without its target: it goes too.
+                on = conn.execute("DELETE FROM contributions WHERE target IN"
+                                  " (SELECT uuid FROM contributions WHERE author_id = %s)",
+                                  (account_id,)).rowcount  # fmt: skip
+                conn.execute("DELETE FROM contributions WHERE author_id = %s", (account_id,))
+            conn.execute("DELETE FROM accounts WHERE id = %s", (account_id,))
+            return sessions, write, on
+
+    try:
+        sessions, write, on = lifecycle.patiently(attempt, GOES_WITHIN_S)
+    except lifecycle.Busy:
+        raise SystemExit("not deleted: the site is busy (contributions are being written);"
+                         " nothing was changed, try again in a moment") from None  # fmt: skip
+    if on:
+        print(f"{on} contribution(s) of others about them deleted too")
     print(f"{name} deleted; sessions revoked: {sessions}; {n} contribution(s) {fate}{write}")
 
 

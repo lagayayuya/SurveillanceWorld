@@ -20,12 +20,14 @@ the team's minimal ones under /api/review/suivi/ (removal, undo, restore), guard
 as /api/review/* (a privileged session), journalled.
 """
 
+import time
 from datetime import date, timedelta
 from types import ModuleType
 from typing import Annotated, Literal
 
 from fastapi import Depends, HTTPException, Request
-from psycopg import Rollback
+from psycopg import Rollback, errors
+from psycopg_pool import PoolTimeout
 from pydantic import BaseModel, Field
 
 from lacarte import participation
@@ -112,7 +114,57 @@ def brake(conn, account_id: str, removal: bool = False) -> None:
             refuse(429, reason)
 
 
+# Two numbers, as no other lock of ours: a camera's, one number, is never this one.
+ACCOUNTS_STAY = "SELECT pg_advisory_xact_lock_shared(0, hashtext('lacarte.accounts'))"
+ACCOUNT_GOES = "SELECT pg_try_advisory_xact_lock(0, hashtext('lacarte.accounts'))"
+GOES_WITHIN_S = 10.0  # how long a deletion asks again before it says « busy »
+GOES_AGAIN_S = 0.05  # between two of its tries
+GOES_HOLDS_S = 2.0  # how long it may wait for anything else once every gesture waits for it
+
+
+class Busy(Exception):
+    """An account's deletion found gestures under way: nothing of it is done."""
+
+
+def accounts_stay(conn) -> None:
+    """No account is deleted until this transaction ends. Asked for before anything else is
+    locked, by whatever changes contributions (lock()) or writes about an account it has read: a
+    deletion locks the account, then every row that names it, whichever cameras they are on, and
+    a gesture its cameras, some of those rows, then the account its journal's line names. Each
+    waiting for the other, one of them was refused (a deadlock: 500)."""
+    conn.execute(ACCOUNTS_STAY)
+
+
+def account_goes(conn) -> None:
+    """The deletion's side, asked for first too: Busy while a gesture is under way, and the next
+    ones wait for it and find the account gone. It never waits here: in the lock's queue, it would
+    stop every gesture that comes after it, each keeping a connection, then the reads. One lock,
+    not each camera's: someone may have sent something on more cameras than the database has locks
+    to give."""
+    if not conn.execute(ACCOUNT_GOES).fetchone()[0]:
+        raise Busy
+    conn.execute("SELECT set_config('lock_timeout', %s, true)", (f"{GOES_HOLDS_S * 1000:.0f}ms",))
+
+
+def patiently(attempt, within: float):
+    """What `attempt(left)` returns: a deletion, in a transaction (and a connection) of its own
+    that Busy gives back, so that one that waits holds nothing. Asked again for `within` seconds,
+    then Busy. At once when what stopped it is not a gesture (GOES_HOLDS_S): others waited."""
+    until = time.monotonic() + within
+    while True:
+        try:
+            return attempt(max(until - time.monotonic(), GOES_AGAIN_S))
+        except Busy:
+            if time.monotonic() >= until:
+                raise
+        except (errors.LockNotAvailable, PoolTimeout) as e:
+            raise Busy from e
+        time.sleep(GOES_AGAIN_S)
+
+
 def lock(conn, cameras) -> None:
+    """These cameras, for the transaction: the one door to their locks, the accounts' first."""
+    accounts_stay(conn)
     conn.execute("SELECT pg_advisory_xact_lock(hashtext(c)) FROM unnest(%s::text[]) c",
                  (sorted(set(cameras)),))  # fmt: skip
 
