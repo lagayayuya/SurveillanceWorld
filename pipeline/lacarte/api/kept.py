@@ -5,17 +5,25 @@ Asked without a session and answered the same to everybody: no right, no point p
 no « vous » in it. Nor any pseudonym: a history signed today can be anonymous tomorrow (its
 author's choice, « takes effect at once »: GET /api/camera is `no-store`), which a copy kept for
 weeks on other people's phones would not follow. The history stays with the network; of it, only
-the month of the element's last edit in OpenStreetMap."""
+the month of the element's last edit in OpenStreetMap.
+
+A copy outlives what it copies: at each visit with network the device asks which of these cameras
+are still on the map (GET /api/area/shown), and reads no longer those that are not. Told of the
+cameras that are there, never of one that left: neither that it did, nor how, nor why
+(lacarte.api.hidden, « outside the team nothing tells one way of leaving from another »)."""
 
 from __future__ import annotations
 
+import gzip
+import hashlib
+import json
+import re
 from types import ModuleType
 from typing import Annotated
 
-from fastapi import Query, Response
-from fastapi.responses import JSONResponse
+from fastapi import Query, Request, Response
 
-from lacarte.api import areas, asked, game, gametables, state
+from lacarte.api import areas, asked, game, gametables, hidden, state
 from lacarte_jeu import points
 
 OSM_SQL = """
@@ -67,12 +75,71 @@ def kept_answer(conn, tabs, area: areas.Area) -> dict:
     }
 
 
+# In a box: the build's cameras, and those a published change put there.
+IN_BOX_SQL = f"""
+SELECT k.camera_id FROM cameras k WHERE k.geom && {state.ENVELOPE}
+UNION SELECT c.camera_id FROM contributions c
+WHERE c.status = 'published' AND c.kind IN ('add', 'move') AND c.geom && {state.ENVELOPE}
+"""
+ON_MAP_SQL = f"SELECT c FROM unnest(%s::text[]) c WHERE {hidden.ON_MAP.format(c='c')} ORDER BY 1"
+MARK = 8  # hex digits
+KNOWN = re.compile(rf"[0-9a-f]:[0-9a-f]{{{MARK}}}(,[0-9a-f]:[0-9a-f]{{{MARK}}})*")
+
+
+def shown_answer(conn, tabs, area: areas.Area | None, box: tuple, known: dict[str, str]) -> dict:
+    """The cameras on the map now, in `box` (the tiles kept draw them) or in `area` (the sheets
+    kept), in parts by the last sign of their id: each part's mark, and the ids of those whose
+    mark is not `known`. A camera added or gone changes one part of ten or sixteen: Paris is
+    then said in a few KB, and in a few hundred bytes when nothing changed."""
+    ids = {c for (c,) in conn.execute(IN_BOX_SQL, (*box, *box))}
+    if area:
+        ids |= areas.area_cameras(conn, tabs, area.units).keys()
+    parts: dict[str, list[str]] = {}
+    for (cam,) in conn.execute(ON_MAP_SQL, (sorted(ids),)):
+        parts.setdefault(cam[-1], []).append(cam)
+    marks = {k: hashlib.sha256(" ".join(cams).encode()).hexdigest()[:MARK]
+             for k, cams in sorted(parts.items())}  # fmt: skip
+    return {"marks": marks, "cameras": {k: parts[k] for k in marks if known.get(k) != marks[k]}}
+
+
+def packed(request: Request, body: dict) -> Response:
+    """`body` in JSON, compressed where the reader takes it: nothing before the API does it."""
+    raw = json.dumps(body, ensure_ascii=False, separators=(",", ":")).encode()
+    headers = {"Cache-Control": "no-store", "Vary": "Accept-Encoding"}
+    if len(raw) > 1000 and "gzip" in request.headers.get("accept-encoding", ""):
+        raw = gzip.compress(raw, 5, mtime=0)
+        headers["Content-Encoding"] = "gzip"
+    return Response(raw, media_type="application/json", headers=headers)
+
+
 def install(api: ModuleType) -> None:
-    """The route on the API's app (lacarte.api.app calls this at its end)."""
+    """The routes on the API's app (lacarte.api.app calls this at its end)."""
     r = api.app
 
+    @r.get("/api/area/shown")
+    def area_shown_route(
+        request: Request,
+        insee: Annotated[str, Query(max_length=5)],
+        bbox: Annotated[str, Query(max_length=100)],
+        known: Annotated[str, Query(max_length=300)] = "",
+    ) -> Response:
+        """Which cameras a kept commune's copy may still show: `marks`, a mark for each part of
+        them, and `cameras`, the parts whose mark is not in `known` (« 0:1a2b3c4d,1:… »). A
+        commune the served tables do not know (merged since): those of the box."""
+        box = state.bbox_of(bbox, api.BBOX_MAX_DEG2)
+        if box is None:
+            api.fail(422, "bbox")
+        with api.pool.connection() as conn:
+            tabs = gametables.get(conn)
+            area = areas.resolve(areas.index_of(conn, tabs), insee, None)
+            if area == 422:
+                api.fail(422, "area")
+            marks = dict(p.split(":") for p in known.split(",")) if KNOWN.fullmatch(known) else {}
+            body = shown_answer(conn, tabs, None if area == 404 else area, box, marks)
+        return packed(request, body)
+
     @r.get("/api/area/kept")
-    def area_kept_route(insee: Annotated[str, Query(max_length=5)]) -> Response:
+    def area_kept_route(request: Request, insee: Annotated[str, Query(max_length=5)]) -> Response:
         """The sheets of a commune's cameras and its panel's list, to be kept on a device. 404 a
         commune the served tables do not know."""
         with api.pool.connection() as conn:
@@ -82,5 +149,5 @@ def install(api: ModuleType) -> None:
                 api.fail(422, "area")
             if area == 404:
                 api.fail(404, "unknown_area")
-            return JSONResponse(kept_answer(conn, tabs, area),
-                                headers={"Cache-Control": "no-store"})  # fmt: skip
+            body = kept_answer(conn, tabs, area)
+        return packed(request, body)

@@ -11,25 +11,30 @@ import { Compression, findTile, type PMTiles, zxyToTileId } from "pmtiles";
 import { parentCommune } from "../arrondissements.ts";
 import { ARCHIVES, type Archive, cover, type Frame, ZOOMS } from "./cover.ts";
 import { hint } from "./hint.ts";
-import { offline } from "./net.ts";
+import { offline, suspect } from "./net.ts";
 import {
   cacheOf,
   erase,
   hasPiece,
   inseeOf,
+  json,
   type Kept,
   LIVING,
+  NOW,
   names,
   type Plan,
   put,
   SHEETS,
+  SHOWN,
   SITE,
   shelves,
   writeDone,
   writePiece,
   writePlan,
+  written,
 } from "./pack.ts";
 import { installProgram, programOffered, removeProgram, shellKept } from "./program.ts";
+import { completed, known, type Shown } from "./shown.ts";
 
 /** The most asked in one request, and the longest useless stretch read over rather than ask twice. */
 const PIECE_BYTES = 512 * 1024;
@@ -275,10 +280,12 @@ async function fill(cache: Cache, plan: Plan, signal: AbortSignal, read: (n: num
     if (there?.includes(code)) await maybe(`${BLASONS}/c/${code}.png`);
   };
   const sheets = async () => {
-    const [w, s, e, n] = plan.frame;
+    const box = plan.frame.join(",");
     const asked = [
+      // First: a camera that leaves while the rest comes is then known to have been there.
+      [SHOWN, shownAt(plan)],
       [SHEETS, `/api/area/kept?insee=${plan.insee}`],
-      [LIVING, `/api/live?bbox=${[w, s, e, n].join(",")}`],
+      [LIVING, `/api/live?bbox=${box}`],
       [SITE, "/api/config"],
     ];
     for (const [path, url] of asked) {
@@ -301,6 +308,8 @@ async function fill(cache: Cache, plan: Plan, signal: AbortSignal, read: (n: num
   for (const r of await Promise.allSettled(jobs)) if (r.status === "rejected") throw r.reason;
   return extra;
 }
+const shownAt = ({ insee, frame }: Plan, was: Shown | null = null): string =>
+  `/api/area/shown?insee=${insee}&bbox=${frame.join(",")}${was ? `&known=${known(was)}` : ""}`;
 const typeOf = (r: Response): string => r.headers.get("content-type") ?? "";
 
 /** The build now on the server, asked past every cache. */
@@ -437,6 +446,23 @@ export async function readShelf(): Promise<Kept[]> {
     say({ kept: [] });
   }
   return shelf.kept;
+}
+
+/** At each visit with network, whatever the network: which cameras of what is kept the site still
+ * shows (shown.ts). A few hundred bytes when nothing changed; no answer, nothing changes. */
+export async function agree(): Promise<void> {
+  for (const { cache: name, plan } of shelf.kept) {
+    try {
+      if (!(await names()).includes(name)) continue;
+      const cache = await caches.open(name);
+      const was = (await json<Shown>(cache, NOW)) ?? (await json<Shown>(cache, SHOWN));
+      const r = await fetch(shownAt(plan, was), { credentials: "omit", cache: "no-store" });
+      const now = r.ok ? completed(await r.json(), was) : null;
+      if (now && (!was || known(now) !== known(was))) await written(cache, NOW, now);
+    } catch (e) {
+      if (e instanceof TypeError) return suspect();
+    }
+  }
 }
 
 const days = (day: string): number => (Date.now() - Date.parse(day)) / 86_400_000;

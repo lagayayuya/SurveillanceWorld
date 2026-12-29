@@ -49,6 +49,8 @@ const site = {
   registered: 0,
   /** The shell comes whole. */
   shell: true,
+  /** GET /api/area/shown's answer, when it is not that there is no camera. */
+  shown: null as unknown,
 };
 const basic = (r: Response) => Object.defineProperty(r, "type", { value: "basic" });
 const PLACES = "/data/jeu/places/";
@@ -88,6 +90,7 @@ const fetched = async (input: string | URL | Request, init: RequestInit = {}) =>
   const json = (x: unknown) => basic(Response.json(x));
   if (path === "/tiles/meta.json") return json({ build_id: site.build });
   if (path === "/api/area/kept") return json({ build_id: site.build, cameras: {}, list: {} });
+  if (path === "/api/area/shown") return site.shown ? json(site.shown) : json({ marks: {}, cameras: {} });
   if (path === "/api/live") return json({ type: "FeatureCollection", features: [] });
   return path in FILES ? json(FILES[path]) : basic(new Response("", { status: 404 }));
 };
@@ -131,10 +134,10 @@ Object.defineProperty(globalThis, "navigator", {
   configurable: true,
 });
 
-const { keep, keepsWith, kept, onKept, readShelf, refresh, remove, stopKeeping } = await import(
+const { agree, keep, keepsWith, kept, onKept, readShelf, refresh, remove, stopKeeping } = await import(
   "../src/offline/keep.ts"
 );
-const { names, Pack, shelves } = await import("../src/offline/pack.ts");
+const { json, names, NOW, Pack, shelves } = await import("../src/offline/pack.ts");
 const { ARCHIVES, cover } = await import("../src/offline/cover.ts");
 
 let archives: Record<string, PMTiles> = {};
@@ -173,6 +176,7 @@ beforeEach(async () => {
     wrong: () => null,
     registered: 0,
     shell: true,
+    shown: null,
   });
   await readShelf();
 });
@@ -223,6 +227,7 @@ test("the API is asked without the session, for what anyone reads, and nothing o
   const api = site.asked.filter((a) => a.url.startsWith("/api/"));
   assert.deepEqual(api.map((a) => a.url.split("?")[0]).sort(), [
     "/api/area/kept",
+    "/api/area/shown",
     "/api/config",
     "/api/live",
   ]);
@@ -383,4 +388,37 @@ test("the site stops the program: the page erases what is kept; a network that f
   await keep(city);
   assert.equal(kept().failed?.why, "off");
   assert.deepEqual(await saved(), []);
+});
+
+test("at each visit, what the site still shows is written beside the copy, by its changed parts", async () => {
+  site.shown = { marks: { 1: "aa", 2: "bb" }, cameras: { 1: ["n1", "n11"], 2: ["n2"] } };
+  await keep(city);
+  const [name] = await saved();
+  const now = async () => json(await caches_.open(name), NOW) as Promise<unknown>;
+  site.asked = [];
+  site.shown = { marks: { 1: "aa", 2: "bb" }, cameras: {} };
+  await agree();
+  assert.equal(site.asked.length, 1, "one request a commune, whatever the network");
+  assert.match(site.asked[0].url, /^\/api\/area\/shown\?insee=92026&bbox=[\d.,]+&known=1:aa,2:bb$/);
+  assert.equal(site.asked[0].credentials, "omit");
+  assert.equal(await now(), null, "nothing changed, nothing written");
+  site.shown = { marks: { 1: "cc", 2: "bb" }, cameras: { 1: ["n11"] } };
+  await agree();
+  assert.deepEqual(await now(), {
+    marks: { 1: "cc", 2: "bb" },
+    cameras: { 1: ["n11"], 2: ["n2"] },
+  });
+  // An error, another page, an answer that lacks a part: nothing is said of any camera.
+  const wrong = [
+    () => new Response("", { status: 503 }),
+    () => new Response("<html>"),
+    () => Response.json({}),
+    () => Response.json({ marks: { 9: "zz" }, cameras: {} }),
+  ];
+  const before = await now();
+  for (const r of wrong) {
+    site.wrong = () => r();
+    await agree();
+    assert.deepEqual(await now(), before);
+  }
 });

@@ -71,7 +71,7 @@ put("/plan", plan);
 put("/fini", { day: "2026-12-29", bytes: 1 });
 put(TABLES, OLD);
 
-const { keptFetch, offline, readMeta, retryNet, startKept } = await import("../src/offline/index.ts");
+const { api, keptFetch, offline, readMeta, retryNet, startKept } = await import("../src/offline/index.ts");
 await startKept();
 await readMeta("/tiles/meta.json");
 const read = async (path = `${TABLES}?v=b1`) => (await keptFetch(path)).json();
@@ -116,4 +116,83 @@ test("without a network, the kept one at once, nothing asked; what is not kept f
   assert.deepEqual(await read(), OLD);
   await assert.rejects(() => keptFetch("/data/jeu/places/13.json"), TypeError);
   assert.deepEqual([site.asked, waits], [[], []]);
+});
+
+// --- a camera taken off the map since ---------------------------------------------------------
+
+const sheet = (id: string, kind: string, owner: string, name: string | null = null) => ({
+  camera: id,
+  kind,
+  commune: { code: "92026" },
+  surveyed: { n: 2, of: 6 },
+  lines: {
+    position: { status: "surveyed", value: [2.5, 48.5] },
+    owner: { status: "surveyed", value: owner, name },
+    height: { status: "assumed", value: 4 },
+  },
+});
+const row = (id: string, name: string) => ({
+  camera: id,
+  name,
+  kind: id === "n1" ? "dome" : "fixed",
+  surveyed: { n: 2 },
+  rarity: null,
+});
+const live = (id: string, lng: number, removed = false) => ({
+  type: "Feature",
+  geometry: { type: "Point", coordinates: [lng, 48.5] },
+  properties: { c: id, k: "dome", added: !removed, removed },
+});
+const get = (path: string) => api.kept(path) as Promise<any>;
+
+test("one the site shows no more is nowhere without network: sheet, list, counts, search, point, field", async () => {
+  put("/cameras", {
+    list: {
+      rows: [row("n1", "Méduse Rose"), row("n2", "Bulot Vert"), row("c0123456789ab", "Crabe")],
+      total: 3,
+      counts: { dome: 1, fixed: 2 },
+      units: { 92026: 3 },
+      owners: { public: 1, private_outdoor: 2 },
+      surveyed: { n: 6, of: 18, lines: { position: 3, owner: 3, height: 0 } },
+      operators: [["Mairie", 1]],
+      todo: { total: 4, rows: [{ camera: "n1" }, { camera: "n2" }] },
+    },
+    cameras: {
+      n1: sheet("n1", "dome", "public", "Mairie"),
+      n2: sheet("n2", "fixed", "private_outdoor"),
+      c0123456789ab: sheet("c0123456789ab", "fixed", "private_outdoor"),
+    },
+  });
+  put("/vivant", { features: [live("c0123456789ab", 2.4), live("n8", 2.6, true)] });
+  put("/montrees", {
+    marks: { 1: "a", 2: "b", 3: "c", b: "d" },
+    cameras: { 1: ["n1"], 2: ["n2"], 3: ["n3"], b: ["c0123456789ab"] },
+  });
+  const BOX = "/api/live?bbox=2,48,3,49";
+  const drawn = async () =>
+    Object.fromEntries((await get(BOX)).features.map((f: any) => [f.properties.c, f.properties.removed]));
+  assert.equal((await get("/api/camera?camera=n1")).kind, "dome");
+  assert.equal((await get("/api/area/cameras?insee=92026&page=0")).total, 3);
+  assert.deepEqual(await drawn(), { c0123456789ab: false, n8: true });
+
+  // At a visit with network since: n1, an add, and n3, of the commune beside, are gone.
+  put("/montrees-depuis", { marks: { 2: "b" }, cameras: { 2: ["n2"] } });
+  assert.equal(await get("/api/camera?camera=n1"), undefined);
+  assert.equal(await get("/api/camera?camera=c0123456789ab"), undefined);
+  assert.ok(await get("/api/camera?camera=n2"));
+  const list = await get("/api/area/cameras?insee=92026&page=0");
+  assert.deepEqual(list.rows.map((r: any) => r.camera), ["n2"]);
+  assert.deepEqual([list.total, list.matched, list.counts, list.units], [1, 1, { fixed: 1 }, { 92026: 1 }]);
+  assert.deepEqual([list.owners, list.operators], [{ public: 0, private_outdoor: 1 }, []]);
+  assert.deepEqual(list.surveyed, { n: 2, of: 6, lines: { position: 1, owner: 1, height: 0 } });
+  assert.deepEqual(list.todo, { total: 3, rows: [{ camera: "n2" }] });
+  assert.equal((await get("/api/search?q=meduse")).cameras.total, 0);
+  assert.equal((await get("/api/search?q=bulot")).cameras.total, 1);
+  assert.deepEqual(await drawn(), { n1: true, c0123456789ab: true, n3: true, n8: true });
+
+  // Put back, it is there again.
+  put("/montrees-depuis", { marks: { 1: "a", 2: "b" }, cameras: { 1: ["n1"], 2: ["n2"] } });
+  assert.equal((await get("/api/camera?camera=n1")).kind, "dome");
+  assert.equal((await get("/api/area/cameras?insee=92026&page=0")).total, 2);
+  assert.deepEqual(await drawn(), { c0123456789ab: true, n3: true, n8: true });
 });

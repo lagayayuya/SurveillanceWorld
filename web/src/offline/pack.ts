@@ -10,6 +10,9 @@ const DONE = "/fini";
 export const SHEETS = "/cameras";
 export const LIVING = "/vivant";
 export const SITE = "/site";
+/** The cameras shown when it was made, and at the last visit with network (shown.ts). */
+export const SHOWN = "/montrees";
+export const NOW = "/montrees-depuis";
 const piece = (i: number) => `/tuiles/${i}`;
 
 /** Where a tile is: its piece, its first byte there, its length. */
@@ -64,10 +67,10 @@ export async function take(cache: Cache, path: string): Promise<Response | null>
   return new Response(body, { headers: { "Content-Type": r.headers.get("Content-Type") ?? "" } });
 }
 
-const json = async <T>(cache: Cache, path: string): Promise<T | null> =>
+export const json = async <T>(cache: Cache, path: string): Promise<T | null> =>
   ((await (await take(cache, path))?.json()) as T) ?? null;
 const JSON_TYPE = "application/json";
-const written = (cache: Cache, path: string, x: unknown): Promise<number> =>
+export const written = (cache: Cache, path: string, x: unknown): Promise<number> =>
   put(cache, path, new Blob([JSON.stringify(x)]), JSON_TYPE);
 export const pathOf = (url: string): string => url.split("?")[0];
 

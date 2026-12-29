@@ -864,6 +864,13 @@ a time of day, nor an author who does not sign.
   gives it without a session}. Public, the same to everybody, signed in or not: no right, no point
   waiting, no pseudonym, and of the history only the month of OpenStreetMap's last edit (an author
   may stop signing, which a copy would not follow). 422 `area`, 404 `unknown_area`.
+- `GET /api/area/shown?insee=&bbox=w,s,e,n&known=`: which cameras such a copy may still show:
+  `marks` {last sign of an id: a mark of the cameras on the map whose id ends so}, `cameras` {the
+  same: their ids}, less the parts whose mark is in `known` (« 0:1a2b3c4d,1:… », the last answer's).
+  The commune's cameras and those of the box, the tiles' or moved or added there. Public, the same to
+  everybody; it names the cameras that are there: that one left is read by its absence alone, never
+  how nor why. 422 `area`, `bbox` (0.2 square degree at most); a commune the tables no longer know:
+  the box alone.
 - `GET /api/area/history?insee=|dep=&before=YYYY-MM-DD`: `area`, `history` newest first,
   `next`. The camera history's entries (`what`: moved, added, named, shape, direction,
   operator, height, tilt, seen, removed, undone, restored, kept; `status` published, undone

@@ -69,7 +69,7 @@ const CAM_AT = [2.23925, 48.89724];
 /** The API's part here: what anyone reads of the commune, and who is signed in by its cookie
  * (bench/parcours/p17-keep.mjs has the real one, for what is sent). */
 const NAME = "pseudo-essai";
-const api = { build: BUILD, down: new Set() };
+const api = { build: BUILD, down: new Set(), off: false };
 const LINES = { position: 1, shape: 1, owner: 1, height: 0, direction: 0, tilt: 0 };
 const LIST = {
   area: { insee: CITY, dep: "92", units: [CITY] },
@@ -103,6 +103,12 @@ const ANSWERS = {
     list: LIST,
     cameras: { [CAM]: sheet(CAM, CAM_AT) },
   }),
+  // The camera that the team takes off the map, among those shown now: its part goes with it.
+  "/api/area/shown": (q) => {
+    const marks = api.off ? {} : { [CAM.at(-1)]: "0a1b2c3d" };
+    const said = q.get("known") === `${CAM.at(-1)}:0a1b2c3d`;
+    return { marks, cameras: api.off || said ? {} : { [CAM.at(-1)]: [CAM] } };
+  },
   "/api/area/cameras": () => LIST,
   "/api/area/history": () => ({ area: { insee: CITY }, history: [], next: null }),
   "/api/camera": (q) => (q.get("camera") === CAM ? sheet(CAM, CAM_AT) : null),
@@ -680,6 +686,79 @@ const NOTICE = hook("shell.map-lost");
     `${await name(kept.page)} ${site.asked.filter((a) => a.path === "/api/me").length}`,
   );
   await d.close();
+}
+
+// --- a camera taken off the map since ------------------------------------------------------------
+
+{
+  // On a phone that spares its data, whose copies are not made again.
+  const c = await browser("keep");
+  await c.addInitScript(() =>
+    Object.defineProperty(Navigator.prototype, "connection", {
+      get: () => Object.assign(new EventTarget(), { saveData: true, effectiveType: "4g" }),
+    }),
+  );
+  const ID = Number(CAM.slice(1)) * 3;
+  const look = async () => {
+    await site.cut();
+    const { page } = await visit(c, `/#17.5/${CAM_AT[1]}/${CAM_AT[0]}`);
+    await loaded(page);
+    await until(() => page.evaluate(() => window.__map.queryRenderedFeatures().length > 0));
+    await sleep(1500);
+    const points = await page.evaluate(
+      (id) =>
+        window.__map.queryRenderedFeatures().filter((f) => f.id === id || f.properties.i === id)
+          .length,
+      ID,
+    );
+    await page.close();
+    const panel = await visit(c, `/?insee=${CITY}`);
+    await until(async () => /répertoriée/.test((await text(panel.page, ".go-panel")) ?? ""));
+    await sleep(500);
+    const list = (await text(panel.page, ".go-panel")) ?? "";
+    await panel.page.close();
+    const sheetPage = await visit(c, `/?cam=${CAM}`);
+    await drawn(sheetPage.page);
+    const named = await reads(sheetPage.page, "body", /Méduse Essai/, 6000);
+    await sheetPage.page.close();
+    await site.back();
+    return { points, list: /Méduse Essai/.test(list), sheet: named === true };
+  };
+  const before = await look();
+  check(
+    "without network, a kept camera: its point and field, its row, its sheet",
+    before.points > 0 && before.list && before.sheet,
+    JSON.stringify(before),
+  );
+  api.off = true;
+  site.asked.length = 0;
+  let { page } = await visit(c);
+  await until(() => site.asked.some((a) => a.path === "/api/area/shown"));
+  await sleep(500);
+  await page.close();
+  const after = await look();
+  check(
+    "taken off the map since: after one visit with network, none of them is left",
+    !after.points && !after.list && !after.sheet,
+    JSON.stringify(after),
+  );
+  const asks = site.asked.filter((a) => a.path.startsWith("/api/area/"));
+  check(
+    "by one small request without the session, the copy not made again",
+    asks.length > 0 && asks.every((a) => a.path === "/api/area/shown" && a.cookie === null),
+    JSON.stringify(asks.map((a) => a.path + a.query)),
+  );
+  api.off = false;
+  ({ page } = await visit(c));
+  await sleep(2500);
+  await page.close();
+  const back = await look();
+  check(
+    "put back, it returns after another visit",
+    back.points === before.points && back.list && back.sheet,
+    JSON.stringify(back),
+  );
+  await c.close();
 }
 
 // --- kept too long, another build of the map, no room, « retirer » ------------------------------

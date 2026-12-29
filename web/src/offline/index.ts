@@ -11,20 +11,23 @@ import { LENT } from "../go/data.ts";
 import { liteWithout, spares } from "../lite.ts";
 import { ARCHIVES, type Archive, inside, ZOOMS } from "./cover.ts";
 import { hint, hinted } from "./hint.ts";
-import { kept, onKept, readShelf, refresh } from "./keep.ts";
+import { agree, kept, onKept, readShelf, refresh } from "./keep.ts";
 import { offline, onNet, PROBE_MS, probe, suspect } from "./net.ts";
 import {
   type Kept,
   LIVING,
+  NOW,
   names,
   Pack,
   type Plan,
   pathOf,
   SHEETS,
+  SHOWN,
   SITE,
   type Unpack,
 } from "./pack.ts";
 import { canInstall, removeProgram, takeOver } from "./program.ts";
+import { gone, known, type Row, type Sheets, type Shown, without } from "./shown.ts";
 
 export {
   keep,
@@ -246,17 +249,6 @@ export async function keptPicture(
 
 // --- the API's answers, without network ---------------------------------------------------------
 
-type Row = {
-  camera: string;
-  name: string;
-  kind: string;
-  surveyed: { n: number };
-  rarity: { step: string } | null;
-};
-type Sheets = {
-  list: { rows: Row[]; [key: string]: unknown };
-  cameras: Record<string, unknown>;
-};
 const sheets = new WeakMap<Pack, Promise<Sheets | null>>();
 const sheetsOf = (p: Pack): Promise<Sheets | null> => {
   let read = sheets.get(p);
@@ -265,6 +257,52 @@ const sheetsOf = (p: Pack): Promise<Sheets | null> => {
     sheets.set(p, read);
   }
   return read;
+};
+/** The cameras of the copies that the site no longer shows (shown.ts), as of the last visit with
+ * network, whichever tab it was. */
+let left: { of: string; ids: Set<string> } = { of: "", ids: new Set() };
+async function offMap(): Promise<Set<string>> {
+  const now = await Promise.all(packs.map((p) => p.read<Shown>(NOW).catch(() => null)));
+  const of = packs.map((p, i) => `${p.kept.cache} ${known(now[i])}`).join();
+  if (of !== left.of) {
+    const ids = new Set<string>();
+    for (const [i, p] of packs.entries())
+      if (now[i]) {
+        const first = await p.read<Shown>(SHOWN).catch(() => null);
+        const mine = Object.keys((await sheetsOf(p))?.cameras ?? {});
+        for (const id of gone(first, now[i], mine)) ids.add(id);
+      }
+    left = { of, ids };
+  }
+  return left.ids;
+}
+/** What a copy says of its commune, less what the site no longer shows. */
+async function saidOf(p: Pack): Promise<Sheets | null> {
+  const all = await sheetsOf(p);
+  return all && without(all, await offMap());
+}
+/** A camera of the map's tiles masked, its point and its field, as GET /api/live says one that was
+ * taken off; where it was is not known of one beside the commune. */
+const masked = (
+  id: string,
+  sheet: unknown,
+  at: [number, number],
+): GeoJSON.Feature<GeoJSON.Point> => {
+  const said = sheet as { kind?: string; lines?: { position?: { value?: unknown } } } | undefined;
+  const place = said?.lines?.position?.value;
+  return {
+    type: "Feature",
+    geometry: { type: "Point", coordinates: Array.isArray(place) ? place : at },
+    properties: {
+      c: id,
+      k: said?.kind ?? "unknown",
+      added: false,
+      moved: false,
+      reshaped: false,
+      removed: true,
+      name: null,
+    },
+  };
 };
 const STEPS = ["common", "uncommon", "rare", "very_rare", "unique"];
 const PAGE = 8;
@@ -275,14 +313,14 @@ export async function keptAnswer(path: string): Promise<unknown> {
   const { pathname, searchParams: q } = new URL(path, "http://x");
   if (pathname === "/api/camera") {
     const id = q.get("camera") ?? "";
-    for (const p of packs) {
+    for (const p of (await offMap()).has(id) ? [] : packs) {
       const sheet = (await sheetsOf(p))?.cameras[id];
       if (sheet) return { ...(sheet as object), kept: p.kept.done.day };
     }
   }
   if (pathname === "/api/area/cameras") {
     const p = packs.find((k) => k.kept.plan.insee === q.get("insee"));
-    const list = p && (await sheetsOf(p))?.list;
+    const list = p && (await saidOf(p))?.list;
     if (list) return listed(list, q.get("kind"), q.get("sort") ?? "recent", Number(q.get("page")));
   }
   if (pathname === "/api/search" && packs.length) return found(q.get("q") ?? "");
@@ -290,11 +328,16 @@ export async function keptAnswer(path: string): Promise<unknown> {
   if (pathname === "/api/live") {
     const [w, s, e, n] = (q.get("bbox") ?? "").split(",").map(Number);
     const features: GeoJSON.Feature<GeoJSON.Point>[] = [];
+    const ids = await offMap();
+    for (const id of ids) {
+      const [sheet] = (await Promise.all(packs.map(sheetsOf))).flatMap((x) => x?.cameras[id] ?? []);
+      features.push(masked(id, sheet, [(w + e) / 2, (s + n) / 2]));
+    }
     for (const p of packs)
       for (const f of (await p.read<GeoJSON.FeatureCollection<GeoJSON.Point>>(LIVING))?.features ??
         []) {
         const [lng, lat] = f.geometry.coordinates;
-        if (inside([w, s, e, n], lng, lat)) features.push(f);
+        if (inside([w, s, e, n], lng, lat) && !ids.has(f.properties?.c)) features.push(f);
       }
     if (packs.length) return { type: "FeatureCollection", features };
   }
@@ -324,7 +367,7 @@ async function found(q: string): Promise<unknown> {
     }));
   const cameras: unknown[] = [];
   for (const p of packs)
-    for (const r of (await sheetsOf(p))?.list.rows ?? [])
+    for (const r of (await saidOf(p))?.list.rows ?? [])
       if (says(r.name)) cameras.push({ ...r, commune: p.kept.plan.name });
   const group = (rows: unknown[]) => ({ total: rows.length, rows: rows.slice(0, 20) });
   return {
@@ -407,12 +450,22 @@ export const api = { offline, kept: keptAnswer, probe, suspect };
 
 // --- the page's life ----------------------------------------------------------------------------
 
-/** Once the map is up: the program's new version, and what is kept made whole or new again, at the
- * first network that is neither slow nor to be spared. */
+/** How long what is still shown is not asked again under one page. */
+const AGREE_MS = 60_000;
+/** Once the map is up: what of the copies is still shown, at once and on any network; the program's
+ * new version, and what is kept made whole or new again, at the first network that is neither slow
+ * nor to be spared. */
 export function tendKept(): void {
   // Nothing kept, and a program all the same: one stopped or taken away as its browser closed
   // (Safari brings its registration back, empty).
   if (!hinted() && canInstall() && navigator.serviceWorker.controller) void removeProgram();
+  let agreed = 0;
+  const agrees = () => {
+    if (offline() || !hinted() || Date.now() - agreed < AGREE_MS) return;
+    agreed = Date.now();
+    void agree();
+  };
+  agrees();
   let asked = false;
   const tend = () => {
     if (asked || offline() || !hinted()) return;
@@ -425,10 +478,14 @@ export function tendKept(): void {
   // After the map's own files: nobody waits for it.
   setTimeout(tend, 3000);
   onNet((off) => {
-    if (!off) setTimeout(tend, 3000);
+    if (off) return;
+    agreed = 0;
+    agrees();
+    setTimeout(tend, 3000);
   });
   document.addEventListener("visibilitychange", () => {
-    // Another tab may have kept or removed one.
-    if (document.visibilityState === "visible" && hinted()) void readShelf();
+    if (document.visibilityState !== "visible" || !hinted()) return;
+    // Another tab may have kept or removed one; and a tab come back to is a visit.
+    void readShelf().then(agrees);
   });
 }

@@ -892,6 +892,98 @@ def test_a_kept_commune_s_answer_is_the_same_signed_in(client, build_id, pg_dsn)
         assert client.get("/api/area/kept", params=params).status_code == status
 
 
+# --- the cameras a kept commune's copy still shows (GET /api/area/shown) ----------------------
+
+AREA = {"insee": "98001"}
+
+
+def around(client, pg_dsn, insee="98001"):
+    """The box a device keeps the tiles of: the commune's cameras, and those beside it."""
+    (box_,) = sql_one(pg_dsn, "SELECT ST_Extent(ST_Transform(geom, 4326)) FROM cameras"
+                      " WHERE camera_id = ANY(%s)", (client.by[insee],))  # fmt: skip
+    w, s, e, n = (float(v) for v in re.findall(r"[\d.]+", box_))
+    return f"{w - 0.002},{s},{e},{n}"
+
+
+def sql_one(pg_dsn, query, args=()):
+    with psycopg.connect(pg_dsn, autocommit=True) as conn:
+        return conn.execute(query, args).fetchone()
+
+
+def shown(client, bbox, known=None, **more):
+    r = client.get("/api/area/shown", params={**AREA, "bbox": bbox, **more,
+                                              **({"known": known} if known else {})})  # fmt: skip
+    return ok(r)
+
+
+def ids_of(body):
+    return {c for part in body["cameras"].values() for c in part}
+
+
+def marks(body):
+    return ",".join(f"{k}:{v}" for k, v in body["marks"].items())
+
+
+def test_the_cameras_shown_now_are_those_of_the_commune_and_of_what_is_kept_around(
+    client, build_id, pg_dsn
+):
+    """Every camera of the box kept (the tiles draw them) and of the commune (its sheets), less
+    those off the map: by whichever way, and nothing said of it."""
+    bbox = around(client, pg_dsn)
+    before = ids_of(shown(client, bbox))
+    assert set(client.by["98001"]) < before, "and some of the commune beside"
+    one, two, three, *_ = client.by["98001"]
+    beside = sorted(before - set(client.by["98001"]))[0]
+    uid, added = add(client, build_id, three, pg_dsn)
+    assert ids_of(shown(client, bbox)) == before | {added}
+    hide(pg_dsn, one)
+    hide(pg_dsn, beside)
+    legacy(pg_dsn, two, sessions.account_id("ana", pg_dsn), answer="not_found",
+           status="published", published=True)  # fmt: skip
+    body = shown(client, bbox)
+    assert ids_of(body) == (before | {added}) - {one, two, beside}
+    assert set(body) == {"marks", "cameras"}, "neither who left nor how"
+    # What the sheets of the copy say, and the map's living layer, said here too.
+    kept = ok(client.get("/api/area/kept", params=AREA))["cameras"]
+    assert set(kept) <= ids_of(body)
+    # Put back, it is there again; an add taken back is not.
+    sql(pg_dsn, "DELETE FROM hidden_cameras WHERE camera_id = %s", (one,))
+    r = client.post("/api/contributions/undo", json={"uuid": uid}, headers=headers())
+    assert r.status_code == 200, r.text
+    assert ids_of(shown(client, bbox)) == before - {two, beside}
+
+
+def test_only_what_changed_since_the_last_time_is_sent_again(client, pg_dsn):
+    bbox = around(client, pg_dsn)
+    first = shown(client, bbox)
+    assert set(first["cameras"]) == set(first["marks"])
+    again = client.get("/api/area/shown", params={**AREA, "bbox": bbox, "known": marks(first)})
+    assert ok(again) == {"marks": first["marks"], "cameras": {}}
+    assert len(again.content) < 400
+    gone = client.by["98001"][0]
+    hide(pg_dsn, gone)
+    now = shown(client, bbox, marks(first))
+    assert [k for k, v in now["marks"].items() if first["marks"].get(k) != v] in (
+        [gone[-1]], [])  # fmt: skip
+    assert set(now["cameras"]) <= {gone[-1]} and gone not in ids_of(now)
+    # What is not a list of marks is as none: the whole list.
+    assert set(shown(client, bbox, "x" * 300)["cameras"]) == set(now["marks"])
+
+
+def test_the_cameras_shown_are_the_same_for_all_and_bounded(client, pg_dsn):
+    bbox = around(client, pg_dsn)
+    params = {**AREA, "bbox": bbox}
+    nobody = client.get("/api/area/shown", params=params)
+    signed = client.get("/api/area/shown", params=params, headers=headers("ana"))
+    assert nobody.content == signed.content and "set-cookie" not in signed.headers
+    # A commune the tables no longer know (merged since): the box alone, not nothing.
+    renamed = ok(client.get("/api/area/shown", params={"insee": "97411", "bbox": bbox}))
+    assert ids_of(renamed) == ids_of(nobody.json())
+    for bad in ({"insee": "9", "bbox": bbox}, {**AREA, "bbox": "1,2"}, {**AREA, "bbox": "0,0,9,9"},
+                AREA, {"bbox": bbox}):  # fmt: skip
+        assert client.get("/api/area/shown", params=bad).status_code == 422
+
+
 # --- France (measured, printed; skipped without its tables) -----------------------------
 
 FRANCE = Path(os.environ.get("LACARTE_FRANCE_BUILD", regions.ROOT / "data/build/france"))

@@ -324,8 +324,8 @@ communes, 1.8 MB for 99 % of them; Bernay 0.6 MB, Montreuil 4.5, Lyon 10, Paris 
   service way for 20 to 32 %, a path for 0.2 to 3.6 %; z15 would add 0.5, 1.7 and 4.9 MB to Bernay,
   Montreuil and Lyon, two thirds of it buildings that the light map does not draw.
 - Beside the tiles: the département's places file (without it the commune does not open), the
-  tables, the coat of arms, and `GET /api/area/kept`, `/api/live`, `/api/config`, **asked without
-  the session**: the sheets as anyone reads them, without a pseudonym (`api/kept.py`).
+  tables, the coat of arms, and `GET /api/area/kept`, `/api/area/shown`, `/api/live`, `/api/config`,
+  **asked without the session**: the sheets as anyone reads them, without a pseudonym (`api/kept.py`).
 - One cache a copy (`offline/pack.ts`), its mark written last: a copy without it never serves. Read
   by stretches of 512 KB at most, four at once; a network lost or a tab closed halfway, it goes on
   where it was; « arrêter » leaves nothing; no room is said, and leaves nothing. An error, a part, a
@@ -347,6 +347,16 @@ the setting says, the setting left as it is; with nothing kept the light mode do
 is nothing to draw with it). Elsewhere « Cette partie de la carte n'est pas gardée », « voir
 Bernay »; never a blank map without a word. The sheets, the commune's panel and the search answer
 from what is kept; the account, the ranking and a profile say one sentence.
+
+**A camera taken off since.** A copy outlives what it copies. At each visit with network (the page
+opened, the network back, a tab come back to), slow or to be spared too, the device asks of each
+commune kept which cameras are on the map now (`offline/keep.ts` agree, `GET /api/area/shown`): those
+of its frame, that its tiles draw, and those of the commune, in parts by the last sign of their id,
+only the parts that changed. A camera of the copy that is not among them is no longer read: neither
+its sheet, its row, its part of the counts nor the search, and its point and field are masked as the
+living layer masks them (`offline/shown.ts`). Put back, it returns the same way, or when the copy is
+made again if it was off when the copy was made. Its field stays among the streets' colours until the
+next build, as with the network. The privacy page says what a copy may still show.
 
 **Said.** The bar under the top bar, « hors ligne », « 2 en attente → »: cameras, not pieces, and the
 way to the page; where nothing is kept, no network brings its code: « vos contributions » at once.

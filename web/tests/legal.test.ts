@@ -279,6 +279,8 @@ test("what a kept commune leaves on the device, and what erases it: in every sta
   const plain = (k: string) => FR[k].replaceAll("\u00a0", " ");
   const said = plain("legal.privacy.device.5");
   for (const k of ["go.horsligne.remove", "go.horsligne.title"]) assert.ok(said.includes(plain(k)), k);
+  // A copy is brought in line at each visit with network (offline/keep.ts agree), not between two.
+  assert.match(said, /peut encore montrer une caméra retirée de la carte depuis votre dernière visite avec réseau/);
 });
 
 test("the profile's sentences: each camera opens at its place, the plan places or counts them", () => {

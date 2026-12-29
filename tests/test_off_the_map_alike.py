@@ -76,6 +76,9 @@ class World:
             fc = ok(self.client.get("/api/proposals", params={"bbox": box}, headers=h))
             out[f"{who} proposals in view"] = [
                 f for f in fc["features"] if f["properties"]["c"] == self.camera]  # fmt: skip
+            shown = self.client.get("/api/area/shown", params={"insee": "97411", "bbox": box})
+            out[f"{who} shown to a kept copy"] = self.camera in ok(shown)["cameras"].get(
+                self.camera[-1], [])  # fmt: skip
             recent = self.client.get("/api/cameras/recent", headers=h)
             out[f"{who} recent"] = self.camera in recent.text
         out["live"] = json.dumps(drawn(self.client, self.at).get(self.camera)).replace(
