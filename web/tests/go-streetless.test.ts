@@ -60,27 +60,29 @@ const LANES: LanesFile = {
   areas: ["14001"],
   a: [0, -1],
   l: [
-    [1, 0, [0, 1], 200_000, 4_900_000, 10, 0, 0, 10],
-    [3, 1, [1], 5, 5, 1, 1],
-    [2, 2, [0], -5, -5, 3, 0],
+    [0, [1, 6], 200_000, 4_900_000, 10, 0, 0, 10],
+    [1, [7], 0, 0, 1, 1],
+    [2, [2], 5, 5, 3, 0],
   ],
 };
 
-test("a way the map does not measure is drawn while one camera that films it is", () => {
+test("a way the map does not measure is drawn while one camera that films it is, at its level", () => {
   const all = lanesOf(LANES);
   assert.deepEqual(all[0].line, [[2, 49], [2.0001, 49], [2.0001, 49.0001]]);
-  assert.deepEqual([all[1].line[0], all[1].c, all[0].c], [[2.00005, 49.00005], "minor", undefined]);
-  assert.deepEqual(all[0].cameras, [{ id: "n30", n: 2, area: "14001" }, { id: "n40", n: 3, area: null }]);
+  // Each piece from the end of the one before.
+  assert.deepEqual([all[1].line, all[1].c, all[0].c], [[[2.0001, 49.0001], [2.00011, 49.00011]], "minor", undefined]);
+  const [n30, n40] = [{ id: "n30", n: 2, area: "14001" }, { id: "n40", n: 3, area: null }];
+  assert.deepEqual(all[0].cameras, [{ of: n30, lv: 1 }, { of: n40, lv: 2 }]);
   const shown = (...a: Parameters<typeof lanesShown> extends [unknown, ...infer R] ? R : never) =>
-    lanesShown(all, ...a).map((l) => all.indexOf(l));
+    lanesShown(all, ...a).map((l) => [all.findIndex((o) => o.line === l.line), l.lv]);
   const none = new Set<string>();
   const every = { est: 1, keeps: null };
-  assert.deepEqual(shown(every, none, []), [0, 1, 2]);
-  // One of the two that film the first removed or moved: the other still does.
-  assert.deepEqual(shown(every, new Set(["n40"]), []), [0, 2]);
+  assert.deepEqual(shown(every, none, []), [[0, 2], [1, 3], [2, 2]]);
+  // One of the two that film the first removed or moved: the other still does, at its own level.
+  assert.deepEqual(shown(every, new Set(["n40"]), []), [[0, 1], [2, 2]]);
   assert.deepEqual(shown(every, new Set(["n30", "n40"]), []), []);
-  assert.deepEqual(shown(every, none, ["14001"]), [0, 2]);
-  assert.deepEqual(shown({ est: 1, keeps: (c) => c.n === 3 }, none, []), [0, 1]);
+  assert.deepEqual(shown(every, none, ["14001"]), [[0, 1], [2, 2]]);
+  assert.deepEqual(shown({ est: 1, keeps: (c) => c.n === 3 }, none, []), [[0, 2], [1, 3]]);
 });
 
 test("the files of lanes asked for: those whose ways may be in view", () => {

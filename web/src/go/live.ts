@@ -30,8 +30,8 @@ export type LiveProps = {
   from?: [number, number];
   /** Its field as the tiles draw one: polygons with `lv` (1-3), `b` (the estimate), `r`. */
   bands?: GeoJSON.FeatureCollection;
-  /** From afar (`points=1`), its field simplified: [estimate, level, a polygon's rings]. None from
-   * an API of before 2026-12-29. */
+  /** From afar (`points=1`), its field simplified: [estimate, level, a polygon's rings]. Empty,
+   * at any zoom: outdoors, it films nothing. None indoors, nor from an API of before 2026-12-29. */
   far?: [number, number, [number, number][][]][];
 };
 export type LiveFeature = { at: [number, number]; p: LiveProps };

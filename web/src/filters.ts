@@ -24,6 +24,7 @@ import { AdvancedFilters, type FilterMeta } from "./advanced";
 import { setAreaFilter } from "./areafilter";
 import { type CameraProps, type Cameras, inside, mercator, readCameras } from "./cameratable";
 import { type Focus, type LabelRoom, NO_POINTS, reachLabelPoints } from "./focus";
+import { type Box, meets } from "./go/filmed";
 import { FAR_STREETS, type Field, FilmedStreets, LIVE_STREETS, piecesOf } from "./go/filmedstreets";
 import { drawKept, keptAt, leftOf, paintKept } from "./go/filtres/points";
 import { franceUnder } from "./go/france";
@@ -193,8 +194,6 @@ export type MyCamera = { id: string; at: [number, number] | null };
 /** « État de la fiche » (punk, mockup 20a): what a key hides when released. */
 type SheetState = "maybe_gone" | "pending";
 const MAYBE_GONE_BIT = 4;
-/** The basemap has a town's streets from here: below, none in a field may be one not told yet. */
-const ROADS_WHOLE = 12;
 const maybeGone = (fl: number) => Math.floor(fl / MAYBE_GONE_BIT) % 2 === 1;
 
 /** The filters of a map (main.ts makes one per map): a screen reaches them by its map. */
@@ -258,6 +257,11 @@ export class FilterPanel {
     });
     map.on("idle", () => this.render());
     map.on("zoomend", () => this.render());
+    // A field that comes into view has its streets with it, before the map rests: once a frame,
+    // and only when the cameras in view are others.
+    map.on("move", () => {
+      if (this.keyOfSeen() !== this.sinceKey) this.drawSince();
+    });
   }
 
   /** A drawing told at each render, until the returned function is called. */
@@ -761,11 +765,10 @@ export class FilterPanel {
     const b = z >= CITY_FADE[1] ? m.getBounds() : null;
     const opIds = new Set(this.adv.operatorIds());
     const drawn = z < DETAIL_MIN ? drawnFar(m) : () => true;
-    const here = !b
-      ? []
-      : liveFields().filter(
-          (f) => f.bands.length && b.contains(f.at) && drawn(f.at) && this.passes(f.props, opIds),
-        );
+    const here = b
+      ? this.sinceSeen().filter((f) => drawn(f.at) && this.passes(f.props, opIds))
+      : [];
+    this.sinceKey = this.keyOfSeen();
     const levels = here.flatMap((f) =>
       FIELD_LEVELS.map((lv) => ({
         id: f.props.id,
@@ -773,12 +776,12 @@ export class FilterPanel {
         bands: f.bands.filter((x) => x.properties?.lv === lv && x.properties.b === this.est),
       })).filter((x) => x.bands.length),
     );
-    if (!this.since && !levels.length) return;
+    if (!this.since && !here.length) return;
     this.since ??= new FilmedStreets(m, LIVE_STREETS, () => this.drawBare());
     this.since.drawAll(
       levels.map(({ id, lv, bands }): Field => ({ id, lv, pieces: piecesOf(bands) })),
     );
-    this.bare = here.map((f) => ({ id: f.props.id, at: f.at }));
+    this.bare = here.map((f) => ({ id: f.props.id, at: f.at, empty: f.empty }));
     this.drawBare();
     // In focus as the build's others are (focusedPortionColour).
     const colours = [
@@ -795,13 +798,25 @@ export class FilterPanel {
   }
 
   /** Those whose field meets no way: a dot, below the cameras' own zoom. */
-  private bare: { id: string; at: [number, number] }[] = [];
+  private bare: { id: string; at: [number, number]; empty: boolean }[] = [];
   private drawBare(): void {
-    const none = this.map.getZoom() < ROADS_WHOLE ? [] : this.bare;
     bareCameras(
       this.map,
-      none.filter(({ id }) => this.since?.missed(id)),
+      this.bare.filter(({ id, empty }) => empty || this.since?.missed(id)),
     );
+  }
+
+  /** The living layer's cameras whose field, or whose place, is in view. */
+  private sinceSeen(): ReturnType<typeof liveFields> {
+    const b = this.map.getBounds();
+    const view: Box = [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()];
+    return liveFields().filter((f) => (f.bands.length || f.empty) && meets(f.box, view));
+  }
+  private sinceKey = "";
+  private keyOfSeen(): string {
+    const z = this.map.getZoom();
+    if (z < CITY_FADE[1]) return "";
+    return `${z < DETAIL_MIN} ${this.sinceSeen().map((f) => f.props.id)}`;
   }
 
   /** Colour breaks of one kind of area: on the high end of its "between X % and Y %",

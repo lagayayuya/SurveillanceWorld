@@ -30,6 +30,10 @@ export const LIVE_STREETS = "live-streets";
 /** The same below the cameras' own zoom, as thin as the build's own are there (tiles.py). */
 export const FAR_STREETS = "live-streets-far";
 const PORTIONS = "portions";
+/** The fields whose streets are kept once out of view. */
+const KEPT = 300;
+/** The basemap has every way from here; farther out some are missing, and nothing says so. */
+const ROADS_WHOLE = 14;
 
 const ROADS = new Set(["highway", "major_road", "minor_road", "path", "other"]);
 /** The sides of a street (rules/streets.yaml not_axis): the tiles have them, closer in. */
@@ -39,12 +43,11 @@ const LANES = new Set(["driveway", "parking_aisle", "drive-through"]);
 const CLOSED = new Set(["private", "no"]);
 
 type Props = Record<string, unknown> | null;
-const seen = (p: Props): p is Record<string, unknown> =>
-  !!p &&
-  ROADS.has(String(p.kind)) &&
-  !p.is_tunnel &&
-  !SIDES.has(String(p.service)) &&
-  !SIDES.has(String(p.kind_detail));
+const inOpen = (p: Props): p is Record<string, unknown> =>
+  !!p && ROADS.has(String(p.kind)) && !p.is_tunnel;
+const isSide = (p: Record<string, unknown>): boolean =>
+  SIDES.has(String(p.service)) || SIDES.has(String(p.kind_detail));
+const seen = (p: Props): p is Record<string, unknown> => inOpen(p) && !isSide(p);
 const isLane = (p: Record<string, unknown>): boolean =>
   LANES.has(String(p.service)) || LANES.has(String(p.kind_detail)) || CLOSED.has(String(p.access));
 
@@ -62,6 +65,8 @@ export const roadClass = (p: Props): { c?: string } | null =>
  * has the build's cameras'). */
 export const laneClass = (p: Props): { c?: string } | null =>
   seen(p) && isLane(p) ? widthOf(p) : null;
+/** A pavement or a crossing. */
+export const sideClass = (p: Props): { c?: string } | null => (inOpen(p) && isSide(p) ? {} : null);
 
 /** The polygons of a field's features, their rings as filmed.ts reads them; `by`: moved so. */
 export function piecesOf(
@@ -79,6 +84,35 @@ export function piecesOf(
   );
 }
 
+const outer = ({ pieces }: Field): [number, number][] => pieces.flatMap((rings) => rings[0]);
+/** The same place, simplified or not (lacarte.api.live FAR_M), degrees. */
+const NEAR = 1.5e-4;
+const sameBox = (a: Box, b: Box): boolean => a.every((v, i) => Math.abs(v - b[i]) < NEAR);
+
+/** What a field covers of `segments`. */
+const cut = (field: Field, segments: Segment[]): GeoJSON.Feature[] =>
+  segments.flatMap((s) =>
+    filmedParts(s.line, field.pieces).map(
+      (coordinates): GeoJSON.Feature => ({
+        type: "Feature",
+        geometry: { type: "LineString", coordinates },
+        properties: {
+          ...(field.id ? { id: field.id } : {}),
+          ...(s.c ? { c: s.c } : {}),
+          ...(field.lv ? { lv: field.lv } : {}),
+        },
+      }),
+    ),
+  );
+const lengthOf = (features: GeoJSON.Feature[]): number =>
+  features.reduce((sum, { geometry }) => {
+    const { coordinates: at } = geometry as GeoJSON.LineString;
+    return at.reduce(
+      (n, [x, y], i) => (i ? n + Math.hypot(x - at[i - 1][0], y - at[i - 1][1]) : n),
+      sum,
+    );
+  }, 0);
+
 /** A field told apart from what it was before a move or another shape. */
 const keyOf = ({ id, lv, pieces }: Field): string =>
   `${id} ${lv} ${pieces.map((rings) => `${rings[0].length} ${rings[0][0]} ${rings[0][1]}`)}`;
@@ -92,6 +126,8 @@ export class FilmedStreets {
   private roads: Segment[] = [];
   /** Its ways that are no street: the tiles have none of them. */
   private lanes: Segment[] = [];
+  /** The sides of its streets, for a camera that films nothing else. */
+  private sides: Segment[] = [];
   /** The streets' tiles are not all there: what a field meets may change. */
   private waits = false;
   /** A field takes the basemap's roads: those that come later matter. */
@@ -105,10 +141,14 @@ export class FilmedStreets {
   private fields: Field[] = [];
   private drawn = "";
   private late = 0;
-  /** Each field's streets, as last drawn. */
-  private kept = new Map<string, GeoJSON.Feature[]>();
-  /** The segments changed since: `kept` is to be worked out again. */
-  private stale = true;
+  /** Each field's streets as last worked out: from which reading of the segments, and whether all
+   * of them were there. */
+  private kept = new Map<string, { of: number; whole: boolean; features: GeoJSON.Feature[] }>();
+  private reading = 0;
+  /** Some tiles were on their way at the last drawing: what is missing may still come. */
+  private unsure = true;
+  /** Whether each camera's field met no way, where it was, once every way could be seen. */
+  private verdicts = new Map<string, { box: Box; none: boolean }>();
   private told: () => void;
 
   private map: MlMap;
@@ -178,8 +218,8 @@ export class FilmedStreets {
     this.fields = fields;
     this.leans = false;
     this.waits = !this.map.isSourceLoaded("streets");
+    this.unsure = this.waits || !this.map.isSourceLoaded("protomaps") || this.map.isMoving();
     const features = fields.length ? this.inside(fields) : [];
-    this.stale = this.waits;
     const said = JSON.stringify(features);
     if (said === this.drawn) return;
     this.drawn = said;
@@ -189,38 +229,64 @@ export class FilmedStreets {
     });
   }
 
-  /** The camera `id` was drawn, and its field meets no street the page has. */
+  /** The camera `id` was drawn, and its field meets no way: said only once every way was there to be
+   * met (the basemap has them all from ROADS_WHOLE), then remembered farther out. */
   missed(id: string): boolean {
     const own = this.fields.filter((f) => f.id === id);
-    return own.length > 0 && own.every((f) => !this.kept.get(keyOf(f))?.length);
+    const said = this.verdicts.get(id);
+    return (
+      !!said?.none &&
+      own.length > 0 &&
+      sameBox(said.box, boxOf(own.flatMap(outer))) &&
+      own.every((f) => !this.kept.get(keyOf(f))?.features.length)
+    );
   }
 
   private inside(fields: Field[]): GeoJSON.Feature[] {
-    const outer = ({ pieces }: Field) => pieces.flatMap((rings) => rings[0]);
     this.near(boxOf(fields.flatMap(outer)));
-    const before = this.kept;
-    this.kept = new Map();
-    const cut = (field: Field, segments: Segment[]) =>
-      segments.flatMap((s) =>
-        filmedParts(s.line, field.pieces).map(
-          (coordinates): GeoJSON.Feature => ({
-            type: "Feature",
-            geometry: { type: "LineString", coordinates },
-            properties: {
-              ...(field.id ? { id: field.id } : {}),
-              ...(s.c ? { c: s.c } : {}),
-              ...(field.lv ? { lv: field.lv } : {}),
-            },
-          }),
-        ),
+    const out = new Map<Field, GeoJSON.Feature[]>();
+    for (const field of fields)
+      out.set(
+        field,
+        this.worked(field, () => this.around(boxOf(outer(field)))),
       );
-    return fields.flatMap((field) => {
-      const was = before.get(keyOf(field));
-      const stays = was && (!this.stale || (this.waits && was.length));
-      const now = stays ? was : cut(field, this.around(boxOf(outer(field))));
-      this.kept.set(keyOf(field), now);
-      return now;
-    });
+    // By camera: the sides of the streets for one that meets nothing else, and what that says.
+    const cameras = new Map<string, Field[]>();
+    for (const f of fields)
+      if (f.id !== undefined) cameras.set(f.id, [...(cameras.get(f.id) ?? []), f]);
+    for (const [id, own] of cameras) {
+      const some = () => own.some((f) => out.get(f)?.length);
+      if (!some() && !this.unsure)
+        for (const f of own) {
+          const box = boxOf(outer(f));
+          const features = cut(
+            f,
+            this.sides.filter((s) => meets(s.box, box)),
+          );
+          out.set(f, features);
+          this.kept.set(keyOf(f), { of: this.reading, whole: true, features });
+        }
+      if (some()) this.verdicts.delete(id);
+      else if (!this.unsure && this.map.getZoom() >= ROADS_WHOLE)
+        this.verdicts.set(id, { box: boxOf(own.flatMap(outer)), none: true });
+    }
+    // Those out of view are kept, for when they come back; not every place a camera was dragged to.
+    const now = new Set(fields.map(keyOf));
+    for (const key of [...this.kept.keys()].slice(0, Math.max(0, this.kept.size - KEPT)))
+      if (!now.has(key)) this.kept.delete(key);
+    return [...out.values()].flat();
+  }
+
+  /** A field's streets: those worked out already, unless the segments changed since; while tiles are
+   * on their way, only what adds to it. */
+  private worked(field: Field, around: () => Segment[]): GeoJSON.Feature[] {
+    const was = this.kept.get(keyOf(field));
+    if (was?.whole && was.of === this.reading) return was.features;
+    const now = cut(field, around());
+    const features =
+      was && this.unsure && lengthOf(now) <= lengthOf(was.features) ? was.features : now;
+    this.kept.set(keyOf(field), { of: this.reading, whole: !this.unsure, features });
+    return features;
   }
 
   /** The segments a field may cross: the tiles', or the basemap's roads where they have none, or
@@ -252,16 +318,18 @@ export class FilmedStreets {
 
   /** The segments around `read` the tiles in view have, added to those already read, or `anew`. */
   private gather(read: Box, anew: boolean): void {
-    this.stale = true;
+    this.reading++;
     if (anew) {
       this.seen.clear();
       this.segments = [];
       this.roads = [];
       this.lanes = [];
+      this.sides = [];
     }
     this.take(read, "streets", "edges", this.segments, (p) => (p?.c ? { c: String(p.c) } : {}));
     this.take(read, "protomaps", "roads", this.roads, roadClass);
     this.take(read, "protomaps", "roads", this.lanes, laneClass);
+    this.take(read, "protomaps", "roads", this.sides, sideClass);
   }
 
   private take(
@@ -310,7 +378,7 @@ export class FilmedStreets {
     if (part[0] >= part[2] || part[1] >= part[3]) return;
     const level = this.tileLevel();
     const same = this.part && level === this.level;
-    if (same && within(part, this.part as Box) && !this.waits) return;
+    if (same && within(part, this.part as Box) && !this.unsure) return;
     this.part = part;
     this.level = level;
     this.gather(read, !same);
@@ -320,7 +388,8 @@ export class FilmedStreets {
 
   /** Tiles that came since: their segments are read, and what is drawn drawn again. */
   private tiles = (e: MapSourceDataEvent): void => {
-    if (e.sourceId !== "streets" && !(e.sourceId === "protomaps" && this.leans)) return;
+    if (e.sourceId !== "streets" && !(e.sourceId === "protomaps" && (this.leans || this.unsure)))
+      return;
     if (!(e as { tile?: unknown }).tile) return;
     // Not at each tile, nor only after the last one: they come for a second and more.
     if (this.late) return;

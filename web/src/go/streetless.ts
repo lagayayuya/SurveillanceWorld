@@ -235,12 +235,15 @@ function add(map: MlMap): void {
   map.on("mouseleave", ALONE, cursor(""));
 }
 
-/** The levels', or under a filter the colour of what it keeps; with a camera in focus, its own
- * streets' and the others dimmed (layers.ts focusedPortionColour). */
+/** The levels', or under a filter the colour of what it keeps; from the cameras' own zoom, with one
+ * in focus, its own streets' and the others dimmed (layers.ts focusedPortionColour). */
 function colour(): string | ExpressionSpecification {
-  if (asked.focus == null) return asked.keeps ? palette().kept : levelColour();
   const p = palette();
-  return ["case", ["boolean", ["get", "own"], false], p.focusStreet, p.level[0]];
+  const all = asked.keeps ? p.kept : levelColour();
+  const own = ["case", ["boolean", ["get", "own"], false], p.focusStreet, p.level[0]];
+  // Always a step on the zoom (layers.ts portionColour).
+  const one = asked.focus == null ? all : own;
+  return ["step", ["zoom"], all, DETAIL_MIN, one] as unknown as ExpressionSpecification;
 }
 
 const line = (coordinates: [number, number][], properties: object): GeoJSON.Feature => ({
@@ -302,13 +305,14 @@ function drawOwn(map: MlMap, own: Camera[]): void {
   });
 }
 
-/** The pieces of way that a camera drawn films: not gone, in the open commune, kept. */
+/** The pieces of way that a camera drawn films (not gone, in the open commune, kept), at the best
+ * level of those alone. */
 export function lanesShown(
   all: readonly Lane[],
   { keeps }: Asked,
   gone: ReadonlySet<string>,
   units: readonly string[],
-): Lane[] {
+): (Lane & { lv: number })[] {
   const shown = new Map<LaneCamera, boolean>();
   const drawn = (c: LaneCamera): boolean => {
     let yes = shown.get(c);
@@ -321,7 +325,10 @@ export function lanesShown(
     }
     return yes;
   };
-  return all.filter((l) => l.cameras.some(drawn));
+  return all.flatMap((l) => {
+    const lv = Math.max(0, ...l.cameras.filter((c) => drawn(c.of)).map((c) => c.lv));
+    return lv ? [{ ...l, lv }] : [];
+  });
 }
 
 function drawLanes(map: MlMap, none: boolean, units: readonly string[]): void {
@@ -330,14 +337,14 @@ function drawLanes(map: MlMap, none: boolean, units: readonly string[]): void {
     .flatMap(([, l]) => lanesShown(l, asked, gone, units))
     .filter((l) => pointKept(l.line[0]));
   // A piece is in the file of each of its cameras' départements.
-  const seen = new Map(all.map((l) => [`${l.lv} ${l.line[0]} ${l.line.at(-1)}`, l]));
+  const seen = new Map(all.map((l) => [`${l.lv} ${l.line[0]} ${l.line[1]} ${l.line.at(-1)}`, l]));
   const key = `${asked.focus} ${[...seen.keys()]}`;
   if (key === drawnLanes) return;
   drawnLanes = key;
   (map.getSource(LANES) as GeoJSONSource).setData({
     type: "FeatureCollection",
     features: [...seen.values()].map(({ lv, c, cameras, line: at }) =>
-      line(at, { lv, ...(c ? { c } : {}), own: cameras.some((o) => o.n === asked.focus) }),
+      line(at, { lv, ...(c ? { c } : {}), own: cameras.some((o) => o.of.n === asked.focus) }),
     ),
   });
 }

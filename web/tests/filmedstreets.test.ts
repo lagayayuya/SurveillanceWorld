@@ -14,15 +14,16 @@ function fakeMap() {
   let at = 0;
   const heard = new Map<string, (() => void)[]>();
   const drawn = { features: [] as GeoJSON.Feature[], sets: 0, reads: 0 };
-  /** The streets' tiles have none here (« bare »), or are still on their way; `lane`: the basemap's
-   * road is a car park's. */
-  const world = { bare: false, loaded: true, zoom: 15, lane: false };
+  /** The streets' tiles have none here (« bare »), or are still on their way; `way`: what the
+   * basemap's road is. */
+  const world = { bare: false, loaded: true, zoom: 15, way: "residential", moving: false };
   const tile = (x: number) => Math.floor(x / 0.01);
   const at0 = (t: number, share: number): [number, number] => [(t + share) * 0.01, 0];
   return {
     drawn,
     world,
     isSourceLoaded: () => world.loaded,
+    isMoving: () => world.moving,
     getZoom: () => world.zoom,
     getSource: () => ({
       maxzoom: 16,
@@ -46,7 +47,7 @@ function fakeMap() {
       getNorth: () => 0.004,
     }),
     querySourceFeatures: (source: string) => {
-      const road = { kind: "minor_road", kind_detail: world.lane ? "parking_aisle" : "residential" };
+      const road = { kind: "minor_road", kind_detail: world.way };
       const line = [
         [0, 0.0002],
         [0.01, 0.0002],
@@ -225,14 +226,64 @@ test("what is drawn stays while the tiles of another level come", () => {
   assert.equal(m.drawn.features.length, 3, "the halves and the sidewalk of z16");
 });
 
-test("a field that meets no street says so", () => {
+/** A field on no way at all. */
+const aside = (id: string) => ({
+  pieces: field(0.005, 0.00001).map((rings) =>
+    rings.map((ring) => ring.map(([x, y]): [number, number] => [x, y + 0.001])),
+  ),
+  lv: 1,
+  id,
+});
+
+test("no way in a field is said once every way could be met, then remembered farther out", () => {
   const m = fakeMap();
   const s = streets(m);
   m.go(0.005);
-  const [[ring]] = field(0.005, 0.00001);
-  s.drawAll([{ pieces: [[ring.map(([x, y]) => [x, y + 0.001])] as Pieces[number]], lv: 1, id: "c1" }]);
+  // Tiles on their way, then a map that moves, then a basemap without its small ways.
+  for (const now of [{ loaded: false }, { moving: true }, { zoom: 13 }]) {
+    Object.assign(m.world, { loaded: true, moving: false, zoom: 15 }, now);
+    s.drawAll([aside("c1")]);
+    assert.equal(s.missed("c1"), false, JSON.stringify(now));
+  }
+  Object.assign(m.world, { zoom: 15 });
+  m.rest();
   assert.equal(s.missed("c1"), true);
   assert.equal(s.missed("c2"), false);
+  Object.assign(m.world, { loaded: false, zoom: 12 });
+  s.drawAll([aside("c1")]);
+  assert.equal(s.missed("c1"), true, "remembered");
+  // Moved: nothing is known of where it is now.
+  s.drawAll([{ ...aside("c1"), pieces: field(0.005, 0.00002) }]);
+  assert.equal(s.missed("c1"), false);
+});
+
+test("a pavement is a way, for a camera that films nothing else", () => {
+  const m = fakeMap();
+  const s = streets(m);
+  Object.assign(m.world, { bare: true, way: "sidewalk" });
+  m.go(0.005);
+  s.drawAll([{ pieces: field(0.005), lv: 1, id: "c1" }]);
+  assert.equal(m.drawn.features.length, 1);
+  assert.equal(s.missed("c1"), false);
+  // Beside a street, the street alone.
+  m.world.bare = false;
+  m.go(0.025);
+  s.drawAll([{ pieces: field(0.025), lv: 1, id: "c2" }]);
+  assert.deepEqual(m.drawn.features.map(ours), [true]);
+});
+
+test("a field back in view while the map moves has its streets at once", () => {
+  const m = fakeMap();
+  const s = streets(m);
+  m.go(0.005);
+  const one = { pieces: field(0.005), lv: 1, id: "c1" };
+  s.drawAll([one]);
+  s.drawAll([]);
+  assert.equal(m.drawn.features.length, 0);
+  // Its tiles are not there again yet.
+  Object.assign(m.world, { bare: true, loaded: false, moving: true, way: "none" });
+  s.drawAll([one]);
+  assert.deepEqual(m.drawn.features.map(ours), [true]);
 });
 
 test("the basemap's roads that are streets, by their width class", () => {
@@ -268,7 +319,7 @@ test("those the map does not measure: a car park's aisle, a private road", () =>
 test("a way the map does not measure is coloured beside its streets, and alone", () => {
   const m = fakeMap();
   const s = streets(m);
-  m.world.lane = true;
+  m.world.way = "parking_aisle";
   m.go(0.005);
   s.drawAll([{ pieces: field(0.005), lv: 1, id: "c1" }]);
   assert.deepEqual(m.drawn.features.map(ours), [true, false]);

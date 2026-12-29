@@ -27,6 +27,8 @@ import type { CameraProps } from "../cameratable";
 import { loadConfig } from "../config";
 import { CITY_FADE } from "../layers";
 import { call } from "../participate/api";
+import { type Box, boxOf } from "./filmed";
+import { piecesOf } from "./filmedstreets";
 import {
   drawn,
   farBands,
@@ -397,17 +399,30 @@ export const liveSince = (): SinceBuild => since;
 export const onLiveSince = (l: () => void): void => void told.add(l);
 
 let current: LiveLayers | null = null;
-/** The cameras of the living layer with a field, seen or not: whole, or as told from afar. */
-export const liveFields = (): {
+type LiveField = {
   at: [number, number];
   props: CameraProps & { id: string };
   bands: GeoJSON.Feature[];
-}[] =>
-  [...(current?.client.state.values() ?? [])].flatMap((f) =>
-    f.p.removed
-      ? []
-      : [{ at: f.at, props: liveProps(f), bands: f.p.bands?.features ?? farBands(f) }],
-  );
+  /** Where it films; its place alone when nowhere. */
+  box: Box;
+  /** Outdoors, and it films nothing. */
+  empty: boolean;
+};
+const fields = new WeakMap<LiveFeature["p"], LiveField>();
+/** The cameras of the living layer and their fields, seen or not: whole, or as told from afar. */
+export const liveFields = (): LiveField[] =>
+  [...(current?.client.state.values() ?? [])].flatMap((f) => {
+    if (f.p.removed) return [];
+    let one = fields.get(f.p);
+    if (one?.at !== f.at) {
+      const bands = f.p.bands?.features ?? farBands(f);
+      const box = boxOf([f.at, ...piecesOf(bands).flatMap((rings) => rings[0])]);
+      const empty = Array.isArray(f.p.far) && !f.p.far.length;
+      one = { at: f.at, props: liveProps(f), bands, box, empty };
+      fields.set(f.p, one);
+    }
+    return [one];
+  });
 
 /** The living layer on `map`, made once (main.ts, at start). */
 export function attachLive(map: MlMap, minZoom: number): LiveLayers {

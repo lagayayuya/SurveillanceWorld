@@ -15,18 +15,18 @@ export type LanesFile = {
   id: (number | string)[];
   areas: string[];
   a: number[];
-  /** Level, class, cameras, then the points: from the piece's before, then each from the
-   * one before, in 1/scale of a degree. */
-  l: [number, number, number[], ...number[]][];
+  /** Class, cameras (4 × its rank + its level there), then the points, each from the one before,
+   * the first from the last of the piece before, in 1/scale of a degree. */
+  l: [number, number[], ...number[]][];
 };
 /** Where a file's ways lie: west, south, east, north. */
 export type Around = [number, number, number, number];
 export type LaneCamera = { id: string; n: number; area: string | null };
 export type Lane = {
-  lv: number;
   /** The width class (streetwidth.ts), none for the narrowest. */
   c?: string;
-  cameras: LaneCamera[];
+  /** Those that film all of it, each at its level (1 to 3). */
+  cameras: { of: LaneCamera; lv: number }[];
   line: [number, number][];
 };
 /** lacarte_jeu.lanes CLASSES. */
@@ -39,17 +39,15 @@ export function lanesOf(f: LanesFile): Lane[] {
     return { id, n, area: f.areas[f.a[i]] ?? null };
   });
   let [x, y] = [0, 0];
-  return f.l.map(([lv, c, who, ...moves]) => {
-    x += moves[0];
-    y += moves[1];
-    let [px, py] = [x, y];
-    const line: [number, number][] = [[px / f.scale, py / f.scale]];
-    for (let k = 2; k + 1 < moves.length; k += 2) {
-      px += moves[k];
-      py += moves[k + 1];
-      line.push([px / f.scale, py / f.scale]);
+  return f.l.map(([c, who, ...moves]) => {
+    const line: [number, number][] = [];
+    for (let k = 0; k + 1 < moves.length; k += 2) {
+      x += moves[k];
+      y += moves[k + 1];
+      line.push([x / f.scale, y / f.scale]);
     }
-    return { lv, ...(c ? { c: CLASSES[c] } : {}), cameras: who.map((i) => cameras[i]), line };
+    const films = who.map((w) => ({ of: cameras[Math.floor(w / 4)], lv: w % 4 }));
+    return { ...(c ? { c: CLASSES[c] } : {}), cameras: films, line };
   });
 }
 
