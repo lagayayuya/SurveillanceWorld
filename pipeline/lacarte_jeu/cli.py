@@ -15,7 +15,9 @@
   DIR/places/positions.json (lacarte_jeu.positions), and the country as the map draws it from
   afar, its communes' classes, its départements and its towns, as DIR/places/france.json and
   france-public.json, its land border as border.json (lacarte_jeu.france), and the cameras that
-  colour no street of the map, as DIR/places/streetless.json (lacarte_jeu.streetless).
+  colour no street of the map, as DIR/places/streetless.json (lacarte_jeu.streetless), and what is
+  filmed of the ways it does not measure, as DIR/places/<département>-lanes(-prudent).json
+  (lacarte_jeu.lanes).
 - `rules-json [--check]`: web/src/go/game/rules.json, the browser's copy of rules/game.yaml
   and rules/names.yaml; `--check` fails when it differs.
 """
@@ -46,8 +48,10 @@ def rules_json(check: bool) -> int:
 def tables(
     region: str, build: Path | None, out: Path | None, places_source: Path | None = None
 ) -> int:
+    import pandas as pd
+
     from lacarte import regions
-    from lacarte_jeu import france, outlines, positions, postcodes, streetless
+    from lacarte_jeu import france, lanes, outlines, positions, postcodes, streetless
     from lacarte_jeu import tables as t
 
     build_dir = build or regions.load(region).build_dir
@@ -78,9 +82,15 @@ def tables(
     print("france: " + ", ".join(f"{name} {n:,} bytes" for name, n in sizes.items()))
     r = regions.load(region)
     parts = [p.build_dir for p in regions.parts(r)] if build is None else []
+    parts = parts or [build_dir]
+    areas = pd.read_parquet(build_dir / "areas.parquet", columns=["code", "dep"])
+    beside = lanes.write_lanes(
+        build_dir, result["build_id"], out or build_dir / "jeu", parts, index["communes"],
+        dict(zip(areas.code, areas.dep, strict=True)))  # fmt: skip
+    print(f"lanes: {len(beside.boxes)} départements, {beside.size:,} bytes")
     size = streetless.write_streetless(
-        build_dir, result["build_id"], out or build_dir / "jeu", parts or [build_dir],
-        index["communes"])  # fmt: skip
+        build_dir, result["build_id"], out or build_dir / "jeu", parts,
+        index["communes"], beside)  # fmt: skip
     print("streetless: " + (f"{size:,} bytes" if size else "no filmed portions, not written"))
     if not source.exists():
         print(f"places: no {source}, the panels' files are not written")

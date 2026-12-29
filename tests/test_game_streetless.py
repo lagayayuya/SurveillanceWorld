@@ -1,4 +1,5 @@
-"""The cameras that colour no street of the map (lacarte_jeu.streetless): places/streetless.json."""
+"""What the cameras film that the tiles do not hold: places/streetless.json
+(lacarte_jeu.streetless), and places/<département>-lanes.json (lacarte_jeu.lanes)."""
 
 import json
 
@@ -8,10 +9,10 @@ import pandas as pd
 import pytest
 from pmtiles.tile import Compression, TileType, zxy_to_tileid
 from pmtiles.writer import Writer
-from shapely import LineString, Point
+from shapely import LineString, Point, Polygon
 
 from lacarte import tiles
-from lacarte_jeu import streetless
+from lacarte_jeu import lanes, streetless
 
 BUILD_ID = "ci-test-1"
 #  n1 colours an axis in both estimates, n2 in « Prudent » alone, n3 a footpath beside a road
@@ -103,15 +104,50 @@ def write_tiles(root, portions):
         )
 
 
-def part(root, cameras, portions, axis=(True, False), drawn=True):
-    """`portions`: (segment, band, cameras) or, its line said, a fourth."""
+def square(x, half, y=6_800_000):
+    return Polygon(
+        [(x - half, y - half), (x + half, y - half), (x + half, y + half), (x - half, y + half)]
+    )
+
+
+def field(camera, shape, bands=(1, 2), level="detection"):
+    return [(camera, band, level, shape) for band in bands]
+
+
+def part(
+    root, cameras, portions, axis=(True, False), drawn=True, fields=None, levels=None, ways=()
+):
+    """`portions`: (segment, band, cameras) or, its line said, a fourth; their level 1, or that of
+    `levels` by rank. `ways`: (id, tags, line), those the map measures (a segment's
+    rank) or not. `fields`: 40 m around each camera in both estimates, when not given."""
     root.mkdir()
-    pd.DataFrame({"axis": list(axis)}).to_parquet(root / "edges.parquet")
+    pd.DataFrame({"axis": list(axis), "way_id": range(len(axis))}).to_parquet(
+        root / "edges.parquet"
+    )
+    tags = ("highway", "service", *lanes.UNSEEN)
+    gpd.GeoDataFrame(
+        {"way_id": [w[0] for w in ways]}
+        | {tag: pd.array([w[1].get(tag) for w in ways], dtype="string") for tag in tags},
+        geometry=[w[2] for w in ways],
+        crs=2154,
+    ).to_parquet(root / "ways.parquet")
+    if fields is None:
+        fields = [f for c, x in cameras for f in field(c, square(600_000 + x, 20))]
+    gpd.GeoDataFrame(
+        {
+            "camera_id": [f[0] for f in fields],
+            "band": np.array([f[1] for f in fields], dtype=int),
+            "level": [f[2] for f in fields],
+        },
+        geometry=[f[3] for f in fields],
+        crs=2154,
+    ).to_parquet(root / "bands.parquet")
     portions = [p if len(p) == 4 else (*p, street(p[0], p[1])) for p in portions]
     gpd.GeoDataFrame(
         {
             "e": np.array([p[0] for p in portions], dtype=int),
             "band": np.array([p[1] for p in portions], dtype=int),
+            "level": np.array([(levels or {}).get(i, 1) for i in range(len(portions))], dtype=int),
             "cameras": [p[2] for p in portions],
         },
         geometry=[p[3] for p in portions],
@@ -124,6 +160,7 @@ def part(root, cameras, portions, axis=(True, False), drawn=True):
             "camera_id": [c for c, _ in cameras],
             "is_camera": [c != "n6" for c, _ in cameras],
             "gone": [c == "n5" for c, _ in cameras],
+            "indoor": [c == "n7" for c, _ in cameras],
         },
         geometry=[Point(600_000 + x, 6_800_000) for _, x in cameras],
         crs=2154,
@@ -162,6 +199,176 @@ def test_a_camera_without_a_coloured_street_by_estimate(tmp_path):
         x, y = x + dx, y + dy
         assert x / data["scale"] == pytest.approx(here.geometry[c].x, abs=1 / data["scale"])
         assert y / data["scale"] == pytest.approx(here.geometry[c].y, abs=1 / data["scale"])
+
+
+DOT = [(0, None)]
+
+
+def films(data, estimate):
+    """Each camera's pieces in `estimate` (« s », « p »): (its level, the line in metres), or a
+    dot; read as the browser does."""
+    x = y = 0
+    out = {}
+    fine = data["scale"] * data["fine"]
+    for (c, _, _), dx, dy, some in zip(
+        read(data), data["x"], data["y"], data[estimate], strict=True
+    ):
+        x, y = x + dx, y + dy
+        rows = [
+            LineString(
+                (np.reshape(moves, (-1, 2)).cumsum(axis=0) + np.array([x, y]) * data["fine"]) / fine
+            )
+            for level, *moves in some
+            if level
+        ]
+        said = gpd.GeoSeries(rows, crs=4326).to_crs(2154)
+        out[c] = DOT if some == [[0]] else list(zip([p[0] for p in some], said, strict=True))
+    return out
+
+
+def test_the_ways_its_field_meets_at_their_level_and_nothing_else(tmp_path):
+    """n3's footpath beside a road and n4's street too short for the tiles are drawn, each where it
+    is filmed; what the map draws of n1 already is not said."""
+    footpath, short = street(0, 1), LineString([(600_030, 6_800_204), (600_032, 6_800_204)])
+    portions = [
+        (0, 1, ["n1:0"]),
+        (0, 2, ["n1:0"]),
+        (1, 1, ["n3:1", "n9:1"], footpath),
+        (1, 2, ["n3:1"], footpath),
+        (1, 2, ["n3:1"], street(3, 2)),
+        (0, 1, ["n4:0"], short),
+    ]
+    fields = [
+        *field("n3", square(600_050, 120)),
+        *field("n4", square(600_031, 10, y=6_800_204), bands=(1,)),
+        *field("n4", square(600_031, 10, y=6_800_300), bands=(2,)),
+    ]
+    build = part(tmp_path / "b", CAMERAS[:4], portions, levels={4: 3}, fields=fields)
+    data = streetless.streetless(build, BUILD_ID, [build], {})
+    # n4's piece of 2 m is an axis no tile holds (write_tiles leaves it out).
+    standard, prudent = films(data, "s"), films(data, "p")
+    assert "n1" not in standard
+    assert [w for w, _ in standard["n3"]] == [1]
+    assert standard["n3"][0][1].hausdorff_distance(footpath) < 1.5
+    assert [w for w, _ in prudent["n3"]] == [1, 3]
+    assert prudent["n3"][1][1].hausdorff_distance(street(3, 2)) < 1.5
+    assert [w for w, _ in standard["n4"]] == [1]
+    assert standard["n4"][0][1].hausdorff_distance(short) < 1.5
+    # In « Prudent » its field meets none: a dot.
+    assert prudent["n4"] == DOT
+
+
+def said(data):
+    """A département's pieces: (level, class, cameras, the line in metres)."""
+    x = y = n = at = 0
+    ids = []
+    for code in data["id"]:
+        at += code if isinstance(code, int) else 0
+        ids.append(f"n{at}" if isinstance(code, int) else code)
+    numbers = [n := n + d for d in data["n"]]
+    out = []
+    for level, c, cams, dx, dy, *moves in data["l"]:
+        x, y = x + dx, y + dy
+        points = np.reshape([0, 0, *moves], (-1, 2)).cumsum(axis=0) + [x, y]
+        out.append((level, c, [ids[i] for i in cams], LineString(points / data["scale"])))
+    shapes = gpd.GeoSeries([p[3] for p in out], crs=4326).to_crs(2154)
+    areas = [data["areas"][a] if a >= 0 else None for a in data["a"]]
+    pieces = [(*p[:3], shape) for p, shape in zip(out, shapes, strict=True)]
+    return dict(zip(ids, zip(numbers, areas, strict=True), strict=True)), pieces
+
+
+def write_lanes(build, out, parts=None, communes=COMMUNES):
+    deps = {"14001": "14", "27067": "27"}
+    found = lanes.write_lanes(build, BUILD_ID, out, parts or [build], communes, deps)
+    return found, {
+        p.name: json.loads(p.read_text()) for p in sorted((out / "places").glob("*-lanes*.json"))
+    }
+
+
+def test_the_ways_the_map_does_not_measure_where_a_field_is(tmp_path):
+    """A car park's aisle, cut where the fields cut it, at the highest level reached, for a camera
+    that colours another street too; not the tunnel under it, a street
+    being built, what the map measures, nor what is beside the fields."""
+    y = 6_800_000
+    aisle = LineString([(600_010, y - 90), (600_010, y + 90)])
+    ways = [
+        (70, {"highway": "service", "service": "parking_aisle"}, aisle),
+        (71, {"highway": "service", "tunnel": "yes"}, street(0, 1)),
+        (72, {"highway": "service", "covered": "yes"}, street(0, 1)),
+        (73, {"highway": "service"}, street(9, 1)),
+        (74, {"highway": "construction"}, street(0, 1)),
+        (0, {"highway": "residential"}, street(0, 1)),
+    ]
+    fields = [
+        *field("n1", square(600_010, 30)),
+        *field("n4", square(600_010, 10), bands=(2,), level="recognition"),
+        *field("n2", square(600_010, 60), bands=(0,)),  # « certain »: not shown
+    ]
+    build = part(tmp_path / "b", CAMERAS, PORTIONS, fields=fields, ways=ways)
+    found, files = write_lanes(build, tmp_path / "jeu")
+    names = ["14-lanes.json", "14-lanes-prudent.json"]
+    assert sorted(files) == sorted(names) and files[names[0]]["build_id"] == BUILD_ID
+    (one, standard), (both, prudent) = (said(files[n]) for n in names)
+    assert one == {"n1": (0, "14001")}
+    assert both == {"n1": (0, "14001"), "n4": (3, "14001")}
+    minor = lanes.CLASSES.index("minor")
+    short = [
+        sorted((lv, c, tuple(cams), round(g.length)) for lv, c, cams, g in some)
+        for some in (standard, prudent)
+    ]
+    assert short == [
+        [(1, minor, ("n1",), 60)],
+        [(1, minor, ("n1",), 20), (1, minor, ("n1",), 20), (2, minor, ("n1", "n4"), 20)],
+    ]
+    assert all(g.distance(aisle) < 1.5 for *_, g in standard + prudent)
+    assert found.cameras == {1: {"n1"}, 2: {"n1", "n4"}}
+    west, south, east, north = found.boxes["14"]
+    lon, lat = gpd.GeoSeries([aisle.centroid], crs=2154).to_crs(4326)[0].coords[0]
+    assert west - 0.001 < lon < east + 0.001 and south - 0.001 < lat < north + 0.001
+
+
+def test_the_lanes_by_departement_and_by_part(tmp_path):
+    """A piece is in the file of each of its cameras' départements; a part answers for its own
+    cameras only; a build whose parts lack a file has none, and loses the old ones."""
+    way = [(70, {"highway": "service", "service": "driveway"}, street(0, 1))]
+    fields = [*field("n1", square(600_020, 10)), *field("n2", square(600_020, 10))]
+    one = part(tmp_path / "one", CAMERAS, [], drawn=False, fields=fields, ways=way)
+    two = part(tmp_path / "two", CAMERAS, [], drawn=False, fields=fields, ways=way)
+    whole = part(tmp_path / "whole", CAMERAS, [], drawn=False)
+    owners = pd.DataFrame({"camera_id": ["n1", "n2"], "rank": [0, 1]})
+    owners.to_parquet(whole / "camera_owners.parquet")
+    _, files = write_lanes(whole, tmp_path / "jeu", [one, two])
+    films = {k: [p[2] for p in said(f)[1]] for k, f in files.items()}
+    assert films == {
+        "14-lanes.json": [["n1"]],
+        "14-lanes-prudent.json": [["n1"]],
+        "27-lanes.json": [["n2"]],
+        "27-lanes-prudent.json": [["n2"]],
+    }
+    _, files = write_lanes(one, tmp_path / "jeu")
+    assert [p[2] for p in said(files["27-lanes.json"])[1]] == [["n1", "n2"]]
+    (one / "ways.parquet").unlink()
+    found, files = write_lanes(one, tmp_path / "jeu")
+    assert files == {} and found.boxes == {}
+
+
+def test_a_dot_for_a_camera_with_no_way_in_its_field(tmp_path):
+    """None the map measures, none it does not: with a field or none. By estimate; indoors,
+    nothing."""
+    cameras = [("n1", 0), ("n2", 10), ("n3", 20), ("n7", 30)]
+    way = [(70, {"highway": "service", "service": "driveway"}, street(0, 1))]
+    fields = [
+        *field("n1", square(600_000, 9, y=6_800_500)),
+        *field("n2", square(600_010, 9), bands=(2,)),
+        *field("n7", square(600_030, 9, y=6_800_500)),
+    ]
+    build = part(tmp_path / "b", cameras, [], drawn=False, fields=fields, ways=way)
+    write_tiles(build, [(0, 1, [], street(0, 1))])
+    found, _ = write_lanes(build, tmp_path / "jeu", communes={"14001": ["n2"]})
+    data = streetless.streetless(build, BUILD_ID, [build], {}, found)
+    assert films(data, "s") == {"n1": DOT, "n2": DOT, "n3": DOT}
+    assert films(data, "p") == {"n1": DOT, "n2": [], "n3": DOT}
+    assert list(data["lanes"]) == ["14"]
 
 
 def test_a_part_answers_for_its_own_cameras_only(tmp_path):
@@ -214,7 +421,8 @@ def test_the_file(tmp_path):
     size = streetless.write_streetless(build, BUILD_ID, tmp_path / "jeu", [build], COMMUNES)
     path = tmp_path / "jeu" / "places" / "streetless.json"
     assert size == path.stat().st_size
-    assert json.loads(path.read_text())["always"] == 3
+    data = json.loads(path.read_text())
+    assert (data["always"], data["build_id"], data["lanes"]) == (3, BUILD_ID, {})
     # A build without its portions or its tiles (a test's): no file, no false answer.
     (build / "tiles" / "streets.pmtiles").unlink()
     assert streetless.write_streetless(build, BUILD_ID, tmp_path / "jeu", [build], COMMUNES) is None

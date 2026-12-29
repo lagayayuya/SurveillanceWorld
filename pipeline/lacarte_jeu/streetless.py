@@ -1,6 +1,5 @@
-"""The cameras that colour no street of the map, as places/streetless.json: from the streets' first
-zoom to the cameras' own the map draws them as dots, else nothing says they are there (a field with
-no street in it, a car park, a footpath beside a road).
+"""What the cameras that colour no street of the map film, as places/streetless.json: from the
+streets' first zoom to the cameras' own the map draws it, else nothing says a camera is there.
 
 A camera colours a street when a filmed portion of a street's axis (`street_portions`, what the
 tiles draw from z11 to z14: tiles.merged_portions) names it, in the estimate chosen, and when the
@@ -10,16 +9,25 @@ may be drawn, one of 28 m was not (its pieces are cut where the level changes). 
 read. France is built in parts that overlap: a camera's own part answers for it
 (merge.camera_owners).
 
-    {version, build_id, scale, always, last, n: […], id: […], x: […], y: […], areas: […], a: […]}
+What it films then is what the map shows of it from z15, never a street guessed beside it (user
+decision, 2026-12-29): the pieces of way in its field, those that are no axis (a footpath beside a
+road, a sidewalk) and those too short for the tiles included. The one with no way at all in its
+field, one the map does not measure included (lanes.py), is a dot where it stands. A camera indoors
+is not in the file.
+
+    {version, build_id, scale, always, last, n: […], id: […], x: […], y: […], areas: […], a: […],
+     fine, s: [[piece, …], …], p: [[piece, …], …], lanes: {département: [west, south, east, north]}}
 
 Those no estimate gives a street first (`always` of them), then those « Prudent » alone gives one,
 then the `last` ones, that « Standard » alone gives one: within each, by compact number (`n`, the
 tiles'). `n`, `x`, `y` (1/scale of a degree, as places/positions.json) are each less the one
 before, and so is `id` for an OSM node (« n123 »: a whole number), the others written whole. `a`:
 the rank in `areas` of its commune (or municipal arrondissement), -1 for none: an open commune
-shows its own dots, its neighbours keep their colours. France: 4,507 cameras
-of 76,987 (265 of them for a street the tiles do not hold), 2,770 in « Prudent »; 45 KB
-compressed."""
+shows its own, its neighbours keep their colours. `s` and `p`: each camera's pieces in « Standard »
+and in « Prudent », whole numbers: the level (1 to 3), then the piece's points, each from the one
+before (the first from the camera's `x`, `y`), in 1/(scale × fine) of a degree; 0 alone, a dot.
+`lanes`: the départements that have a file of the ways the map does not measure, and where these
+lie. A page of the version before reads all but the pieces, and draws a dot for each camera."""
 
 from __future__ import annotations
 
@@ -31,17 +39,25 @@ import numpy as np
 import pandas as pd
 import shapely
 
+from lacarte_jeu.lanes import Lanes
 from lacarte_jeu.positions import SCALE, id_steps, steps
 
-VERSION = 1
+VERSION = 2
 FILE = "streetless.json"
 
 
 STREETS = "tiles/streets.pmtiles"
+# What is read of each part.
+BUILT = ("street_portions.parquet", "edges.parquet", "bands.parquet", "ways.parquet")
 # Half the width of the world in web mercator (EPSG:3857), m.
 HALF = 20_037_508.342789244
 # A piece of more steps of a tile's grid than this is always in it.
 SURE_STEPS = 8
+# The pieces' own grid, as parts of the positions': a metre.
+FINE = 5
+# A line's points are kept this close to it, m.
+SIMPLER = 1.0
+DOT = 0
 
 
 def colouring(part: Path, bands: list[int]) -> pd.DataFrame:
@@ -64,7 +80,7 @@ def colouring(part: Path, bands: list[int]) -> pd.DataFrame:
         }
     ).explode("camera")
     rows = rows[rows.camera.notna()]
-    rows["camera"] = rows.camera.str.rsplit(":", n=1).str[0]
+    rows["camera"] = rows.camera.astype(str).str.rsplit(":", n=1).str[0]
     return rows.reset_index(drop=True)
 
 
@@ -127,10 +143,68 @@ def drawn(streets: Path, rows: pd.DataFrame, bands: list[int]) -> dict[int, set[
     return out
 
 
+def filmed(part: Path, cams: set[str], bands: list[int]) -> dict[int, dict[str, list]]:
+    """Per estimate, what each of `cams` films in this part's build, of the ways the map measures:
+    [(level, line)]."""
+    import geopandas as gpd
+
+    from lacarte.optics import DISPLAYED_LEVELS
+
+    ways = gpd.read_parquet(
+        part / "street_portions.parquet", columns=["band", "level", "cameras", "geometry"]
+    )
+    ways = ways[ways.band.isin(bands)].explode("cameras")
+    ways = ways.assign(camera=ways.cameras.astype(str).str.rsplit(":", n=1).str[0])
+    ways = ways[ways.camera.isin(cams)]
+    fields = gpd.read_parquet(
+        part / "bands.parquet",
+        columns=["camera_id", "level", "band", "geometry"],
+        filters=[
+            ("camera_id", "in", sorted(cams)),
+            ("band", "in", bands),
+            ("level", "==", DISPLAYED_LEVELS[0]),
+        ],
+    )
+    own = {key: g.union_all() for key, g in fields.groupby(["band", "camera_id"]).geometry}
+    out: dict[int, dict[str, list]] = {b: {} for b in bands}
+    # The weakest level first: the others are drawn over it.
+    for (b, lv, camera), some in ways.groupby(["band", "level", "camera"]).geometry:
+        if (b, camera) not in own:
+            continue
+        # A portion names every camera that films some of it: what this one films, no more.
+        inside = shapely.intersection(shapely.union_all(some.values), own[b, camera])
+        parts = [g for g in shapely.get_parts(inside) if g.geom_type == "LineString"]
+        if parts:
+            whole = shapely.get_parts(shapely.line_merge(shapely.multilinestrings(parts)))
+            out[b].setdefault(camera, []).extend(
+                (int(lv), line) for line in shapely.simplify(whole, SIMPLER)
+            )
+    return out
+
+
+def moves(at: np.ndarray, x: int, y: int) -> list[int]:
+    """Points (4326) on the fine grid, from the camera's `x`, `y` (on the coarse one)."""
+    steps = np.diff(np.round(at * SCALE * FINE).astype(int), axis=0, prepend=[[x * FINE, y * FINE]])
+    kept = steps.any(axis=1)
+    kept[0] = True
+    return steps[kept].ravel().tolist()
+
+
+def written(pieces: list, x: int, y: int) -> list[list[int]]:
+    """A camera's pieces, their lines in 4326; those of one point of the grid are left out."""
+    said = [[lv, *moves(shapely.get_coordinates(line), x, y)] for lv, line in pieces]
+    return [p for p in said if len(p) > 3]
+
+
 def streetless(
-    build_dir: Path, build_id: str, parts: list[Path], communes: dict[str, list[str]]
+    build_dir: Path,
+    build_id: str,
+    parts: list[Path],
+    communes: dict[str, list[str]],
+    lanes: Lanes | None = None,
 ) -> dict[str, Any]:
-    """`communes`: each commune's cameras, by id (tables.camera_index)."""
+    """`communes`: each commune's cameras, by id (tables.camera_index); `lanes`: what they film of
+    the ways the map does not measure."""
     import geopandas as gpd
 
     from lacarte import apply, merge, optics, tiles
@@ -150,11 +224,39 @@ def streetless(
     # for a few whose street the tiles hold in the first alone.
     first, last = (cams.camera_id.isin(coloured[b]) for b in (bands[0], bands[-1]))
     without = np.select([~first & ~last, ~first, ~last], [0, 1, 2], 3)
-    none = cams.assign(without=without)[without < 3].to_crs("EPSG:4326")
+    none = cams.assign(without=without)[without < 3]
+    none = none[~none.indoor.fillna(False).astype(bool)]
+    films: dict[int, dict[str, list]] = {b: {} for b in bands}
+    for i, part in enumerate(parts):
+        own = set(
+            none.camera_id if rank is None else none.camera_id[none.camera_id.map(rank).eq(i)]
+        )
+        for b, some in filmed(part, own, bands).items() if own else ():
+            films[b] |= some
+    # Said for the estimates that give it no street alone; with no way at all, a dot.
+    asked = {bands[0]: none.without != 2, bands[-1]: none.without != 1}
+    dots = {
+        b: set(none.camera_id[asked[b]]) - films[b].keys() - (lanes.cameras[b] if lanes else set())
+        for b in bands
+    }
+    films = {b: {c: films[b][c] for c in none.camera_id[asked[b]] if c in films[b]} for b in films}
+    none = none[none.camera_id.isin(set().union(*films.values(), *dots.values()))]
+    none = none.to_crs("EPSG:4326")
     none = none.assign(n=[compact[c] for c in none.camera_id]).sort_values(["without", "n"])
     commune = {c: code for code, some in communes.items() for c in some}
     areas = sorted({commune[c] for c in none.camera_id if c in commune})
     rank_of = {code: i for i, code in enumerate(areas)}
+    x = [round(v * SCALE) for v in none.geometry.x]
+    y = [round(v * SCALE) for v in none.geometry.y]
+    pieces = {}
+    for b, some in films.items():
+        flat = [shape for p in some.values() for _, shape in p]
+        placed = iter(gpd.GeoSeries(flat, crs=cams.crs).to_crs("EPSG:4326"))
+        mine = {c: [(w, next(placed)) for w, _ in p] for c, p in some.items()}
+        pieces[b] = [
+            [[DOT]] if c in dots[b] else written(mine.get(c, []), cx, cy)
+            for c, cx, cy in zip(none.camera_id, x, y, strict=True)
+        ]
     return {
         "version": VERSION,
         "build_id": build_id,
@@ -163,10 +265,14 @@ def streetless(
         "last": int((none.without == 2).sum()),
         "n": steps([int(n) for n in none.n]),
         "id": id_steps(list(none.camera_id)),
-        "x": steps([round(v * SCALE) for v in none.geometry.x]),
-        "y": steps([round(v * SCALE) for v in none.geometry.y]),
+        "x": steps(x),
+        "y": steps(y),
         "areas": areas,
         "a": [rank_of[commune[c]] if c in commune else -1 for c in none.camera_id],
+        "fine": FINE,
+        "s": pieces[bands[0]],
+        "p": pieces[bands[-1]],
+        "lanes": lanes.boxes if lanes else {},
     }
 
 
@@ -176,17 +282,18 @@ def write_streetless(
     out_dir: Path,
     parts: list[Path],
     communes: dict[str, list[str]],
+    lanes: Lanes | None = None,
 ) -> int | None:
     """places/streetless.json; its size in bytes. None, and no file, when a part has no filmed
     portions to read, or the build no tiles."""
     path = out_dir / "places" / FILE
-    needed = [p / name for p in parts for name in ("street_portions.parquet", "edges.parquet")]
+    needed = [p / name for p in parts for name in BUILT]
     if not all(f.exists() for f in [*needed, build_dir / STREETS]):
         path.unlink(missing_ok=True)
         return None
     path.parent.mkdir(parents=True, exist_ok=True)
-    text = (
-        json.dumps(streetless(build_dir, build_id, parts, communes), separators=(",", ":")) + "\n"
+    text = json.dumps(
+        streetless(build_dir, build_id, parts, communes, lanes), separators=(",", ":")
     )
-    path.write_text(text, encoding="utf-8")
-    return len(text)
+    path.write_text(text + "\n", encoding="utf-8")
+    return len(text) + 1
