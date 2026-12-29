@@ -194,6 +194,10 @@ the answers about the camera it creates naming it by its id.
   close too, the pencil takes the focus back). On a new camera nothing has been sent: a name that
   may be a person's is kept in the draft and the window says « nom à vérifier », « Il sera envoyé
   avec la caméra… d'ici là, la caméra portera un nom tiré au sort. », then « compris ».
+  The field must not read as a contact's to iOS Safari, whose « Préremplir le contact » would put
+  one's own name in a camera's public one: its id, `name` and hidden label (« sobriquet de la
+  caméra ») hold no « nom », and the `name` says a search (`sobriquetsearch`, no hyphen). Safari's
+  rules are not public and it ignores `autocomplete="off"`: proven on no iPhone.
 - **« Me localiser »** (`web/src/locate.ts`): off; « Localisation… » from the tap to the first
   position (`aria-busy`); « Suivi » (the map follows the dot); « Recentrer » after any gesture on the
   map or any framing by the app; « Position indisponible » or « Pas de position : réessayez » (no

@@ -2,7 +2,7 @@
 <section class="mdlg nm" role="dialog" aria-modal="true" aria-label="{{dialog}}" data-go="noms.dialog">
 <div class="mh"><h2>{{title}}</h2><button class="x" type="button" aria-label="{{t.close}}" onclick="{{close}}" data-go="noms.close">✕</button></div>
 <sc-if value="{{typing}}">
-<div class="mf"><label class="ldsr" for="go-noms-in">{{t.label}}</label><div class="fq f27"><span class="pr" aria-hidden="true">&gt;</span><input id="go-noms-in" type="text" value="{{text}}" autocomplete="off" autocapitalize="words" spellcheck="false" aria-describedby="go-noms-rule go-noms-why" aria-invalid="{{invalid}}" oninput="{{input}}" onkeydown="{{enter}}" data-go="noms.input"><button type="button" class="ef" onclick="{{clear}}" data-go="noms.clear">{{t.clear}}</button></div></div>
+<div class="mf"><label class="ldsr" for="gosobriquetsearch">{{t.label}}</label><div class="fq f27"><span class="pr" aria-hidden="true">&gt;</span><input id="gosobriquetsearch" name="sobriquetsearch" type="text" value="{{text}}" autocomplete="off" autocapitalize="words" enterkeyhint="done" spellcheck="false" aria-describedby="go-noms-rule go-noms-why" aria-invalid="{{invalid}}" oninput="{{input}}" onkeydown="{{enter}}" data-go="noms.input"><button type="button" class="ef" onclick="{{clear}}" data-go="noms.clear">{{t.clear}}</button></div></div>
 <p class="mrule r27"><span id="go-noms-rule" data-go="noms.rule">{{t.rule}}</span><b aria-hidden="true" data-go="noms.count">{{count}}</b></p>
 <p class="mwhy" id="go-noms-why" role="status" data-go="noms.why">{{why}}</p>
 <sc-if value="{{said}}"><p class="mrule bad" role="status" data-go="noms.said">{{said}}</p></sc-if>

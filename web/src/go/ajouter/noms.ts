@@ -5,6 +5,9 @@
 // back through `submit` and is said in the dialog. A name the team has to look at has been taken:
 // the field gives way to what happens to it, and « compris ». One dialog over the page: focus
 // trapped and given back, Escape closes. Test hooks: data-go="noms.*".
+// iOS Safari offers « Préremplir le contact » over a field it takes for a person's (a tap would put
+// their own name in a camera's public one): the field's id, name and label say no « nom », and its
+// name says a search. Safari's rules are not public, and it ignores autocomplete="off".
 import { t } from "../../i18n.ts";
 import { KINDS, type Kind } from "../../icons.ts";
 import { type Mounted, mount, View } from "../dc.ts";

@@ -77,3 +77,18 @@ test("waiting for the team: the field gives way to the sentence and « compris �
   assert.match(w.words, /La Martine/);
   assert.match(w.words, /compris/);
 });
+
+test("the field is none of a contact's to Safari: no « nom », « name » nor « prénom » about it", () => {
+  const field = template.match(/<input [^>]*>/)?.[0] ?? "";
+  const attribute = (name: string) => field.match(new RegExp(` ${name}="([^"]*)"`))?.[1] ?? "";
+  const label = JSON.parse(readFileSync(new URL("../src/locales/fr.json", import.meta.url), "utf8"))[
+    "go.ajouter.name.field"
+  ] as string;
+  for (const said of [attribute("id"), attribute("name"), label])
+    assert.doesNotMatch(said, /nom|name|contact/i, said);
+  // Said a search's, which Safari fills in from no card (reported, proven on no iPhone); no
+  // hyphen, reported to read as a phone number's.
+  assert.match(attribute("name"), /^[a-z]*search$/);
+  assert.equal(attribute("autocomplete"), "off");
+  assert.match(template, new RegExp(`for="${attribute("id")}"`));
+});
