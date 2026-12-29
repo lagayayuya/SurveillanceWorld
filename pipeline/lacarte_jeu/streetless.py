@@ -28,7 +28,8 @@ the rank in `areas` of its commune (or municipal arrondissement), -1 for none: a
 shows its own, its neighbours keep their colours. `s` and `p`: each camera's pieces in « Standard »
 and in « Prudent », whole numbers: the level it reaches there (1 to 3), then the piece's points,
 each from the one before (the first from the camera's `x`, `y`), in 1/(scale × fine) of a degree;
-0 alone, a dot; none, nothing to draw in that estimate.
+0 alone, a dot; none, nothing to draw in that estimate. `least`: the field, in m2, under which a
+camera has no dot (and its sheet no reach).
 `lanes`: the départements that have a file of the ways the map does not measure, and where these
 lie. A page of the version before reads all but the pieces, and draws a dot for each camera."""
 
@@ -313,6 +314,7 @@ def streetless(
         "fine": FINE,
         "s": pieces[bands[0]],
         "p": pieces[bands[-1]],
+        "least": least,
         "lanes": lanes.boxes if lanes else {},
     }
 

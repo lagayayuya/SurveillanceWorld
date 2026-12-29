@@ -34,7 +34,7 @@ export type LiveProps = {
   far?: [number, number, [number, number][][]][];
   /** The estimates in which its field is too small to say what it films: it stands in a wall or
    * looks at its own (rules/reliability.yaml position_check). None indoors, nor from an API of
-   * before 2026-12-30. */
+   * before 2026-12-29. */
   unread?: number[];
 };
 export type LiveFeature = { at: [number, number]; p: LiveProps };

@@ -1,6 +1,7 @@
 // Focus mode: where each level's reach is written on the focused camera's outlines.
 import type { FeatureCollection, Point } from "geojson";
 import { LngLatBounds, type Map as MlMap } from "maplibre-gl";
+import { squareMetres } from "./go/filmed";
 import { cameraBands } from "./go/livelayers";
 import { type Box, type LabelRoom, type Level, placeLabels } from "./reachlabels";
 
@@ -57,7 +58,7 @@ export function reachLabelPoints(
         x,
         y,
         d: Math.hypot(dx, dy),
-        bearing: (Math.atan2(dx, dy) * 180) / Math.PI,
+        bearing: (Math.atan2(dx, dy) * 180) / Math.PI - map.getBearing(),
       });
     }
     byLevel.set(lv, level);
@@ -111,6 +112,24 @@ export function fieldBounds(
     for (const ring of rings) for (const [lng, lat] of ring) bounds.extend([lng, lat]);
   }
   return bounds;
+}
+
+/** The ground the camera's drawn field covers in estimate `est`, in m² (no less: tiles overlap), read
+ * from its loaded bands; null while none of them is there. The levels lie one in the other. */
+export function drawnArea(map: MlMap, id: number, est: number): number | null {
+  const bands = cameraBands(map, id, ["==", ["get", "i"], id]);
+  if (!bands.length) return null;
+  const byLevel = new Map<number, number>();
+  for (const { geometry: g, properties: p } of bands) {
+    if (Number(p.b) !== est) continue;
+    const of =
+      g.type === "Polygon" ? [g.coordinates] : g.type === "MultiPolygon" ? g.coordinates : [];
+    byLevel.set(
+      Number(p.lv),
+      (byLevel.get(Number(p.lv)) ?? 0) + of.reduce((m2, r) => m2 + squareMetres(r), 0),
+    );
+  }
+  return Math.max(0, ...byLevel.values());
 }
 
 /** The camera's reach per estimate and displayed level, read from its loaded bands (`r`,

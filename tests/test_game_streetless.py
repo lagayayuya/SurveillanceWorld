@@ -435,6 +435,7 @@ def test_no_dot_for_a_camera_that_sees_a_few_square_metres(tmp_path):
     assert (standard["n3"], prudent["n3"]) == ([], DOT)
     assert [lv for lv, _ in standard["n5"]] == [1]
     assert {"n1", "n4"}.isdisjoint(standard)
+    assert data["least"] == least
 
 
 def test_a_part_answers_for_its_own_cameras_only(tmp_path):

@@ -51,6 +51,9 @@ export type StreetlessFile = {
   fine?: number;
   s?: number[][][];
   p?: number[][][];
+  /** The drawn field, in m², under which a camera has no dot here and no reach in its sheet
+   * (rules/reliability.yaml position_check). None in a file made before 2026-12-29. */
+  least?: number;
   /** The départements with a file of lanes, and where these lie. */
   lanes?: Record<string, Around>;
 };
@@ -142,6 +145,10 @@ const FROM = CITY_FADE[1];
 const ASK_FROM = FROM - 0.5;
 
 let built: Camera[] | null = null;
+/** A drawn field under this (m²) says nothing of what the camera films; 0: not known yet, or a file
+ * of before it was said. */
+let least = 0;
+export const leastField = (): number => least;
 /** Where each département's lanes lie, and those read, by estimate. */
 let boxes: Record<string, Around> = {};
 const lanesRead = new Map<string, Lane[]>();
@@ -384,6 +391,7 @@ function want(map: MlMap): void {
     ask: () =>
       drawnFrom(streetless, (f) => {
         built = camerasOf(f);
+        least = f.least ?? 0;
         boxes = f.lanes ?? {};
         draw(map);
         wantLanes(map);
