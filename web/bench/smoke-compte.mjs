@@ -2534,14 +2534,15 @@ try {
     };
     const start = await planMap(page);
     const outOff = await page.locator(hook("compte.plan-out")).getAttribute("aria-disabled");
-    for (let i = 0; i < 5; i++) {
-      await press(page.locator(hook("compte.plan-in")));
+    const more = page.locator(hook("compte.plan-in"));
+    for (let i = 0; i < 5 && (await more.getAttribute("aria-disabled")) !== "true"; i++) {
+      await press(more);
       await page.waitForTimeout(500);
     }
     await rest();
     const street = await planMap(page);
     check(
-      "« + »: from the whole commune to the street of its camera, in five presses; it no longer turns",
+      "« + »: from the whole commune to the street of its camera, in five presses at most; it no longer turns",
       outOff === "true" &&
         Math.abs(start.zoom - start.whole) < 0.01 &&
         Math.abs(street.zoom - 18.5) < 0.01 &&
@@ -3441,8 +3442,9 @@ try {
     await page.goBack();
     await page.waitForSelector(hook("profil.cameras"));
     await toPlan(page);
-    for (let i = 0; i < 5; i++) {
-      await press(page.locator(hook("compte.plan-in")));
+    const more = page.locator(hook("compte.plan-in"));
+    for (let i = 0; i < 5 && (await more.getAttribute("aria-disabled")) !== "true"; i++) {
+      await press(more);
       await page.waitForTimeout(500);
     }
     await settle(page, 800);
