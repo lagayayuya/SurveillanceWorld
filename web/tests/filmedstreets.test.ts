@@ -15,7 +15,7 @@ function fakeMap() {
   const heard = new Map<string, (() => void)[]>();
   const drawn = { features: [] as GeoJSON.Feature[], sets: 0, reads: 0 };
   /** The streets' tiles have none here (« bare »), or are still on their way; `way`: what the
-   * basemap's road is. */
+   * basemap's road is ("none": it has none). */
   const world = { bare: false, loaded: true, zoom: 15, way: "residential", moving: false };
   const tile = (x: number) => Math.floor(x / 0.01);
   const at0 = (t: number, share: number): [number, number] => [(t + share) * 0.01, 0];
@@ -52,6 +52,7 @@ function fakeMap() {
         [0, 0.0002],
         [0.01, 0.0002],
       ];
+      if (source === "protomaps" && world.way === "none") return [];
       if (source === "protomaps")
         return [{ geometry: { type: "LineString", coordinates: line }, properties: road }];
       if (world.bare) return [];
@@ -235,32 +236,60 @@ const aside = (id: string) => ({
   id,
 });
 
-test("no way in a field is said once every way could be met, then remembered farther out", () => {
+test("no way in a field is said once the tiles are there, at any zoom; found closer in, no longer", () => {
   const m = fakeMap();
   const s = streets(m);
   m.go(0.005);
-  // Tiles on their way, then a map that moves, then a basemap without its small ways.
-  for (const now of [{ loaded: false }, { moving: true }, { zoom: 13 }]) {
-    Object.assign(m.world, { loaded: true, moving: false, zoom: 15 }, now);
-    s.drawAll([aside("c1")]);
-    assert.equal(s.missed("c1"), false, JSON.stringify(now));
-  }
-  Object.assign(m.world, { zoom: 15 });
+  Object.assign(m.world, { bare: true, zoom: 12, way: "none", loaded: false });
+  const one = { pieces: field(0.005), lv: 1, id: "c1" };
+  s.drawAll([one]);
+  assert.equal(s.missed("c1"), false, "tiles on their way");
+  Object.assign(m.world, { loaded: true, moving: true });
+  s.drawAll([one]);
+  assert.equal(s.missed("c1"), false, "a map that moves");
+  Object.assign(m.world, { moving: false });
+  m.go(0.0051);
+  s.drawAll([one]);
+  assert.equal(s.missed("c1"), false, "a jump, its tiles not asked for yet");
   m.rest();
   assert.equal(s.missed("c1"), true);
   assert.equal(s.missed("c2"), false);
-  Object.assign(m.world, { loaded: false, zoom: 12 });
-  s.drawAll([aside("c1")]);
+  Object.assign(m.world, { loaded: false });
+  s.drawAll([one]);
   assert.equal(s.missed("c1"), true, "remembered");
-  // Half out of the screen: the ways it meets there may not have come.
-  Object.assign(m.world, { loaded: true, zoom: 15 });
-  m.go(0.001);
-  m.rest();
-  s.drawAll([{ ...aside("c3"), id: "c3" }]);
-  assert.equal(s.missed("c3"), false);
   // Moved: nothing is known of where it is now.
-  s.drawAll([{ ...aside("c1"), pieces: field(0.005, 0.00002) }]);
+  s.drawAll([{ ...one, pieces: field(0.007) }]);
   assert.equal(s.missed("c1"), false);
+  // A way the basemap had not from afar takes the dot's place.
+  Object.assign(m.world, { loaded: true, bare: false, zoom: 15 });
+  s.drawAll([one]);
+  m.rest();
+  assert.equal(s.missed("c1"), false);
+  assert.deepEqual(m.drawn.features.map(ours), [true]);
+});
+
+test("the ways found closer in are drawn at every zoom, cut by the field as it is there", () => {
+  const m = fakeMap();
+  const s = streets(m);
+  m.go(0.005);
+  s.drawAll([{ pieces: field(0.005), lv: 1, id: "c1" }]);
+  m.rest();
+  assert.deepEqual(m.drawn.features.map(ours), [true]);
+  // Farther out the tiles have none of it, and the field comes simplified; at rest, and after a jump.
+  Object.assign(m.world, { bare: true, zoom: 11.6, way: "none" });
+  const far = { pieces: field(0.005, 0.00096), lv: 1, id: "c1" };
+  s.drawAll([far]);
+  assert.deepEqual(m.drawn.features.map(ours), [true]);
+  m.rest();
+  assert.deepEqual(m.drawn.features.map(ours), [true]);
+  assert.equal(s.missed("c1"), false);
+  const xs = m.drawn.features.flatMap(({ geometry }) =>
+    (geometry as GeoJSON.LineString).coordinates.map(([x]) => x),
+  );
+  assert.ok(Math.max(...xs) <= 0.00597 && Math.min(...xs) >= 0.00403, String(xs));
+  // Another field, somewhere else: not those.
+  s.drawAll([{ pieces: field(0.0075), lv: 1, id: "c1" }]);
+  assert.equal(m.drawn.features.length, 0);
 });
 
 test("a pavement is a way, for a camera that films nothing else", () => {
@@ -269,12 +298,14 @@ test("a pavement is a way, for a camera that films nothing else", () => {
   Object.assign(m.world, { bare: true, way: "sidewalk" });
   m.go(0.005);
   s.drawAll([{ pieces: field(0.005), lv: 1, id: "c1" }]);
+  m.rest();
   assert.equal(m.drawn.features.length, 1);
   assert.equal(s.missed("c1"), false);
   // Beside a street, the street alone.
   m.world.bare = false;
   m.go(0.025);
   s.drawAll([{ pieces: field(0.025), lv: 1, id: "c2" }]);
+  m.rest();
   assert.deepEqual(m.drawn.features.map(ours), [true]);
 });
 
@@ -284,6 +315,7 @@ test("a field back in view while the map moves has its streets at once", () => {
   m.go(0.005);
   const one = { pieces: field(0.005), lv: 1, id: "c1" };
   s.drawAll([one]);
+  m.rest();
   s.drawAll([]);
   assert.equal(m.drawn.features.length, 0);
   // Its tiles are not there again yet.

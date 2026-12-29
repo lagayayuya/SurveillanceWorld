@@ -235,10 +235,11 @@ before the next build of the tiles, and an undo takes it off again.
   From z11.5 to z15 likewise for a camera added or moved, its field coming simplified with the
   living layer (`api/live.py` `far_field`): its streets, the ways the map does not measure among
   them, from the basemap's roads until the tiles come, in the same frame as its field, while any of
-  its field is in view, its place or not. It is a dot where it meets no way: said once the whole
-  field is in view, the tiles there and at z14 or closer (the basemap lacks small ways below),
-  remembered farther out; at once when the server says the field is empty (`far: []`, outdoors
-  only). Until then, neither street nor dot. An undo takes it all off.
+  its field is in view, its place or not. Found once,
+  its ways are kept and drawn at every zoom from z11.5, cut by its field. Until then, those of the
+  tiles there; a dot where they show none, once they have come (the basemap lacks small ways below
+  z14: closer in, a street may take the dot's place); at once when the server says the field is
+  empty (`far: []`, outdoors only). An undo takes it all off.
 - What stays the build's until the next build: the streets it coloured itself (a moved or
   reshaped camera's old streets stay coloured, a removed one's too), the communes' and
   départements' counts and colours, the list of cameras. A deviation of the data, not of the look.

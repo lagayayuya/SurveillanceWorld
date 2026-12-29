@@ -1263,19 +1263,12 @@ async function camerasAlone() {
     if (now.ids.join() !== want)
       wrong.push(`${what}: ${now.ids.length} cameras, not ${ids.length}`);
     if (!now.ways) wrong.push(`${what}: no way for the camera moved`);
-    if (ids.includes(added) && !now.dots.includes(added))
-      wrong.push(`${what}: no dot for the one added on no way`);
+    if (!now.dots.includes(added)) wrong.push(`${what}: no dot for the one added on no way`);
     return now.dots;
   };
   const jump = (zoom) => page.evaluate((z) => window.__map.jumpTo({ zoom: z }), zoom);
   const without = (l) => l.filter((d) => d !== gone && d !== moved).map((d) => d.id);
-  const built = without(all.filter((d) => d.standard));
-  const standard = [...built, added];
-  // The basemap lacks small ways below z14: of the one added, nothing is said yet, no dot that
-  // could turn into a street closer in. Once known, it is kept farther out.
-  await atRest(page);
-  await says("Standard, not looked at closely", built);
-  await jump(14.2);
+  const standard = [...without(all.filter((d) => d.standard)), added];
   const dots = await says("Standard", standard);
   const alone = all.filter((d) => d.standard && d.dot && d !== gone && d !== moved);
   if (dots.length !== alone.length + 1) wrong.push(`${dots.length} dots, not ${alone.length + 1}`);
