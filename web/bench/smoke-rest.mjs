@@ -262,7 +262,9 @@ const STATES = [
   ["a camera taken away since the build, its link", `?cam=${GONE}#17.6/${WAS[1]}/${WAS[0]}`],
 ];
 
-/** The streets drawn for the cameras changed since the build, piece by piece, at rest. */
+/** The streets drawn for the cameras changed since the build, piece by piece, at rest: those the
+ * view meets, and how many lie out of it (a field that leaves the screen keeps there what another
+ * level's tiles had: a page opened close never read them). */
 const streets = async (page) => {
   await page.waitForFunction(() => window.__map.getSource("live-streets"), null, {
     timeout: 20000,
@@ -270,9 +272,23 @@ const streets = async (page) => {
   await quiet(page);
   return page.evaluate(async () => {
     const drawn = await window.__map.getSource("live-streets").getData();
-    return drawn.features
-      .map((f) => `${f.properties.lv} ${JSON.stringify(f.geometry.coordinates)}`)
-      .sort();
+    const b = window.__map.getBounds();
+    const meets = ({ geometry: { coordinates: at } }) => {
+      const [xs, ys] = [at.map(([x]) => x), at.map(([, y]) => y)];
+      return (
+        Math.max(...xs) >= b.getWest() &&
+        Math.min(...xs) <= b.getEast() &&
+        Math.max(...ys) >= b.getSouth() &&
+        Math.min(...ys) <= b.getNorth()
+      );
+    };
+    const said = (f) => `${f.properties.lv} ${JSON.stringify(f.geometry.coordinates)}`;
+    const all = drawn.features.map(said);
+    return {
+      seen: drawn.features.filter(meets).map(said).sort(),
+      out: drawn.features.filter((f) => !meets(f)).length,
+      twice: all.length - new Set(all).size,
+    };
   });
 };
 /** The tiles from z16 have the sidewalks and cut the streets elsewhere; MapLibre keeps those it has
@@ -287,8 +303,8 @@ async function zooms(browser) {
   }
   check(
     "a page opened at z18 has more of its streets than at z15",
-    opened[18].length > opened[15.3].length && opened[15.3].length > 0,
-    `${opened[15.3].length} → ${opened[18].length} pieces`,
+    opened[18].seen.length > opened[15.3].seen.length && opened[15.3].seen.length > 0,
+    `${opened[15.3].seen.length} → ${opened[18].seen.length} pieces`,
   );
   const { context, page, errors } = await visit(browser, at(18), "non");
   await streets(page);
@@ -299,11 +315,11 @@ async function zooms(browser) {
     [18, "easeTo"],
   ]) {
     await page.evaluate(([zoom, move]) => window.__map[move]({ zoom, duration: 600 }), [z, how]);
-    const seen = await streets(page);
+    const { seen, out, twice } = await streets(page);
     check(
-      `an added camera's streets, to z${z} by ${how}: those of a page opened there`,
-      seen.join() === opened[z].join(),
-      `${seen.length} pieces for ${opened[z].length}`,
+      `an added camera's streets, to z${z} by ${how}: in view, those of a page opened there`,
+      seen.join() === opened[z].seen.join() && twice === 0,
+      `${seen.length} pieces for ${opened[z].seen.length}; out of view ${out} for ${opened[z].out}, ${twice} twice`,
     );
   }
   check("closer and back: no page error", errors.length === 0, errors.join(" | ").slice(0, 300));
