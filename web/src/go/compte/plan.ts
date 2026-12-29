@@ -162,35 +162,187 @@ export function seen(
 
 /** How tall a thing lying on the ground looks, for its height there. */
 export const LYING = Math.cos(TILT);
-/** What the tilt and the perspective leave of a distance on the ground, at the worst of the
- * turn: one behind the other, at the far edge. */
-const SHOWN = LYING * 0.87;
-/** How far apart two pins stand on the ground, px, for `px` of the one behind to stay in sight
- * and in reach at every moment of the turn. */
-export const apart = (px: number): number => px / SHOWN;
 
-export type Stand = { at: Point; pins: Pin[] };
+// --- the pins that stand together -------------------------------------------------------
 
-/** The pins as they stand at `zoom`: each group at one of its own cameras, never between them,
- * with those closer to it than `gap` px and no others: a pin does not join it for being near one
- * that did, so that a town's worth of cameras does not end in one pin. The camera with the most
- * around it first, then the first listed. */
-export function gather(pins: Pin[], gap: number, zoom: number): Stand[] {
-  const near = gap / sizeAt(zoom);
-  const close = (a: Pin, b: Pin) => Math.hypot(a.at[0] - b.at[0], a.at[1] - b.at[1]) < near;
-  const out: Stand[] = [];
-  let left = pins;
+/** A pin, px (plan.css): its frame's side, the stem it stands on, and what its count or its letter
+ * is, that far out of the frame's corner. */
+export const PIN = 30;
+export const STEM = 26;
+const MARK = 17;
+export const MARK_OUT = 7.5;
+/** Two pins are one when less than this is seen of the one behind, px on the screen. */
+export const SEEN = 14;
+/** Behind several others, a pin still shows a square of this side, px, or it joins one of them. */
+const PEEP = 10;
+/** How much larger or smaller a pin is drawn where things are `s` times their size. */
+export const grown = (s: number): number => Math.min(1.25, Math.max(0.85, s));
+
+/** Where the plan is looked at from: the point in its middle, the zoom, its turn (radians), the
+ * eye's distance, and how far the screen goes over and under the middle, px. */
+export type Seat = {
+  center: Point;
+  zoom: number;
+  turn: number;
+  eye: number;
+  up: number;
+  down: number;
+};
+/** The same place at every moment of a turn. */
+export const around = (seat: Seat): Seat[] =>
+  Array.from({ length: 36 }, (_, i) => ({ ...seat, turn: (i * Math.PI) / 18 }));
+
+type Box = { left: number; top: number; right: number; bottom: number };
+type Frame = Box & { foot: number; k: number };
+
+/** Each pin's frame as it is seen from `seat`. Past the screen's edges the ground goes on at the
+ * scale it has there: what comes into sight is gathered as it will be. */
+function frames(pins: Pin[], seat: Seat): Frame[] {
+  const size = sizeAt(seat.zoom);
+  const [sin, cos] = [Math.sin(seat.turn), Math.cos(seat.turn)];
+  const lean = Math.sin(TILT);
+  /** How deep on the ground what is seen `y` px from the middle is. */
+  const depth = (y: number) => (y * seat.eye) / Math.max(1, LYING * seat.eye + y * lean);
+  const [far, near] = [depth(-seat.up), depth(seat.down)];
+  return pins.map(({ at }) => {
+    const [dx, dy] = [(at[0] - seat.center[0]) * size, (at[1] - seat.center[1]) * size];
+    const deep = dx * sin + dy * cos;
+    const d = Math.min(near, Math.max(far, deep));
+    const s = seat.eye / (seat.eye - d * lean);
+    const foot = LYING * (d * s + (deep - d) * s * s);
+    const k = grown(s);
+    const x = (dx * cos - dy * sin) * s;
+    const [half, bottom] = [(PIN / 2) * k, foot - STEM * k];
+    return { left: x - half, right: x + half, top: bottom - PIN * k, bottom, foot, k };
+  });
+}
+
+/** How much of the one behind is seen beside the other, px. */
+function beside(a: Frame, b: Frame): number {
+  const [back, front] = a.foot <= b.foot ? [a, b] : [b, a];
+  return Math.max(
+    front.left - back.left,
+    back.right - front.right,
+    front.top - back.top,
+    back.bottom - front.bottom,
+  );
+}
+
+const meet = (a: Box, b: Box): boolean =>
+  a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+
+/** Pins that stand as one: at one of them, `foot`; all of them in the order they were given. `left`:
+ * the count or the letter at the frame's other corner, a pin in front hiding the usual one. */
+export type Stand = { at: Point; foot: Pin; pins: Pin[]; left: boolean };
+
+/** The pins as they stand, seen from every one of `seats` (the one looked from, or a whole turn):
+ * each group at one of its own cameras, never between them, with those of which too little would be
+ * seen beside it and no others: a pin does not join it for being near one that did. The camera with
+ * the fewest around it first, then the first listed: the most of them stand apart. Seen from one
+ * seat, a pin that several hide between them joins the one that hides it most. `closest`: nothing
+ * parts them any more, so only those at the same spot are one, others may cover one another. */
+export function gather(pins: Pin[], seats: Seat[], closest = false): Stand[] {
+  const seen = seats.map((s) => frames(pins, s));
+  const px = sizeAt(seats[0].zoom);
+  const spot = (a: Pin, b: Pin) => Math.hypot(a.at[0] - b.at[0], a.at[1] - b.at[1]) * px < SEEN;
+  const near = pins.map((_, i) => new Set([i]));
+  for (let i = 0; i < pins.length; i++)
+    for (let j = i + 1; j < pins.length; j++)
+      if ((!closest || spot(pins[i], pins[j])) && seen.some((f) => beside(f[i], f[j]) < SEEN)) {
+        near[i].add(j);
+        near[j].add(i);
+      }
+  const groups: Group[] = [];
+  let left = pins.map((_, i) => i);
   while (left.length) {
-    let group: Pin[] = [];
+    let all = left;
     let foot = left[0];
-    for (const p of left) {
-      const around = left.filter((q) => close(p, q));
-      if (around.length > group.length) [foot, group] = [p, around];
+    for (const i of left) {
+      const close = left.filter((j) => near[i].has(j));
+      if (close.length < all.length) [foot, all] = [i, close];
     }
-    out.push({ at: foot.at, pins: [foot, ...group.filter((p) => p !== foot)] });
-    left = left.filter((p) => !group.includes(p));
+    groups.push({ foot, all });
+    left = left.filter((i) => !all.includes(i));
   }
-  return out;
+  // Read in the list's order, whichever was gathered first.
+  for (const g of groups) g.all.sort((a, b) => a - b);
+  groups.sort((a, b) => a.all[0] - b.all[0]);
+  if (seats.length === 1 && !closest) uncover(groups, pins, seen[0]);
+  const aside = seats.length === 1 ? moved(groups, pins, seen[0]) : null;
+  return groups.map((g) => ({
+    at: pins[g.foot].at,
+    foot: pins[g.foot],
+    pins: g.all.sort((a, b) => a - b).map((i) => pins[i]),
+    left: aside?.has(g) ?? false,
+  }));
+}
+
+type Group = { foot: number; all: number[] };
+/** What is at a frame's corner. */
+const mark = (f: Frame, left = false): Box => {
+  const [top, out, side] = [f.top - MARK_OUT * f.k, MARK_OUT * f.k, MARK * f.k];
+  const x = left ? f.left - out : f.right + out - side;
+  return { left: x, right: x + side, top, bottom: top + side };
+};
+const marked = (g: Group, pins: Pin[]): boolean => g.all.length > 1 || pins[g.foot].letter !== null;
+
+/** Those whose count a pin in front hides, and would not at their other corner. */
+function moved(groups: Group[], pins: Pin[], seen: Frame[]): Set<Group> {
+  const left = new Set<Group>();
+  const front: Box[] = [];
+  const order = new Map(groups.map((g, i) => [g, i]));
+  const depth = (a: Group, b: Group) =>
+    seen[b.foot].foot - seen[a.foot].foot || (order.get(b) ?? 0) - (order.get(a) ?? 0);
+  for (const g of [...groups].sort(depth)) {
+    const f = seen[g.foot];
+    if (marked(g, pins)) {
+      const [usual, other] = [mark(f), mark(f, true)];
+      const hidden = (box: Box) => front.some((b) => meet(b, box));
+      if (hidden(usual) && !hidden(other)) left.add(g);
+      front.push(left.has(g) ? other : usual);
+    }
+    front.push(f);
+  }
+  return left;
+}
+
+/** The groups hidden by several others join one of them, until each shows PEEP px square. */
+function uncover(groups: Group[], pins: Pin[], seen: Frame[]): void {
+  const boxes = (g: Group): Box[] => {
+    const f = seen[g.foot];
+    return marked(g, pins) ? [f, mark(f)] : [f];
+  };
+  for (let i = 0; i < groups.length; i++) {
+    const back = seen[groups[i].foot];
+    const fronts = groups.filter((g) => {
+      const f = seen[g.foot];
+      // One seen as deep as the other: the last to stand is in front.
+      const over = f.foot > back.foot || (f.foot === back.foot && groups.indexOf(g) > i);
+      return over && boxes(g).some((b) => meet(b, back));
+    });
+    if (fronts.length < 2) continue;
+    const hiding = fronts.flatMap(boxes);
+    const shows = [back.left, ...hiding.map((b) => b.right)].some((x) =>
+      [back.top, ...hiding.map((b) => b.bottom)].some((y) => {
+        const part = { left: x, top: y, right: x + PEEP, bottom: y + PEEP };
+        return (
+          x >= back.left &&
+          y >= back.top &&
+          part.right <= back.right &&
+          part.bottom <= back.bottom &&
+          !hiding.some((b) => meet(b, part))
+        );
+      }),
+    );
+    if (shows) continue;
+    const most = fronts.reduce((a, b) =>
+      beside(back, seen[b.foot]) < beside(back, seen[a.foot]) ? b : a,
+    );
+    most.all.push(...groups[i].all);
+    groups.splice(i, 1);
+    // Its count is new, and may hide another.
+    i = -1;
+  }
 }
 
 /** A name on the ground: the room its commune gives it, in the world's square. */

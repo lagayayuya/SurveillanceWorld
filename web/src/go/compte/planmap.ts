@@ -22,12 +22,16 @@ import type { Drawn } from "./outlines.ts";
 import {
   EYE,
   fits,
+  grown,
   held,
   type Label,
   LYING,
   lngLat,
   middle,
+  PIN,
   type Point,
+  type Seat,
+  STEM,
   seen,
   sideFor,
   sizeAt,
@@ -46,16 +50,14 @@ export type Standing = {
   el: HTMLElement;
   head: HTMLElement;
   height: number;
-  /** A pin's: how far over its foot the middle of its frame is, for the ring round it. */
-  reach?: number;
+  /** A camera's or a thing to do's, with its ring; not a town's sign. */
+  pin?: true;
 };
 
 export type PlanMapOptions = {
   ctx: Ctx;
   /** The reader's own: it zooms down to the street, its cameras' fields drawn there. */
   own: boolean;
-  /** The closest zoom, on this screen. */
-  closest(): number;
   /** Read aloud: the ground, reached by the keyboard. */
   label: string;
   /** She moved or zoomed the plan herself. */
@@ -64,13 +66,13 @@ export type PlanMapOptions = {
   keyed(on: boolean): void;
   /** Where it looks has settled. */
   settled(at: Look): void;
-  /** The zoom has changed, no finger is left on the plan: the pins may gather otherwise. */
-  regather(zoom: number): void;
+  /** It is looked at from elsewhere, no finger is left on it: the pins may gather otherwise. */
+  regather(): void;
 };
 
 /** The closest zoom: a camera's field fills the column, and the street it films still says its
  * name (at 19.5, 19 cameras of 24 had none on a phone, 10 of 24 on a wide screen). */
-export const CLOSEST = { phone: 17.5, wide: 18.5 };
+export const CLOSEST = 18.5;
 /** A press on « + » or « − »: the whole of Paris to a street in five. */
 export const STEP = 1.5;
 const PRESS_MS = 420;
@@ -157,7 +159,8 @@ export class PlanMap {
   readonly box = el("div", "pm9");
   private canvas = el("div", "pc9");
   private pins = el("div", "ps9");
-  /** 44 px round a pin drawn smaller, all under all the pins: a finger on a pin is that pin's. */
+  /** 44 px round each pin, all under all the pins: where two meet, the pin nearest the finger is
+   * the one touched (`clicked`). */
   private rings = el("div", "hits");
   private round = new Map<HTMLElement, HTMLElement>();
   private map: MlMap | null = null;
@@ -168,7 +171,10 @@ export class PlanMap {
   private names: { label: Label; width: number; id: number }[] = [];
   private whole = 10;
   private standing: Standing[] = [];
-  private gathered = Number.NaN;
+  /** The place the pins were last gathered for. */
+  private gathered = "";
+  /** Closer than the whole town: a finger moves the plan. */
+  private near = false;
   private live: LiveClient | null = null;
   private cameras: number[] = [];
   /** What the plan does itself is not taken for a hand's. */
@@ -179,6 +185,8 @@ export class PlanMap {
   private swept = 0;
   private wheel = new Wheel();
   private dragged = false;
+  /** What pressed the plan last: a finger, or a pointer that shows what it is on. */
+  private finger = false;
   /** The pointers down on the plan, and when the last one left. */
   private hands = new Set<number>();
   private left = Number.NEGATIVE_INFINITY;
@@ -218,7 +226,7 @@ export class PlanMap {
     if (!map) return;
     // Two fingers spread on a trackpad say « zoom », nothing else.
     const z = map.getZoom();
-    const more = e.deltaY < 0 ? z < this.o.closest() - 0.01 : z > this.whole + 0.01;
+    const more = e.deltaY < 0 ? z < CLOSEST - 0.01 : z > this.whole + 0.01;
     if (!e.ctrlKey && this.wheel.turn(e.timeStamp, e.deltaY, more) === "page") e.stopPropagation();
     else {
       map.cooperativeGestures.disable();
@@ -228,20 +236,32 @@ export class PlanMap {
   private elsewhere = (e: WheelEvent): void => {
     if (!this.box.contains(e.target as Node)) this.wheel.outside(e.timeStamp);
   };
-  /** One finger scrolls the page and two move the plan; a mouse's button moves it. */
+  /** Over the whole town, where there is nothing to move, a finger scrolls the page; closer, it
+   * moves the plan, as a mouse's button does. */
   private pressed = (e: PointerEvent): void => {
     this.dragged = false;
+    this.finger = e.pointerType === "touch";
     this.hands.add(e.pointerId);
     const two = this.map?.cooperativeGestures;
-    if (e.pointerType === "touch") two?.enable();
+    if (this.finger && !this.near) two?.enable();
     else two?.disable();
   };
+  /** Said to the browser before the next touch (plan.css, `touch-action`), and to a gesture that
+   * began over the whole town: the finger it leaves on the plan moves it. */
+  private approach(): void {
+    const near = this.zoomed(this.look());
+    if (near === this.near) return;
+    this.near = near;
+    this.box.toggleAttribute("data-near", near);
+    if (near) this.map?.cooperativeGestures.disable();
+  }
   private released = (e: PointerEvent): void => {
     if (this.hands.delete(e.pointerId)) this.left = performance.now();
   };
   /** A hand moves the plan: it turns no more. At the gesture's first sign, before the map knows it
    * for one: each image of the turn is a jump, which puts back to nothing the gesture under way. */
   private take(): void {
+    this.gathered = "";
     this.turn(false);
     this.o.taken();
   }
@@ -274,13 +294,38 @@ export class PlanMap {
       this.map?.isMoving() === true
     );
   }
-  /** A pin the hand took to move the plan is not opened when it lets go. */
+  /** A pin the hand took to move the plan is not opened when it lets go. A finger opens the pin
+   * nearest to it, whichever stands in front; a mouse, the one it shows. */
   private clicked = (e: MouseEvent): void => {
-    if (!this.dragged) return;
-    this.dragged = false;
-    e.stopPropagation();
-    e.preventDefault();
+    const stop = () => {
+      e.stopPropagation();
+      e.preventDefault();
+    };
+    if (this.dragged) {
+      this.dragged = false;
+      stop();
+      return;
+    }
+    const on = (e.target as Element).closest<HTMLElement>(".icb");
+    // The keyboard's press, or the one made below, has no place.
+    if (!on || e.detail === 0 || !this.finger) return;
+    const pin = this.nearest(e.clientX, e.clientY);
+    if (!pin || pin === on) return;
+    stop();
+    pin.click();
   };
+  /** The pin whose middle is nearest to a place of the page. */
+  private nearest(x: number, y: number): HTMLElement | null {
+    let best: HTMLElement | null = null;
+    let least = Infinity;
+    for (const { el: pin, head, pin: is } of this.standing) {
+      if (!is || pin.hidden) continue;
+      const r = head.getBoundingClientRect();
+      const d = Math.hypot((r.left + r.right) / 2 - x, (r.top + r.bottom) / 2 - y);
+      if (d < least) [best, least] = [head, d];
+    }
+    return best;
+  }
 
   // --- the map ----------------------------------------------------------------------------
 
@@ -303,13 +348,7 @@ export class PlanMap {
   private constrain = (at: LngLat, zoom: number) => {
     const b = this.town?.bounds;
     if (!b) return { center: at, zoom };
-    const to = held(
-      [at.lng, at.lat],
-      zoom,
-      this.whole,
-      this.o.own ? this.o.closest() : this.whole,
-      b,
-    );
+    const to = held([at.lng, at.lat], zoom, this.whole, this.o.own ? CLOSEST : this.whole, b);
     return { center: new LngLat(...to.center), zoom: to.zoom };
   };
 
@@ -369,10 +408,10 @@ export class PlanMap {
         ...this.from(look),
         pitch: TILT_DEG,
         maxPitch: TILT_DEG,
-        maxZoom: CLOSEST.wide,
+        maxZoom: CLOSEST,
         transformConstrain: this.constrain,
         interactive: own,
-        // One finger scrolls the page (CSS says so to the browser before the first touch).
+        // Over the whole town, one finger scrolls the page (`pressed`).
         cooperativeGestures: own,
         dragRotate: false,
         touchPitch: false,
@@ -452,7 +491,7 @@ export class PlanMap {
     return at.zoom > this.whole + 0.3;
   }
   closest(at: Look): boolean {
-    return at.zoom > this.o.closest() - 0.01;
+    return at.zoom > CLOSEST - 0.01;
   }
 
   /** « + », « − »: towards the nearest camera in sight. Pressed again meanwhile, it goes on. */
@@ -462,13 +501,13 @@ export class PlanMap {
     if (!map) return;
     this.take();
     const from = map.isZooming() ? this.aim : map.getZoom();
-    const to = by > 0 ? this.nearest() : null;
-    this.aim = Math.min(this.o.closest(), Math.max(this.whole, from + by));
+    const to = by > 0 ? this.ahead() : null;
+    this.aim = Math.min(CLOSEST, Math.max(this.whole, from + by));
     map.easeTo({ zoom: this.aim, ...(to && { center: lngLat(to) }), duration: PRESS_MS });
   }
 
   /** The nearest thing standing in sight. */
-  private nearest(): Point | null {
+  private ahead(): Point | null {
     let best: Point | null = null;
     let least = Infinity;
     const { clientWidth: w, clientHeight: h } = this.canvas;
@@ -519,13 +558,14 @@ export class PlanMap {
         ring.remove();
         this.round.delete(pin);
       }
-    for (const { el: pin, head, reach } of all) {
-      if (!reach || this.round.has(pin)) continue;
+    for (const { el: pin, head, pin: is } of all) {
+      if (!is || this.round.has(pin)) continue;
       const ring = el("div", "hit");
       ring.setAttribute("aria-hidden", "true");
       ring.dataset.go = "compte.plan-hit";
       ring.dataset.cam = head.dataset.cam;
-      ring.addEventListener("click", () => head.click());
+      // Heard on the ring itself: Safari moves a touch to what it knows to answer a press.
+      ring.addEventListener("click", (e) => this.nearest(e.clientX, e.clientY)?.click());
       this.round.set(pin, ring);
       this.rings.append(ring);
     }
@@ -541,7 +581,7 @@ export class PlanMap {
     source?.setData(this.stands());
   }
   private wide(s: Standing): number {
-    return this.widths.get(s.head) || 44;
+    return this.widths.get(s.head) || PIN;
   }
 
   /** The room each pin takes, for the names on the ground to keep out of it. */
@@ -559,13 +599,31 @@ export class PlanMap {
   /** The pins gather and part at a gesture's end, once no finger is left on the plan: a finger down
    * on a pin that goes is followed no more, and its gesture stops there. */
   private parted(): void {
-    if (this.fingers === 0 && this.map && this.map.getZoom() !== this.gathered) this.regather();
+    if (this.fingers === 0 && this.map && this.place() !== this.gathered) this.regather();
+  }
+  private place(): string {
+    const { center, zoom, bearing } = this.look();
+    return [...center, zoom, bearing].join();
   }
   private regather(): void {
-    const map = this.map;
-    if (!map) return;
-    this.gathered = map.getZoom();
-    this.o.regather(this.gathered);
+    if (!this.map) return;
+    this.gathered = this.place();
+    this.o.regather();
+  }
+
+  /** Where it is looked at from, for the pins to gather by what is seen of them. */
+  seat(): Seat {
+    const { center, zoom, bearing } = this.look();
+    const h = this.canvas.clientHeight;
+    return {
+      center: world(center),
+      zoom,
+      turn: (-bearing * Math.PI) / 180,
+      eye: this.eye,
+      up: h * (0.5 + DROP / 2),
+      // A foot under the edge: its frame is still in sight.
+      down: h * (0.5 - DROP / 2) + STEM + PIN,
+    };
   }
 
   /** A place on the screen, px from the view's middle. */
@@ -581,9 +639,10 @@ export class PlanMap {
   /** The pins where the ground has them, the nearest in front. */
   private move(): void {
     if (!this.map) return;
+    this.approach();
     const { clientWidth: w, clientHeight: h } = this.canvas;
     const [mx, my] = [w / 2, h * (0.5 + DROP / 2)];
-    for (const { at, el, height, reach } of this.standing) {
+    for (const { at, el, height } of this.standing) {
       const p = this.on(at);
       const [x, y] = p ? [mx + p[0], my + p[1]] : [0, 0];
       const out = !p || x < -height || x > w + height || y < 0 || y > h + height;
@@ -593,10 +652,11 @@ export class PlanMap {
         if (ring) ring.hidden = true;
         continue;
       }
-      const k = Math.min(1.25, Math.max(0.85, p[2]));
-      if (ring && reach) {
-        ring.hidden = k >= 1; // the frame is 44 px already
-        ring.style.transform = `translate(${(x - 22).toFixed(1)}px, ${(y - reach * k - 22).toFixed(1)}px)`;
+      const k = grown(p[2]);
+      if (ring) {
+        ring.hidden = false;
+        const up = y - (STEM + PIN / 2) * k;
+        ring.style.transform = `translate(${(x - 22).toFixed(1)}px, ${(up - 22).toFixed(1)}px)`;
       }
       el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) scale(${k.toFixed(3)})`;
       const z = String(Math.max(1, Math.round(y)));

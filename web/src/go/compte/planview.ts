@@ -22,19 +22,22 @@ import { type Drawn, drawn, framed } from "./outlines.ts";
 import template from "./plan.html?raw";
 import "./plan.css";
 import {
-  apart,
+  around,
   type Bounds,
   boundsAround,
   cameraPins,
   gather,
+  MARK_OUT,
   middle,
+  PIN,
   type Pin,
   type Place,
   places,
+  STEM,
   type Stand,
   todoPins,
 } from "./plan.ts";
-import { CLOSEST, type Look, PlanMap, STEP, type Standing } from "./planmap.ts";
+import { type Look, PlanMap, STEP, type Standing } from "./planmap.ts";
 
 /** What the page gives the plan: the dashboard's towns, the inventory as listed, the rows of
  * « à faire tout près ». */
@@ -79,16 +82,6 @@ type State = {
 };
 type Props = { ctx: Ctx; of: PlanOf };
 
-/** A pin's side (plan.css .icb). */
-const PIN = 38;
-const PIN_PHONE = 44;
-/** What stays in sight of a pin behind another at the worst of the turn, px, or the two are one:
- * the whole of it; on a phone two in five of it (a third where several stand in front), the board's
- * pins standing as close (the whole of it made one pin of Paris). The lists under the plan open the same cameras. */
-const SEEN_PHONE = 18;
-/** What rises over a pin's foot (plan.css): its stem, the count past its corner. */
-const STEM = 26;
-const COUNT = 9;
 /** A public profile's sign's height. */
 const SIGN = 34;
 /** What stands over the ground without moving with it. */
@@ -148,6 +141,12 @@ class Plan extends View<Props, State> {
     return s.rot && s.tab && s.seen && !s.reduced && s.list === null && !s.choosing;
   }
 
+  /** Whether it is set turning: held a moment by a list, a hand or the focus, it goes on with the
+   * same pins. */
+  set(): boolean {
+    return this.state.rot && !this.state.reduced;
+  }
+
   /** What the turn's button says: not only that it is set, but that nothing holds it. */
   pressed(): boolean {
     const s = this.state;
@@ -160,6 +159,7 @@ class Plan extends View<Props, State> {
   private toggle(e: MouseEvent): void {
     const on = !(e.detail ? (this.saw ?? this.pressed()) : this.pressed());
     this.setState(on ? { rot: true, list: null, choosing: false } : { rot: false });
+    this.restand?.();
   }
 
   /** The map (planmap.ts), once made. */
@@ -167,6 +167,8 @@ class Plan extends View<Props, State> {
   /** What stands at the zoom shown. */
   stands: Stand[] = [];
   refocus: ((sel: string) => void) | null = null;
+  /** The pins gathered again where one stands (mountPlan). */
+  restand: (() => void) | null = null;
 
   /** Closed on ✕ or Escape: the focus back on what opened it. */
   close(): void {
@@ -246,7 +248,7 @@ class Plan extends View<Props, State> {
     if (!place) return { has: false, none: s.feed ? word("none") : null, t: words, add };
     const at = Math.min(s.idx, all.length - 1);
     const nth = { name: place.name, n: at + 1, of: all.length };
-    const listed = s.list ? this.stands.find((x) => x.pins[0].id === s.list) : null;
+    const listed = s.list ? this.stands.find((x) => x.foot.id === s.list) : null;
     // The pins are the listed cameras' (the newest): a town pinned in part, or not at all, says it.
     const pinned = of.own ? cameraPins(place).length : place.cameras;
     const short = pinned < place.cameras;
@@ -288,7 +290,7 @@ class Plan extends View<Props, State> {
       list: listed
         ? {
             title: t("go.compte.plan.several", { n: listed.pins.length }),
-            id: listed.pins[0].id,
+            id: listed.foot.id,
             close: () => this.close(),
             rows: listed.pins.map((p) => ({
               kind: p.kind,
@@ -376,8 +378,7 @@ export function mountPlan(
   /** By what they stand for: one still there keeps its element, a finger may be on it. */
   let elements = new Map<string, { key: string; el: HTMLElement }>();
 
-  const pinOf = ({ pins }: Stand): HTMLElement => {
-    const first = pins[0];
+  const pinOf = ({ pins, foot: first }: Stand): HTMLElement => {
     const todo = pins.every((p) => p.letter);
     const many = pins.length > 1;
     const letters = pins.map((p) => (p.letter ? `t${p.letter}` : "")).join(" ");
@@ -410,7 +411,7 @@ export function mountPlan(
     const sticker = make("span", "gs");
     Object.assign(sticker.dataset, {
       kind: first.kind,
-      size: todo ? "26" : "30",
+      size: "22",
       framed: "",
       dcKeep: "",
     });
@@ -440,8 +441,8 @@ export function mountPlan(
     return { at, el, head: headOf(el), height: STEM + SIGN };
   };
 
-  /** Everything that stands, at the zoom shown. */
-  const stand = (zoom: number): void => {
+  /** Everything that stands, as it is seen: set turning, at every moment of the turn. */
+  const stand = (): void => {
     const place = v.here();
     const town = place && v.state.geo[place.code];
     if (!town || !v.map) return;
@@ -462,14 +463,15 @@ export function mountPlan(
       v.map.stand([sign()]);
       return;
     }
-    const pin = v.state.phone ? PIN_PHONE : PIN;
+    const seat = v.map.seat();
     const pins = [...cameraPins(place), ...todoPins(v.state.feed?.near ?? [], town.bounds)];
-    v.stands = gather(pins, apart(v.state.phone ? SEEN_PHONE : PIN), zoom);
+    v.stands = gather(pins, v.set() ? around(seat) : [seat], v.map.closest(v.map.look()));
     v.map.own(place.items.map((c) => c.id));
     const standing: Standing[] = v.stands.map((s) => {
-      const el = put(s.pins[0].id, JSON.stringify(s.pins), () => pinOf(s));
-      const height = STEM + pin + (s.pins.length > 1 || s.pins[0].letter ? COUNT : 0);
-      return { at: s.at, el, head: headOf(el), height, reach: STEM + pin / 2 };
+      const el = put(s.foot.id, JSON.stringify(s.pins), () => pinOf(s));
+      el.classList.toggle("lf", s.left);
+      const height = STEM + PIN + (s.pins.length > 1 || s.foot.letter ? MARK_OUT : 0);
+      return { at: s.at, el, head: headOf(el), height, pin: true };
     });
     // None of its cameras among those listed: the sign, on the whole town.
     if (place.cameras && !cameraPins(place).length && !v.map.zoomed(v.map.look()))
@@ -477,7 +479,7 @@ export function mountPlan(
     v.map.stand(standing);
     // Its group came apart: its list goes.
     const { list } = v.state;
-    if (list && !v.stands.some((s) => s.pins[0].id === list && s.pins.length > 1))
+    if (list && !v.stands.some((s) => s.foot.id === list && s.pins.length > 1))
       v.setState({ list: null });
     afterRender(host);
   };
@@ -504,7 +506,6 @@ export function mountPlan(
     v.map ??= new PlanMap({
       ctx,
       own: of.own,
-      closest: () => (v.state.phone ? CLOSEST.phone : CLOSEST.wide),
       label: t("go.compte.plan.ground"),
       taken: () => v.setState({ rot: false }),
       keyed: (keyed) => v.setState({ keyed }),
@@ -521,10 +522,10 @@ export function mountPlan(
       v.map.show(town, look);
     }
     // Drawn again when the lists or the screen changed.
-    const now = [place, v.state.feed, v.state.phone];
+    const now = [place, v.state.feed, v.state.phone, v.state.reduced];
     if (now.some((x, i) => x !== stood[i])) {
       stood = now;
-      if (v.map.ready()) stand(v.map.look().zoom);
+      if (v.map.ready()) stand();
     }
     for (const [id, { el }] of elements)
       el.querySelector("[aria-expanded]")?.setAttribute(
@@ -573,6 +574,7 @@ export function mountPlan(
       host.querySelector<HTMLElement>(sel)?.focus({ preventScroll: true }),
     );
   v.refocus = focus;
+  v.restand = () => v.map?.ready() && stand();
 
   let list: string | null = null;
   let choosing = false;
