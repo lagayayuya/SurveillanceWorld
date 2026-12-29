@@ -75,7 +75,7 @@ export const CI = {
   p16: { change: cam("n2001231961", 48.89653, 2.23917) },
   p18: {
     first: [2.2416, 48.8993],
-    second: [2.2436, 48.9006],
+    second: [2.243, 48.8992],
   },
   p17: {
     city: { insee: "92026", name: "Courbevoie" },
