@@ -640,6 +640,48 @@ const NOTICE = hook("shell.map-lost");
   await c.close();
 }
 
+// --- who is signed in, once the network answers ---------------------------------------------------
+
+{
+  const cookie = { name: "essai", value: "1", url: site.url, httpOnly: true };
+  const name = (page) => page.evaluate(() => localStorage.getItem("lacarte.compte"));
+  const adds = (page) =>
+    until(() => page.evaluate(() => document.querySelector("#fab-add")?.hidden === false), 10_000);
+  // A browser that says « no network » and is wrong, where nothing is kept.
+  const c = await browser("wrong");
+  await c.addCookies([cookie]);
+  await c.addInitScript(() =>
+    Object.defineProperty(Navigator.prototype, "onLine", { get: () => false }),
+  );
+  site.asked.length = 0;
+  const { page } = await visit(c, `/#17/${CAM_AT[1]}/${CAM_AT[0]}`);
+  await drawn(page);
+  check(
+    "a browser wrongly « without network »: who is signed in is asked all the same, and may add",
+    (await adds(page)) === true && site.asked.some((a) => a.path === "/api/me"),
+  );
+  await c.close();
+
+  // The page too long to come, the kept one in its place, then a network that is well.
+  const d = await browser("keep");
+  await d.addCookies([cookie]);
+  const first = await visit(d);
+  await until(async () => (await name(first.page)) === NAME);
+  await first.page.close();
+  await d.clearCookies(); // Its session ended elsewhere.
+  site.asked.length = 0;
+  site.broken["/"] = "mute";
+  const kept = await visit(d, `/#17/${CAM_AT[1]}/${CAM_AT[0]}`);
+  site.broken = {};
+  const over = await until(async () => (await name(kept.page)) === null, 20_000);
+  check(
+    "the kept page shown, then the network: the session is asked for, and one ended is said so",
+    (await fromDevice(kept.page)) && over === true && site.asked.some((a) => a.path === "/api/me"),
+    `${await name(kept.page)} ${site.asked.filter((a) => a.path === "/api/me").length}`,
+  );
+  await d.close();
+}
+
 // --- kept too long, another build of the map, no room, « retirer » ------------------------------
 
 {

@@ -8,9 +8,9 @@
 // kept there (below), gone with the session (the previous version's
 // « Depuis votre visite », a month and two counts, is removed at sign-out: profile/context.ts)
 // but, for the team, the mark that its visits are not counted (hit.ts keepUncounted).
-import { keepUncounted, keptUncounted } from "../hit";
+import { keepUncounted, keptUncounted } from "../hit.ts";
 import { hinted } from "../offline/hint.ts";
-import { ApiError, call, isNetworkError } from "../participate/api";
+import { ApiError, call, isNetworkError } from "../participate/api.ts";
 
 /** GET /api/me. `author` and `reviewer` are the fields the code read before accounts;
  * `pseudonym`, `role`, `since` and `leaderboard` come with them (an older API has none). */
@@ -117,9 +117,18 @@ export const uncounted = async (): Promise<boolean> => {
   return s.state === "signed" && s.me.uncounted === true;
 };
 
-/** Ask the API who is signed in (one request at a time; concurrent callers share it). */
-export function loadSession(): Promise<Session> {
-  asking ??= call<Me | null>("GET", "/api/me")
+/** The last request made: an older one says nothing any more. */
+let turn = 0;
+/** Whether the API answered it, whatever it said. */
+let answered = true;
+
+/** Ask the API who is signed in (one request at a time; concurrent callers share it, unless one
+ * asks `anew`: a request begun without network may never end). */
+export function loadSession(anew = false): Promise<Session> {
+  if (asking && !anew) return asking;
+  const mine = ++turn;
+  let heard = true;
+  asking = call<Me | null>("GET", "/api/me")
     .then(
       (m): Session =>
         m && typeof m === "object" && typeof (m.pseudonym ?? m.author) === "string"
@@ -128,18 +137,41 @@ export function loadSession(): Promise<Session> {
       (e): Session => {
         if (e instanceof ApiError && e.status === 401) return { state: "visitor" };
         // The network gone mid-visit changes nothing of who is known to be signed in.
-        if (isNetworkError(e)) return current.state === "signed" ? current : remembered();
+        if (isNetworkError(e)) {
+          heard = false;
+          return current.state === "signed" ? current : remembered();
+        }
         return { state: "unknown" };
       },
     )
     .then((s) => {
+      if (mine !== turn) return settled();
+      asking = null;
+      answered = heard;
       set(s, s.state !== "signed" || s.me.since !== "");
       return s;
-    })
-    .finally(() => {
-      asking = null;
     });
   return asking;
+}
+
+/** The page's own: asked at once, and again each time the network comes back (offline/net.ts). From
+ * the page's first lines: the network may be back before the rest of them has run. */
+export function followSession(net: {
+  onNet(l: (offline: boolean) => void): unknown;
+  offline(): boolean;
+  probe(): Promise<void>;
+}): void {
+  const ask = async (again: boolean) => {
+    await loadSession(true);
+    if (answered || !again || net.offline()) return;
+    // One request lost, the server there all the same: nobody will say that it is back.
+    await net.probe();
+    if (!net.offline() && !answered) void ask(false);
+  };
+  net.onNet((off) => {
+    if (!off) void ask(true);
+  });
+  void ask(true);
 }
 
 /** What a login gave: signed in, wrong identifiant or password (one answer for every

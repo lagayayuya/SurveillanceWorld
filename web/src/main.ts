@@ -15,7 +15,7 @@ import "maplibre-gl/dist/maplibre-gl.css";
 import type { Point } from "geojson";
 import { findTile, PMTiles, Protocol, zxyToTileId } from "pmtiles";
 import { forgetSync } from "./account/osm";
-import { loadSession, onSession, rememberAccount, session, uncounted } from "./account/session";
+import { followSession, onSession, rememberAccount, session, uncounted } from "./account/session";
 import type { AreaProps } from "./area";
 import { parentCommune } from "./arrondissements";
 import { makeMap } from "./blindmap";
@@ -134,7 +134,7 @@ offline.watchNet();
 callsWithout(offline.api);
 const keptRead = offline.startKept();
 // Who is signed in (lot « comptes »), asked at once: the sheets and the ticket read it.
-void loadSession();
+followSession(offline);
 // The site's counter of map loads (hit.ts): this page, once it is shown. It waits for who is
 // signed in only, the team's visits left out; nothing waits for it.
 skipHitsIf(uncounted);
@@ -577,10 +577,7 @@ watch.install(
   (lost) => shell.lost(lost),
   (missing) => offline.bare(inSight(), missing),
 );
-offline.onNet((off) => {
-  shell.update();
-  if (!off) void loadSession();
-});
+offline.onNet(() => shell.update());
 offline.onKept(rememberAccount);
 map.on("moveend", () => {
   if (offline.offline()) shell.update();

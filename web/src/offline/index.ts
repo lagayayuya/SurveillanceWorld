@@ -36,7 +36,7 @@ export {
   stopKeeping,
   type Wanted,
 } from "./keep.ts";
-export { offline, onNet, retryNet, watchNet } from "./net.ts";
+export { offline, onNet, probe, retryNet, watchNet } from "./net.ts";
 export { canInstall } from "./program.ts";
 
 type Loader = AddProtocolAction;

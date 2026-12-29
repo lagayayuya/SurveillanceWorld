@@ -1,16 +1,18 @@
 // Participation API client. Same origin: the browser sends the session cookie itself (the
 // account, migration 014; the preview's basic auth is only its gate). ?debug=1 logs each call (method,
 // path without its query, status, duration), never its body.
-import { debugEvent } from "../debug";
+import { debugEvent } from "../debug.ts";
 
 export class ApiError extends Error {
-  constructor(
-    readonly status: number,
-    readonly code: string,
-    /** 403 reauth: the one gesture the password is asked for (`for`), if only one. */
-    readonly gesture: string | null = null,
-  ) {
+  readonly status: number;
+  readonly code: string;
+  /** 403 reauth: the one gesture the password is asked for (`for`), if only one. */
+  readonly gesture: string | null;
+  constructor(status: number, code: string, gesture: string | null = null) {
     super(`${status} ${code}`);
+    this.status = status;
+    this.code = code;
+    this.gesture = gesture;
   }
   /** Retrying later can succeed (server busy or down, rate limit). */
   get transient(): boolean {

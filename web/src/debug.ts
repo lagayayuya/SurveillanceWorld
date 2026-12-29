@@ -1,7 +1,7 @@
 // ?debug=1: a band at the top with what a phone does that the tests cannot see — the
 // selected camera, the sheet's state and box, the viewport heights, the safe-area inset,
 // and the last open/close events with their reason. Screenshots of it go into bug reports.
-import { readParam } from "./url";
+import { readParam } from "./url.ts";
 
 export const DEBUG = readParam("debug") === "1";
 const events: string[] = [];
