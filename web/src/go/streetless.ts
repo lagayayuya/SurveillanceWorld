@@ -102,11 +102,11 @@ function pieceAt([lv, ...moves]: number[], px: number, py: number, by: number): 
 }
 
 /** What the filters say: the estimate (1: « Standard »), the cameras they keep (null: no filter),
- * and whether one is in focus, the others' streets then dimmed. */
+ * and the one in focus (its number), whose streets stand out of the others', dimmed. */
 export type Asked = {
   est: number;
   keeps: ((c: { id: string; n: number }) => boolean) | null;
-  focus?: boolean;
+  focus?: number | null;
 };
 
 /** The cameras drawn: `gone`, those the living layer draws elsewhere or not at all; `units`, the
@@ -235,9 +235,13 @@ function add(map: MlMap): void {
   map.on("mouseleave", ALONE, cursor(""));
 }
 
-/** The levels', or under a filter the colour of what it keeps, or dimmed (layers.ts). */
-const colour = (): string | ExpressionSpecification =>
-  asked.keeps ? palette().kept : levelColour();
+/** The levels', or under a filter the colour of what it keeps; with a camera in focus, its own
+ * streets' and the others dimmed (layers.ts focusedPortionColour). */
+function colour(): string | ExpressionSpecification {
+  if (asked.focus == null) return asked.keeps ? palette().kept : levelColour();
+  const p = palette();
+  return ["case", ["boolean", ["get", "own"], false], p.focusStreet, p.level[0]];
+}
 
 const line = (coordinates: [number, number][], properties: object): GeoJSON.Feature => ({
   type: "Feature",
@@ -267,10 +271,13 @@ function draw(map: MlMap): void {
   for (const id of [STREETLESS, LANES])
     if (JSON.stringify(map.getPaintProperty(id, "line-color")) !== JSON.stringify(now))
       map.setPaintProperty(id, "line-color", now);
+  const dot = palette().level[2];
+  if (map.getPaintProperty(ALONE, "circle-color") !== dot)
+    map.setPaintProperty(ALONE, "circle-color", dot);
 }
 
 function drawOwn(map: MlMap, own: Camera[]): void {
-  const key = `${asked.est} ${!!asked.keeps} ${own.map((c) => c.id)} ${JSON.stringify(bare)}`;
+  const key = `${asked.est} ${!!asked.keeps} ${asked.focus} ${own.map((c) => c.id)} ${JSON.stringify(bare)}`;
   if (key === drawn) return;
   drawn = key;
   // Under a filter every camera kept has the filter's dot.
@@ -285,7 +292,9 @@ function drawOwn(map: MlMap, own: Camera[]): void {
       );
   const ways = own.flatMap((c) => {
     const films = c.films(asked.est);
-    return films === "dot" ? [] : films.map((p) => line(p.line, { id: c.id, lv: p.lv }));
+    return films === "dot"
+      ? []
+      : films.map((p) => line(p.line, { id: c.id, lv: p.lv, own: c.n === asked.focus }));
   });
   (map.getSource(STREETLESS) as GeoJSONSource).setData({
     type: "FeatureCollection",
@@ -322,12 +331,14 @@ function drawLanes(map: MlMap, none: boolean, units: readonly string[]): void {
     .filter((l) => pointKept(l.line[0]));
   // A piece is in the file of each of its cameras' départements.
   const seen = new Map(all.map((l) => [`${l.lv} ${l.line[0]} ${l.line.at(-1)}`, l]));
-  const key = [...seen.keys()].join();
+  const key = `${asked.focus} ${[...seen.keys()]}`;
   if (key === drawnLanes) return;
   drawnLanes = key;
   (map.getSource(LANES) as GeoJSONSource).setData({
     type: "FeatureCollection",
-    features: [...seen.values()].map(({ lv, c, line: at }) => line(at, c ? { lv, c } : { lv })),
+    features: [...seen.values()].map(({ lv, c, cameras, line: at }) =>
+      line(at, { lv, ...(c ? { c } : {}), own: cameras.some((o) => o.n === asked.focus) }),
+    ),
   });
 }
 

@@ -611,7 +611,7 @@ export class FilterPanel {
     streetlessUnder(this.map, {
       est: this.est,
       keeps: this.activeCount ? keeps : null,
-      focus: this.focus !== null,
+      focus: this.focus && this.passes(this.focus.props) ? this.focus.n : null,
     });
   }
 
