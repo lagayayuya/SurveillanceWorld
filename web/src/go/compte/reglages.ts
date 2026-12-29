@@ -119,6 +119,8 @@ type State = {
   delValue: string;
   delBusy: boolean;
   delError: string | null;
+  /** The device is asked for the access key: nothing is sent yet, « annuler » still can. */
+  delAsking: boolean;
   pwOpen: boolean;
   pwCurrent: string;
   pwNew: string;
@@ -160,6 +162,7 @@ class Reglages extends View<Props, State> {
       delValue: "",
       delBusy: false,
       delError: null,
+      delAsking: false,
       pwOpen: false,
       pwCurrent: "",
       pwNew: "",
@@ -457,7 +460,18 @@ class Reglages extends View<Props, State> {
 
   private delKey = new Held();
 
+  /** Where a refused deletion leaves the keyboard: at `hook`, unless she went to another control
+   * while she waited. What she types there must never reach the button. */
+  private refused(hook: string): void {
+    const at = document.activeElement;
+    const elsewhere =
+      at?.matches("a, button, input, select, summary, textarea") &&
+      !at.closest("[data-go='reglages.delete-form']");
+    if (!elsewhere) this.focus = hook;
+  }
+
   private async sendDelete(): Promise<void> {
+    if (this.state.delBusy) return;
     const byName = this.props.me.password === false;
     const value = this.state.delValue;
     if (!value) {
@@ -479,22 +493,25 @@ class Reglages extends View<Props, State> {
       }
       if (key) {
         if (!canUseKeys()) throw new KeyError("other");
+        this.setState({ delAsking: true });
         const credential = await useKey(key);
+        this.setState({ delAsking: false });
         this.delKey.set(null);
         await deleteAccount({ ...proof, credential });
       }
     } catch (err) {
       if (!this.live || this.expired(err)) return;
       if (err instanceof KeyError) {
-        this.focus = "reglages.delete-confirm";
+        this.refused("reglages.delete-confirm");
         const line = err.why === "silent" ? "board.delete.key_silent" : "board.delete.key_unable";
-        this.setState({ delBusy: false, delError: t(line) });
+        this.setState({ delBusy: false, delAsking: false, delError: t(line) });
         return;
       }
       const st = err instanceof ApiError ? err.status : 0;
       const code = err instanceof ApiError ? err.code : null;
-      // Whatever refused, the page comes to the line that says it.
-      this.focus = st === 401 || st === 400 ? "reglages.delete-input" : "reglages.delete-confirm";
+      // The page comes to the line that says it: the line, not the button, which one more key would
+      // press again.
+      this.refused(st === 401 || st === 400 ? "reglages.delete-input" : "reglages.delete-error");
       this.setState({ delBusy: false, delError: t(deleteError(st, code, byName)) });
       return;
     }
@@ -739,6 +756,8 @@ class Reglages extends View<Props, State> {
         value: s.delValue,
         typeIn: (e: DcEvent) => this.setState({ delValue: e.value }),
         busy: s.delBusy,
+        // Once sent, the deletion is not called back: « annuler » would only hide it.
+        sent: s.delBusy && !s.delAsking,
         error: s.delError,
       },
     };
@@ -839,6 +858,12 @@ export function mountReglages(
     m.view.submit((e.target as HTMLElement | null)?.dataset.go);
   };
   box.addEventListener("submit", submit);
+  // Enter held down sends a form once: its refusal is not answered by the same press.
+  const heldKey = (e: KeyboardEvent) => {
+    if (e.repeat && e.key === "Enter" && (e.target as Element | null)?.closest("form"))
+      e.preventDefault();
+  };
+  box.addEventListener("keydown", heldKey as EventListener);
   // The bar's own switch, while the settings are open.
   onTheme(
     () => m.view.setState({ mode: modeChoice() }),
@@ -849,6 +874,7 @@ export function mountReglages(
     ...m,
     unmount() {
       box.removeEventListener("submit", submit);
+      box.removeEventListener("keydown", heldKey as EventListener);
       m.unmount();
     },
   };
