@@ -66,6 +66,9 @@ const KB = JSON.parse(readFileSync(join(DIST, "data/jeu/places/92.json"), "utf8"
   .kept_kb;
 const CAM = "n1864927349";
 const CAM_AT = [2.23925, 48.89724];
+/** Another, that colours no street: its dot comes from a file of the whole country's. */
+const EDGE = "n1933603418";
+const EDGE_AT = [2.2349, 48.8959];
 /** The API's part here: what anyone reads of the commune, and who is signed in by its cookie
  * (bench/parcours/p17-keep.mjs has the real one, for what is sent). */
 const SHELL_BYTES = Number(
@@ -74,7 +77,7 @@ const SHELL_BYTES = Number(
     .replaceAll("_", ""),
 );
 const NAME = "pseudo-essai";
-const api = { build: BUILD, down: new Set(), off: false, busy: false };
+const api = { build: BUILD, down: new Set(), off: new Set(), busy: false };
 const LINES = { position: 1, shape: 1, owner: 1, height: 0, direction: 0, tilt: 0 };
 const LIST = {
   area: { insee: CITY, dep: "92", units: [CITY] },
@@ -108,11 +111,18 @@ const ANSWERS = {
     list: LIST,
     cameras: { [CAM]: sheet(CAM, CAM_AT) },
   }),
-  // The camera that the team takes off the map, among those shown now: its part goes with it.
+  // The cameras shown now, of the box asked about; the team takes some off (`api.off`), each here a
+  // part of its own.
   "/api/area/shown": (q) => {
-    const marks = api.off ? {} : { [CAM.at(-1)]: "0a1b2c3d" };
-    const said = q.get("known") === `${CAM.at(-1)}:0a1b2c3d`;
-    return { marks, cameras: api.off || said ? {} : { [CAM.at(-1)]: [CAM] } };
+    const [w, s, e, n] = q.get("bbox").split(",").map(Number);
+    const there = [
+      [CAM, CAM_AT],
+      [EDGE, EDGE_AT],
+    ].filter(([id, [x, y]]) => !api.off.has(id) && x >= w && x <= e && y >= s && y <= n);
+    const marks = Object.fromEntries(there.map(([id]) => [id.at(-1), "0a1b2c3d"]));
+    const said = (id) => (q.get("known") ?? "").includes(`${id.at(-1)}:0a1b2c3d`);
+    const news = there.filter(([id]) => !said(id));
+    return { marks, cameras: Object.fromEntries(news.map(([id]) => [id.at(-1), [id]])) };
   },
   "/api/area/cameras": () => LIST,
   "/api/area/history": () => ({ area: { insee: CITY }, history: [], next: null }),
@@ -788,7 +798,7 @@ const NOTICE = hook("shell.map-lost");
     before.points > 0 && before.list && before.sheet,
     JSON.stringify(before),
   );
-  api.off = true;
+  api.off.add(CAM);
   site.asked.length = 0;
   let { page } = await visit(c);
   await until(() => site.asked.some((a) => a.path === "/api/area/shown"));
@@ -806,7 +816,7 @@ const NOTICE = hook("shell.map-lost");
     asks.length > 0 && asks.every((a) => a.path === "/api/area/shown" && a.cookie === null),
     JSON.stringify(asks.map((a) => a.path + a.query)),
   );
-  api.off = false;
+  api.off.clear();
   ({ page } = await visit(c));
   await sleep(2500);
   await page.close();
@@ -816,6 +826,61 @@ const NOTICE = hook("shell.map-lost");
     back.points === before.points && back.list && back.sheet,
     JSON.stringify(back),
   );
+  await c.close();
+}
+
+// --- a camera beside the commune, in its tiles -----------------------------------------------------
+
+{
+  // The commune's frame cut short of a camera: the tiles kept go on past it, and draw it.
+  const places = JSON.parse(readFileSync(join(ONE, "data/jeu/places/92.json"), "utf8"));
+  const frame = places.communes[CITY].frame;
+  frame[0] = EDGE_AT[0] + 0.0016;
+  site.instead["/data/jeu/places/92.json"] = places;
+  const c = await browser("edge");
+  const { page } = await visit(c, `/?insee=${CITY}`);
+  await page.locator(BUTTON).waitFor({ timeout: 30_000 });
+  await keepCity(page);
+  await page.close();
+  const id = Number(EDGE.slice(1)) * 3;
+  /** Its point and its field; its dot, from farther. */
+  const look = async () => {
+    await site.cut();
+    const out = [];
+    for (const z of [17.5, 13.5]) {
+      const { page } = await visit(c, `/#${z}/${EDGE_AT[1]}/${EDGE_AT[0]}`);
+      await loaded(page);
+      await until(() => page.evaluate(() => window.__map.queryRenderedFeatures().length > 0));
+      await sleep(1500);
+      out.push(
+        await page.evaluate(
+          ([n, name]) =>
+            window.__map
+              .queryRenderedFeatures()
+              .filter((f) => f.id === n || f.properties.i === n || f.properties.id === name).length,
+          [id, EDGE],
+        ),
+      );
+      await page.close();
+    }
+    await site.back();
+    return out;
+  };
+  const before = await look();
+  api.off.add(EDGE);
+  site.asked.length = 0;
+  const { page: visited } = await visit(c);
+  await until(() => site.asked.some((a) => a.path === "/api/area/shown"));
+  await sleep(500);
+  await visited.close();
+  const after = await look();
+  check(
+    "a camera beside the commune, in its tiles: gone too after one visit, its point and its dot",
+    EDGE_AT[0] < frame[0] && before.every((n) => n > 0) && after.every((n) => n === 0),
+    JSON.stringify([before, after]),
+  );
+  api.off.clear();
+  site.instead = {};
   await c.close();
 }
 

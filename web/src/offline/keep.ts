@@ -9,7 +9,7 @@
 // anyone reads.
 import { Compression, findTile, type PMTiles, zxyToTileId } from "pmtiles";
 import { parentCommune } from "../arrondissements.ts";
-import { ARCHIVES, type Archive, cover, type Frame, ZOOMS } from "./cover.ts";
+import { ARCHIVES, type Archive, around, cover, type Frame, ZOOMS } from "./cover.ts";
 import { hint, hinted } from "./hint.ts";
 import { offline, suspect } from "./net.ts";
 import {
@@ -283,12 +283,11 @@ async function fill(cache: Cache, plan: Plan, signal: AbortSignal, read: (n: num
     if (there?.includes(code)) await maybe(`${BLASONS}/c/${code}.png`);
   };
   const sheets = async () => {
-    const box = plan.frame.join(",");
     const asked = [
       // First: a camera that leaves while the rest comes is then known to have been there.
       [SHOWN, shownAt(plan)],
       [SHEETS, `/api/area/kept?insee=${plan.insee}`],
-      [LIVING, `/api/live?bbox=${box}`],
+      [LIVING, `/api/live?bbox=${around(plan.frame)}`],
       [SITE, "/api/config"],
     ];
     for (const [path, url] of asked) {
@@ -312,7 +311,7 @@ async function fill(cache: Cache, plan: Plan, signal: AbortSignal, read: (n: num
   return extra;
 }
 const shownAt = ({ insee, frame }: Plan, was: Shown | null = null): string =>
-  `/api/area/shown?insee=${insee}&bbox=${frame.join(",")}${was ? `&known=${known(was)}` : ""}`;
+  `/api/area/shown?insee=${insee}&bbox=${around(frame)}${was ? `&known=${known(was)}` : ""}`;
 const typeOf = (r: Response): string => r.headers.get("content-type") ?? "";
 
 /** The build now on the server, asked past every cache. */

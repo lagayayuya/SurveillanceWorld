@@ -71,7 +71,7 @@ put("/plan", plan);
 put("/fini", { day: "2026-12-29", bytes: 1 });
 put(TABLES, OLD);
 
-const { api, keptFetch, offline, readMeta, retryNet, startKept } = await import("../src/offline/index.ts");
+const { api, keptFetch, offline, pointKept, readMeta, retryNet, startKept } = await import("../src/offline/index.ts");
 await startKept();
 await readMeta("/tiles/meta.json");
 const read = async (path = `${TABLES}?v=b1`) => (await keptFetch(path)).json();
@@ -116,6 +116,17 @@ test("without a network, the kept one at once, nothing asked; what is not kept f
   assert.deepEqual(await read(), OLD);
   await assert.rejects(() => keptFetch("/data/jeu/places/13.json"), TypeError);
   assert.deepEqual([site.asked, waits], [[], []]);
+});
+
+test("a camera's dot without network: where a visit brings the copy up to date, nowhere else", async () => {
+  assert.ok(pointKept([5, 45]), "with a network, all of France's");
+  site.way = "gone";
+  await retryNet();
+  await retryNet();
+  // The frame, a tile past it, then the rest of the country.
+  assert.deepEqual([[2.5, 48.5], [2.0001, 47.999], [3.05, 48.5], [5, 45]].map((at) => pointKept(at as [number, number])), [
+    true, true, false, false,
+  ]);
 });
 
 // --- a camera taken off the map since ---------------------------------------------------------

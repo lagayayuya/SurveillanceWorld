@@ -10,11 +10,13 @@
 // département is. Under a filter the dots of the cameras kept (go/filtres/points.ts) take their
 // place; these still answer to a click, those the filter keeps. A camera taken away or moved since
 // the build has none here; one added or moved since has its own where it is now, the build knowing
-// no street of it (the living layer, livelayers.ts).
+// no street of it (the living layer, livelayers.ts). Without a network, those of the communes kept
+// alone: nothing says of the others whether they are still there.
 import type { GeoJSONSource, LayerSpecification, Map as MlMap } from "maplibre-gl";
 import { type CameraProps, idsOf } from "../cameratable.ts";
 import { CITY_FADE, DETAIL_MIN } from "../layers.ts";
 import { isTouch } from "../layout.ts";
+import { onNet, pointKept } from "../offline/index.ts";
 import { areaCodeAt } from "../participate/place.ts";
 import { palette } from "../theme.ts";
 import { need } from "../tilewatch.ts";
@@ -167,7 +169,12 @@ function draw(map: MlMap): void {
   const here =
     openDep() === null
       ? [
-          ...dotsShown(dots ?? [], asked, gone, units),
+          ...dotsShown(
+            (dots ?? []).filter((d) => pointKept(d.at)),
+            asked,
+            gone,
+            units,
+          ),
           ...dotsShown(units.length ? since.map((d) => placed(map, d)) : since, asked, NONE, units),
         ]
       : [];
@@ -240,6 +247,7 @@ export function watchStreetless(map: MlMap): void {
     say(map);
   });
   onOpen(() => draw(map));
+  onNet(() => draw(map));
   // The communes' tiles, come since: whose commune the cameras added stand in.
   map.on("idle", () => {
     if (since.length && openUnits().length) draw(map);

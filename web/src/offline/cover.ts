@@ -40,5 +40,18 @@ export function covers(archive: Archive, frame: Frame, z: number, x: number, y: 
   return x >= x0 && x <= x1 && y >= y0 && y <= y1;
 }
 
+/** Where the cameras stand whose point or field the kept tiles draw: the tiles that hold them go past
+ * the frame, and a field comes from a little farther (180 m at most, rules/optics.yaml). What is
+ * asked of the cameras of a copy is asked of this box (keep.ts). */
+export function around(frame: Frame): Frame {
+  const [, z] = ZOOMS.detail;
+  const [x0, y0, x1, y1] = span(frame, z);
+  const lng = (x: number) => (x / 2 ** z) * 360 - 180;
+  const lat = (y: number) =>
+    (Math.atan(Math.sinh(Math.PI * (1 - (2 * y) / 2 ** z))) * 180) / Math.PI;
+  const box: Frame = [lng(x0) - 0.003, lat(y1 + 1) - 0.002, lng(x1 + 1) + 0.003, lat(y0) + 0.002];
+  return box.map((v) => Number(v.toFixed(5))) as Frame;
+}
+
 export const inside = ([w, s, e, n]: Frame, lng: number, lat: number): boolean =>
   lng >= w && lng <= e && lat >= s && lat <= n;

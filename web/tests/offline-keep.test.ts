@@ -176,7 +176,7 @@ const { agree, keep, keepsWith, kept, onKept, readShelf, refresh, remove, stopKe
   "../src/offline/keep.ts"
 );
 const { json, names, NOW, Pack, shelves } = await import("../src/offline/pack.ts");
-const { ARCHIVES, cover } = await import("../src/offline/cover.ts");
+const { ARCHIVES, around, cover } = await import("../src/offline/cover.ts");
 
 let archives: Record<string, PMTiles> = {};
 let build = "b1";
@@ -273,6 +273,14 @@ test("the API is asked without the session, for what anyone reads, and nothing o
     "/api/live",
   ]);
   assert.ok(api.every((a) => a.credentials === "omit"));
+});
+
+test("what is asked of the cameras goes as far as the tiles draw them, past the commune's frame", async () => {
+  await keep(city);
+  await agree();
+  const boxes = site.asked.flatMap(({ url }) => /^\/api\/(?:live|area\/shown)\?.*bbox=([\d.,]+)/.exec(url)?.[1] ?? []);
+  assert.equal(boxes.length, 3);
+  for (const box of boxes) assert.deepEqual(box.split(",").map(Number), around(frame));
 });
 
 test("the network lost halfway: nothing is served, and the next try asks for the rest only", async () => {

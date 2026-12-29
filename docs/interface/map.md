@@ -358,9 +358,11 @@ from what is kept; the account, the ranking and a profile say one sentence.
 **A camera taken off since.** A copy outlives what it copies. At each visit with network (the page
 opened, the network back, a tab come back to), slow or to be spared too, the device asks of each
 commune kept which cameras are on the map now (`offline/keep.ts` agree, `GET /api/area/shown`): those
-of its frame, that its tiles draw, and those of the commune, in parts by the last sign of their id,
-only the parts that changed. A camera of the copy that is not among them is no longer read: neither
-its sheet, its row, its part of the counts nor the search, and its point and field are masked as the
+that its tiles draw, a tile and a field's reach past its frame (`offline/cover.ts` around), and those
+of the commune, in parts by the last sign of their id, only the parts that changed. The dots of the
+cameras that colour no street, one file for all of France, are drawn there alone without a network.
+A camera of the copy that is not among them is no longer read: neither its sheet, its row, its part
+of the counts nor the search, and its point and field are masked as the
 living layer masks them (`offline/shown.ts`). Put back, it returns the same way, or when the copy is
 made again if it was off when the copy was made. Its field stays among the streets' colours until the
 next build, as with the network. The privacy page says what a copy may still show.

@@ -9,7 +9,7 @@ import { Compression, PMTiles } from "pmtiles";
 import { configFrom, type SiteConfig } from "../config.ts";
 import { LENT } from "../go/data.ts";
 import { liteWithout, spares } from "../lite.ts";
-import { ARCHIVES, type Archive, inside, ZOOMS } from "./cover.ts";
+import { ARCHIVES, type Archive, around, type Frame, inside, ZOOMS } from "./cover.ts";
 import { hint, hinted } from "./hint.ts";
 import { agree, kept, leave, onKept, readShelf, refresh } from "./keep.ts";
 import { offline, onNet, PROBE_MS, probe, suspect } from "./net.ts";
@@ -44,6 +44,8 @@ export { canInstall } from "./program.ts";
 
 type Loader = AddProtocolAction;
 let packs: Pack[] = [];
+/** Where each of them has cameras (cover.ts around). */
+let boxes: Frame[] = [];
 let build: string | null = null;
 /** The archives' own way (some browsers lack DecompressionStream). */
 const reader = new PMTiles("/");
@@ -52,6 +54,7 @@ const unpack: Unpack = (data) => reader.decompress(data, Compression.Gzip);
 const refit = () => {
   const had = new Map(packs.map((p) => [p.kept.cache, p]));
   packs = kept().kept.map((k) => had.get(k.cache) ?? new Pack(k, unpack));
+  boxes = packs.map((p) => around(p.kept.plan.frame));
   relight();
 };
 const relight = () => liteWithout(offline() && packs.length > 0);
@@ -400,6 +403,11 @@ export function listed(
     rows: rows.slice(page * PAGE, (page + 1) * PAGE),
   };
 }
+
+/** Whether a camera's dot has its place on the map (go/streetless.ts: one file has all of France's):
+ * without a network, where the copies are brought up to date, and nowhere else. */
+export const pointKept = ([lng, lat]: [number, number]): boolean =>
+  !offline() || boxes.some((box) => inside(box, lng, lat));
 
 /** The kept commune a place is in, and the one that « nothing is kept here » points to. */
 export const keptAt = (lng: number, lat: number): Kept | null =>

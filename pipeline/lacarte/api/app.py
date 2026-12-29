@@ -98,7 +98,9 @@ from lacarte_jeu.names import reserved
 log = logging.getLogger("lacarte.api")
 WRITE_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
 FIRST_DAY = date(2026, 9, 1)  # no contribution can predate the prototype
-BBOX_MAX_DEG2 = 0.2  # a z13 view on a wide screen (about 30 x 20 km), with margin
+# A z13 view on a wide screen (about 30 x 20 km), with margin; the box of the widest commune a
+# device can keep (Arles, 0.207: web/src/offline/cover.ts around).
+BBOX_MAX_DEG2 = 0.22
 BBOX_MAX_FEATURES = 5000
 PUBLISHER_MAX = 200  # characters: a name and an address on one line
 
