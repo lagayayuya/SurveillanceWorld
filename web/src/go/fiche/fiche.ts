@@ -401,7 +401,7 @@ class FicheView extends View<Props, State> {
     if (!q || !items.length) return "";
     if (q.needsLogin) return "login";
     if (q.limited) return "limit";
-    return !navigator.onLine || items.some((i) => i.tries > 0) ? "offline" : "";
+    return q.offline || items.some((i) => i.tries > 0) ? "offline" : "";
   }
 
   facts(): Facts | null {

@@ -290,6 +290,13 @@ Le registre, ses drones et son graphe ne sont construits, envoyés et servis qu'
 `SITE_INDEX=on` ; sans ce réglage (le défaut, celui du site public), le déploiement n'en
 demande, n'en construit ni n'en sert rien, et le fichier Caddy reste le même.
 
+**Hors ligne : l'arrêt d'urgence.** Une personne qui garde une commune hors ligne garde aussi,
+dans son navigateur, le programme qui ouvre le site sans réseau (`/sw.js`). S'il se révélait
+mauvais, `deploy/offline.sh stop` le retire en une commande, sans construction ni déploiement :
+à leur visite suivante avec du réseau, les navigateurs l'effacent, avec les communes gardées ;
+les envois en attente restent. `deploy/offline.sh start` le rend, `deploy/offline.sh status` dit
+lequel est servi.
+
 - **Comptes.** On entre avec son compte OpenStreetMap (OAuth 2.0 avec PKCE, portée
   `openid` ; le jeton est révoqué aussitôt et seul l'identifiant OSM numérique est gardé). Les
   comptes à mot de passe (administration, revue) se gèrent en ligne de commande :

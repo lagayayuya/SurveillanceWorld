@@ -6,10 +6,12 @@
 // answers 404 for a private, an unknown or a closed account alike: one « introuvable » state.
 // Anyone may open it. Its owner may make it private at any time: nothing of it is kept, neither
 // while the tab is away nor for Back, and it is asked again.
+
 import { pseudonym, settled } from "../../account/session";
 import { t } from "../../i18n";
 import { PHONE_QUERY } from "../../layout";
 import { endFirstLoad } from "../../loading";
+import { noNet } from "../../offline/net.ts";
 import medalParts from "../badges/medal.html?raw";
 import "../badges/medal.css";
 import { FAMILIES, medal, roman } from "../badges/medal.ts";
@@ -138,7 +140,7 @@ class Profil extends View<Props, State> {
         invBusy: false,
         which: this.state.d?.inventory?.which ?? "all",
         invFailed: this.state.d ? invFailed() : null,
-        error: this.state.d ? null : t(navigator.onLine ? "go.profil.error" : "go.profil.offline"),
+        error: this.state.d ? null : t(noNet() ? "go.profil.offline" : "go.profil.error"),
       });
     }
   }

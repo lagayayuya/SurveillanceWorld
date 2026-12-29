@@ -1377,25 +1377,30 @@ try {
       /^3 en attente/.test(counter3),
       counter3,
     );
-    // The counter stays in sight over the open sheet and can be tapped there; the window it
-    // opens follows the queue: once the network is back, nothing « attend encore ».
-    const seen = await page3.evaluate(() => {
-      const e = document.getElementById("queue-count");
-      const r = e.getBoundingClientRect();
+    // The counter stays in sight over the open sheet and can be tapped there: without network the
+    // « hors ligne » bar's, alone (docs/interface/map.md 1.11), which opens the window at once where
+    // nothing is kept (p17-keep: by its page). The window follows the queue: once the network is
+    // back, nothing « attend encore ».
+    const seen = await page3.evaluate((bar) => {
+      const shown = [document.getElementById("queue-count"), document.querySelector(bar)].filter(
+        (e) => e?.getClientRects().length,
+      );
+      const r = shown[0].getBoundingClientRect();
       const at = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
       return {
         sheet: Boolean(document.querySelector("[data-go='fiche']")),
+        counters: shown.length,
         size: [Math.round(r.width), Math.round(r.height)],
-        top: at === e,
+        top: at === shown[0],
         out: r.right > innerWidth || r.left < 0,
       };
-    });
+    }, hook("shell.waiting"));
     check(
-      "the counter of what waits stays in sight over an open sheet",
-      seen.sheet && seen.size[1] >= 32 && seen.top && !seen.out,
+      "one counter of what waits stays in sight over an open sheet",
+      seen.sheet && seen.counters === 1 && seen.size[1] >= 32 && seen.top && !seen.out,
       JSON.stringify(seen),
     );
-    await tap(page3, page3.locator("#queue-count"));
+    await tap(page3, page3.locator(hook("shell.waiting")));
     await page3.waitForSelector("#mine [data-withdraw]", { timeout: 10000 });
     const mineLines = () =>
       page3.evaluate(() => ({

@@ -32,4 +32,6 @@ export type CameraMap = {
   gap(id: string, at: [number, number]): HTMLElement | null;
   /** The participation's queue (null when contributions are closed). */
   queue(): Queue | null;
+  /** Opens « vos contributions ». */
+  mine(): void;
 };

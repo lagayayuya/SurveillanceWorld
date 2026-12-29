@@ -22,8 +22,32 @@ export class ApiError extends Error {
 const reachable: (() => void)[] = [];
 export const onReachable = (listener: () => void) => reachable.push(listener);
 
+/** The site without network (offline/, the map's page only): what the device keeps answers a reading,
+ * nothing is asked of a network known to be gone, and a request that failed says it may be. */
+type Without = {
+  offline(): boolean;
+  kept(path: string): Promise<unknown>;
+  probe(): Promise<void>;
+  suspect(): void;
+};
+let without: Without | null = null;
+export function callsWithout(w: Without): void {
+  without = w;
+}
+async function gone(method: string, path: string): Promise<{ kept: unknown } | null> {
+  if (!without?.offline()) return null;
+  if (method === "GET") {
+    const kept = await without.kept(path);
+    if (kept !== undefined) return { kept };
+  } else await without.probe(); // A person's gesture, or what waits to leave: the network may be back.
+  if (without.offline()) throw new TypeError("offline");
+  return null;
+}
+
 /** Offline, DNS failure, connection reset: fetch throws a TypeError. */
 export const isNetworkError = (e: unknown): boolean => e instanceof TypeError;
+/** A network that says nothing, given up on (the send queue's patience). */
+const timedOut = (e: unknown): boolean => e instanceof DOMException && e.name === "TimeoutError";
 
 export async function call<T>(
   method: string,
@@ -35,6 +59,8 @@ export async function call<T>(
   const t0 = performance.now();
   const label = `${method} ${path.split("?")[0]}`;
   try {
+    const here = await gone(method, path);
+    if (here) return here.kept as T;
     const r = await fetch(path, {
       method,
       signal,
@@ -51,6 +77,7 @@ export async function call<T>(
       debugEvent(`api ${label} aborted`);
     } else if (!(e instanceof ApiError)) {
       debugEvent(`api ${label} failed (${e instanceof Error ? e.name : "?"})`);
+      if (isNetworkError(e) || timedOut(e)) without?.suspect();
     }
     throw e;
   }

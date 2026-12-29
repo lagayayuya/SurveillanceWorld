@@ -21,6 +21,7 @@ import { INFOS } from "../fiche/model.ts";
 import { leaveOutline } from "../filtres/behind.ts";
 import { forgetOpened, legendUnderFilters, overSaid, streetLevels } from "../filtres/legende.ts";
 import { ARC6_AREA, arcs, ICON6_AREA } from "../gauge.ts";
+import { keepIn } from "../horsligne/garder.ts";
 import { mountMissing } from "../pages/missing.ts";
 import type { Params } from "../router.ts";
 import type { Crumb, Lead } from "../shell.ts";
@@ -950,12 +951,21 @@ export function mount(host: HTMLElement, params: Params, ctx: Ctx): Mounted {
       onAdd: addInside(ctx.map, () => void ctx.go({}), framed),
     });
   };
+  // « garder hors ligne », once the commune's frame and weight are known.
+  const garder = () => {
+    const slot = host.querySelector<HTMLElement>("[data-go='commune.keep']");
+    const kb = shown?.own()?.kept_kb;
+    if (dep || !slot || !shown || !framed || !kb) return;
+    const of = { insee: code, name: shown.name(), dep: depOf(parentCommune(code)) };
+    keepIn(slot, { ...of, frame: framed, bytes: kb * 1000 });
+  };
   // Come back to by Back: what it showed is drawn at once, then read again.
   const kept = keeper<Shown>(host, `territoire ${dep ? "dep" : "insee"} ${code}`);
   const m = mountDc(host, AreaView, { ctx, code, dep, back: kept.back }, template, {
     afterRender: (root: Element) => {
       drawStickers(root);
       registre(root);
+      garder();
     },
   });
   const view = m.view;
@@ -1017,6 +1027,7 @@ export function mount(host: HTMLElement, params: Params, ctx: Ctx): Mounted {
     onMap = true;
     const units = unitsOf(idx, code);
     framed = boundsOf(idx, code);
+    garder();
     const off = outline(ctx.map, units, dep, framed);
     offs.push(() => leaveOutline(off));
     if (framed) {

@@ -3,6 +3,7 @@
     "includes": [
       "src/**",
       "bench/**",
+      "sw/**",
       "*.ts",
       "*.json",
       "!package-lock.json",

@@ -266,8 +266,7 @@ while the dialog is open, the veil starts under the bar. Benches `smoke-territoi
 
 ### 1.9 The light map (« mode léger »)
 
-The « hors ligne » page (`?horsligne`, `go/horsligne/`, board G-Horsligne-tel: « ⋯ » on a phone, the
-credit's line on a wide screen) holds one block for now, « mode léger »: auto, oui, non, kept on the
+The « hors ligne » page (1.11) ends with « mode léger »: auto, oui, non, kept on the
 device (`lacarte.leger`), never sent. `lite.ts` says whether it is on (`html[data-lite]`) and tells
 who draws or fetches. On, the map is the same with:
 
@@ -306,6 +305,64 @@ its lists beside say the same. A browser that can draw pays nothing: the second 
 after the first one's refusal. « me localiser » refused, its message stands under that one. Bench
 `smoke-leger.mjs` (`noMap`).
 
+### 1.11 A commune kept, and the map without network (boards 2.28, 2.29)
+
+What opens the site itself without network, and how it is stopped: shared.md 1.5. Here, what a
+person keeps and reads (`offline/`, `go/horsligne/`).
+
+**Kept by a person, never otherwise.** « garder hors ligne · 4 Mo » at the foot of a commune's panel
+(`go/horsligne/garder.ts`), « garder » on the « hors ligne » page. The weight is known before
+anything is downloaded: `lacarte-jeu` reads the archives' directories and writes `kept_kb` in each
+commune of `places/<dép>.json` (`lacarte_jeu/kept.py`). For France: 465 KB for half of the 34,791
+communes, 1.8 MB for 99 % of them; Bernay 0.6 MB, Montreuil 4.5, Lyon 10, Paris 27. The site itself
+(2.8 MB on the disk, once) is not in these figures; the privacy page says it.
+
+- What is kept covers the commune's frame: the basemap's zooms 10 to 14, the streets' 11 to 15, the
+  detail's 15, the limits' 10 and 11 (`offline/cover.ts`; the same rule in Python, one fixture for
+  both). Beyond its last zoom a tile is drawn enlarged. The basemap stops at 14: of the roads of
+  z15, a street is missing for 0 to 2.8 % of them (Bernay 0, Montreuil 1.3, Lyon 2.3, Vaulx 2.8), a
+  service way for 20 to 32 %, a path for 0.2 to 3.6 %; z15 would add 0.5, 1.7 and 4.9 MB to Bernay,
+  Montreuil and Lyon, two thirds of it buildings that the light map does not draw.
+- Beside the tiles: the département's places file (without it the commune does not open), the
+  tables, the coat of arms, and `GET /api/area/kept`, `/api/live`, `/api/config`, **asked without
+  the session**: the sheets as anyone reads them, without a pseudonym (`api/kept.py`).
+- One cache a copy (`offline/pack.ts`), its mark written last: a copy without it never serves. Read
+  by stretches of 512 KB at most, four at once; a network lost or a tab closed halfway, it goes on
+  where it was; « arrêter » leaves nothing; no room is said, and leaves nothing. An error, a part, a
+  page in place of a file, an archive replaced meanwhile, another build: nothing of them is kept
+  (`offline/keep.ts`). It is said kept once the site's shell is there too.
+- Kept for more than 30 days, or made from another build of the map: made again at the first visit
+  whose network is neither slow nor to be spared, without asking; the old one serves until then.
+- « retirer » erases the commune's cache; the last one takes the program, the shell and the marks
+  away (`lacarte.gardees`, `lacarte.compte`). The first mark lost alone (seen once, WebKit): the
+  program in charge of the page has what is kept looked for, and it is written again.
+
+**Read.** The map reads what is kept first, with the network too when it is of the build online
+(`offline/index.ts` keptFirst). Without network it opens on the commune kept, in light mode whatever
+the setting says, the setting left as it is; with nothing kept the light mode does not come on (there
+is nothing to draw with it). Elsewhere « Cette partie de la carte n'est pas gardée », « voir
+Bernay »; never a blank map without a word. The sheets, the commune's panel and the search answer
+from what is kept; the account, the ranking and a profile say one sentence.
+
+**Said.** The bar under the top bar, « hors ligne », « 2 en attente → »: cameras, not pieces, and the
+way to the page; where nothing is kept, no network brings its code: « vos contributions » at once. The site is without network when the browser says so, when the page came from the
+device, or when the server stays silent twice for 4 s (`offline/net.ts`); an error of the server is
+an answer. It is asked again after 3, 5, 10, 20 then every 30 s, and at once when the browser says
+that the network is back or the page is looked at.
+
+**What is added waits** on the device as before (participation.md): dashed on the map, « partira
+avec le réseau », sent once, whatever becomes of the send. The pseudonym signed in stays on the
+device while a commune is kept (`lacarte.compte`), so that an add made without network is that
+account's; signing out, deleting the account, the last « retirer » erase it.
+
+**The page** (`?horsligne`): what is kept (« dans ce téléphone », on a computer « dans cet appareil »),
+« retirer »; a commune searched and kept; what waits for the network, one row a camera, then « vos
+contributions → », the counter's window, where each send can still be withdrawn; « mode léger ». Safari's seven days are said on an iPhone only, while a commune is kept, and not from the
+home screen.
+
+Benches `smoke-horsligne.mjs`, `smoke-parcours.mjs` (17); tests `tests/offline-*.test.ts`,
+`tests/test_kept.py`.
+
 ## Deviations from the mockup (« Écarts à la maquette »)
 
 ### The search (lot C)
@@ -326,6 +383,14 @@ after the first one's refusal. « me localiser » refused, its message stands un
 |---|---|---|
 | Reached from a phone's « ⋯ » (G-Horsligne-tel); no wide board | on a wide screen « hors ligne » after « pages légales → », behind the credit's « i » where the line does not fit | the page has to be reached there too, and the bar's icons are the boards' |
 | The switch's row `.sw` | `.sl` | `.sw` is the legend's swatch in the kit |
+| « hors ligne » with nothing kept: not drawn | the section's title and the search alone | a commune is searched from there |
+| A row of the kept: its name, its weight | « du 28 déc. » too; two communes of one name found: their département | how old it is says what it is worth |
+| What waits: rows alone | under them, « vos contributions → » | the bar takes the place of the counter, which opened that window: a send must still be withdrawn without network |
+| What waits: its points | not shown where the commune or the game's tables are not known | they would be guessed |
+| Nothing for a copy being made, stopped, refused | « 2 sur 4 Mo », « arrêter »; « Le réseau s'est arrêté. « garder » reprend où c'en était. », « Pas assez de place dans cet appareil. », « Rien ne peut être gardé pour l'instant. », « La commune n'a pas pu être gardée : réessayez. », « aucune commune de ce nom », « la recherche ne répond pas » (the search's) | a gesture that fails without a word is taken for done |
+| Outside the kept commune: not drawn | `.mlost`'s frame: « Cette partie de la carte n'est pas gardée », « voir Bernay » | never a blank map without a word |
+| « partira avec le réseau »: a plain label | the label « pas envoyée » has, its edge in the action's colour, whole while its camera is in view | one label for what has not left, whatever it waits for |
+| « hors ligne » bar on every screen | not on the « hors ligne » page itself; the bar's counter takes the place of « 2 en attente d'envoi » | the page's title says it; one counter, not two |
 | No board for a browser that cannot draw the map | the message in `.mlost`'s frame, « chercher » under it, the place in words | an empty screen said nothing, and nothing worked |
 
 ### The filters (C-Filtres)

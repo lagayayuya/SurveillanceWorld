@@ -833,6 +833,65 @@ def test_fold_maps_offsets_back_to_the_original():
     assert folded == "l oeil" and areas.span(where, 2, 4) == [2, 5]
 
 
+# --- what a device keeps of a commune (lacarte.api.kept) ----------------------------------
+
+
+def test_a_kept_commune_s_sheets_are_those_nobody_in_particular_reads(client, build_id, pg_dsn):
+    """GET /api/area/kept: every camera's sheet as GET /api/camera answers it without a session,
+    but for the history (a signature is its author's to take back) and « vous la voyez aussi ? »;
+    the panel's list whole."""
+    one, two, three, gone, hidden, *_ = client.by["98001"]
+    signs(pg_dsn, "ana")
+    send(client, one, build_id, "operator", answer="public")
+    rename(pg_dsn, two, sessions.account_id("ana", pg_dsn))
+    _, added = add(client, build_id, three, pg_dsn)
+    sql(pg_dsn, "UPDATE contributions SET payload = jsonb_set(payload, '{game}',"
+                " coalesce(payload->'game', '{}') || '{\"commune\": \"98001\"}')"
+                " WHERE camera_id = %s", (added,))  # fmt: skip
+    legacy(pg_dsn, gone, sessions.account_id("ana", pg_dsn), answer="not_found",
+           status="published", published=True)  # fmt: skip
+    hide(pg_dsn, hidden)
+    r = client.get("/api/area/kept", params={"insee": "98001"})
+    body = ok(r)
+    assert body["build_id"] == build_id and body["area"]["units"] == ["98001"]
+    cameras = body["cameras"]
+    assert set(cameras) == (set(client.by["98001"]) | {added}) - {gone, hidden}
+    for cam, kept in cameras.items():
+        read = sheet(client, cam)
+        months = [{k: h[k] for k in ("what", "month", "edited")}
+                  for h in read["history"] if h["what"] == "osm"]  # fmt: skip
+        assert kept["history"] == months and kept["participants"]["signed"] == []
+        for own in ("history", "participants", "still"):
+            del read[own]
+        assert {k: v for k, v in kept.items() if k not in ("history", "participants", "still")} == (
+            read), cam  # fmt: skip
+        assert (kept["rights"], kept["paid"], kept["pending_points"]) == (None, [], None)
+    assert cameras[two]["name"] == "Zéphyr Fictif" and cameras[added]["added"] is True
+    # A signed author's pseudonym is in GET /api/camera, never here.
+    assert "ana" in client.get("/api/camera", params={"camera": one}).text
+    assert '"ana"' not in r.text
+    # The list, whole, in the panel's own order.
+    n = len(cameras)
+    pages = [cams(client, insee="98001", page=p) for p in range((n + 7) // 8)]
+    assert body["list"]["rows"] == [row for p in pages for row in p["rows"]]
+    assert {k: v for k, v in body["list"].items() if k not in ("rows", "per_page")} == {
+        k: v for k, v in pages[0].items() if k not in ("rows", "per_page")}  # fmt: skip
+
+
+def test_a_kept_commune_s_answer_is_the_same_signed_in(client, build_id, pg_dsn):
+    """Whoever asks, and with a session's cookie: the same bytes, nothing of the reader."""
+    send(client, client.by["98001"][0], build_id, "shape", answer="dome")
+    nobody = client.get("/api/area/kept", params={"insee": "98001"})
+    signed = client.get("/api/area/kept", params={"insee": "98001"}, headers=headers("ana"))
+    assert nobody.content == signed.content and "set-cookie" not in signed.headers
+    # A city is its arrondissements; no département, no unknown place.
+    city = ok(client.get("/api/area/kept", params={"insee": "99100"}))
+    assert set(city["cameras"]) == {*client.by["99101"], *client.by["99102"]}
+    assert ok(client.get("/api/area/kept", params={"insee": "98002"}))["cameras"] == {}
+    for params, status in (({"insee": "97411"}, 404), ({"insee": "9"}, 422), ({}, 422)):
+        assert client.get("/api/area/kept", params=params).status_code == status
+
+
 # --- France (measured, printed; skipped without its tables) -----------------------------
 
 FRANCE = Path(os.environ.get("LACARTE_FRANCE_BUILD", regions.ROOT / "data/build/france"))

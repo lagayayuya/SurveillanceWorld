@@ -262,8 +262,23 @@ test("the day where the day is kept; the month only on the public profile", () =
 // theme/fonts.ts): no setting of an « interface » is written any more.
 test("the settings the page names are those the site writes", () => {
   const said = FR["legal.privacy.device.1"].replaceAll("\u00a0", " ");
-  assert.ok(said.includes("le mode clair ou sombre, l'accueil déjà vu, et les polices déjà chargées"));
+  assert.ok(
+    said.includes("le mode clair ou sombre, le mode léger, l'accueil déjà vu, et les polices déjà chargées"),
+  );
   assert.doesNotMatch(said, /interface/);
+});
+
+test("what a kept commune leaves on the device, and what erases it: in every state; the pseudonym with accounts only", () => {
+  for (const s of STATES) {
+    const all = text(s).replaceAll("\u00a0", " ");
+    for (const w of ["sa carte, ses caméras", "le site lui-même", "« retirer », sur la page « hors ligne »"])
+      assert.ok(all.includes(w), w);
+    assert.equal(all.includes("votre pseudonyme reste avec elle"), s.open);
+  }
+  // The words of the page it names.
+  const plain = (k: string) => FR[k].replaceAll("\u00a0", " ");
+  const said = plain("legal.privacy.device.5");
+  for (const k of ["go.horsligne.remove", "go.horsligne.title"]) assert.ok(said.includes(plain(k)), k);
 });
 
 test("the profile's sentences: each camera opens at its place, the plan places or counts them", () => {

@@ -2,9 +2,11 @@
 // with their thresholds (rules/game.yaml through go/game/rules.ts), the ones reached marked,
 // and the signed-in person's progress in each (GET /api/me/dashboard's badges). Signed out,
 // the address is the sign-in window's.
+
 import { settled } from "../../account/session";
 import { t } from "../../i18n";
 import { endFirstLoad } from "../../loading";
+import { noNet } from "../../offline/net.ts";
 import { type Handler, mount as mountView, parseParts, View } from "../dc.ts";
 import { RULES } from "../game/rules.ts";
 import { int as n } from "../numbers.ts";
@@ -68,7 +70,7 @@ class Table extends View<Props, State> {
       }
       this.setState({
         waiting: false,
-        error: t(navigator.onLine ? "go.compte.error" : "go.compte.offline"),
+        error: t(noNet() ? "go.compte.offline" : "go.compte.error"),
       });
     }
   }

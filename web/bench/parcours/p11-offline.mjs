@@ -31,17 +31,21 @@ const sent = async (person, camera) => {
   return body.contributions.filter((c) => JSON.stringify(c).includes(camera));
 };
 
-/** The counter in sight: there, faded in, and nothing over it. */
+/** The counter in sight: there, faded in, and nothing over it. Without network it is the « hors
+ * ligne » bar's, in place of the map's own (docs/interface/map.md 1.11): one of them, never both. */
+const COUNTERS = `#queue-count, ${go("shell.waiting")}`;
 const counterSeen = (person) =>
   person.until(
-    () => {
-      const e = document.querySelector("#queue-count");
-      if (!e || e.hidden || !e.getClientRects().length) return false;
-      const r = e.getBoundingClientRect();
+    (counters) => {
+      const shown = [...document.querySelectorAll(counters)].filter(
+        (e) => !e.hidden && e.getClientRects().length,
+      );
+      if (shown.length !== 1) return false;
+      const r = shown[0].getBoundingClientRect();
       const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
-      return top === e || e.contains(top);
+      return top === shown[0] || shown[0].contains(top);
     },
-    null,
+    COUNTERS,
     20_000,
   );
 
@@ -93,12 +97,17 @@ export default async function (j) {
   j.ok(
     await counterSeen(me),
     "the counter is in sight, the sheet open",
-    await me.page.evaluate(() => {
-      const e = document.querySelector("#queue-count");
-      return JSON.stringify(
-        e && [e.hidden, e.getBoundingClientRect(), getComputedStyle(e).display],
-      );
-    }),
+    await me.page.evaluate(
+      (counters) =>
+        JSON.stringify(
+          [...document.querySelectorAll(counters)].map((e) => [
+            e.textContent,
+            e.hidden,
+            e.getBoundingClientRect(),
+          ]),
+        ),
+      COUNTERS,
+    ),
   );
   await me.healthy("offline");
   await me.shot("hors-ligne");
@@ -109,7 +118,7 @@ export default async function (j) {
     await me.until(() => {
       const e = document.querySelector("#queue-count");
       return !e || e.hidden;
-    }, null),
+    }),
     "the counter empties",
     await me.text("#queue-count"),
   );

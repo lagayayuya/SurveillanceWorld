@@ -590,3 +590,30 @@
     transition: none;
   }
 }
+/* « garder hors ligne · 4 Mo » (the board's .hl9; go/horsligne/garder.ts). */
+:where(.go) .go-area .hl9 {
+  padding: 8px 0 20px;
+}
+:where(.go) .go-area .hl9:empty {
+  display: none;
+}
+:where(.go) .go-area .hl9 p {
+  margin: 0 0 8px;
+  font-size: 12px;
+  color: var(--text-2);
+}
+:where(.go) .go-area .hl9 p:empty {
+  display: none;
+}
+:where(.go) .go-area .hl9 .bk {
+  display: flex;
+  justify-content: center;
+  width: 100%;
+  min-height: 44px;
+  font-variant-numeric: tabular-nums;
+}
+/* What is in already, under the words. */
+:where(.go) .go-area .hl9[data-state="keeping"] .bk {
+  background:
+    linear-gradient(var(--line), var(--line)) 0 0 / var(--read) 100% no-repeat var(--field);
+}

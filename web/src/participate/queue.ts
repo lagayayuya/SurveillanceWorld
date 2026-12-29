@@ -12,6 +12,7 @@
 // creates name it by its id. The rest leaves in the order it was queued (`n`): each piece is
 // worth what the ones before it leave the camera with, and the screens have announced it so.
 import { debugEvent } from "../debug";
+import { noNet } from "../offline/net";
 import { ApiError, call, isNetworkError, onReachable, takeBack } from "./api";
 import { KEY as REFUSALS, type Refusal, Refusals } from "./refusals";
 
@@ -111,6 +112,7 @@ const STORE = "outbox";
 // once), so the queue also tries again on this timer, when the page shows again, and when
 // another API call has just succeeded.
 const RETRY_MS = 15_000;
+const SEND_MS = 30_000;
 // The day's limit reached (429 `brake`, `daily_limit`): nothing leaves before tomorrow.
 const LIMITED_MS = 10 * 60_000;
 
@@ -217,6 +219,11 @@ export class Queue {
   /** The account's sends of the day are used up: what waits leaves tomorrow. */
   get limited(): boolean {
     return this.limitDay === today();
+  }
+
+  /** Without network: what waits is waiting for it. */
+  get offline(): boolean {
+    return noNet();
   }
 
   /** What waits on the phone about a camera (its own add included). */
@@ -518,6 +525,9 @@ export class Queue {
             ...item.body,
             uuid: item.uuid,
           },
+          // Given up on a mute network, else every other send would wait behind it for minutes; sent
+          // again under the same uuid, it counts once whatever became of the first.
+          AbortSignal.timeout?.(SEND_MS),
         );
         this.limitDay = null;
         const camera = cameraOf(item);
@@ -604,7 +614,7 @@ export function addedId(uuid: string): string {
 }
 
 /** The camera a contribution is about: an add's own. */
-const cameraOf = (i: Item | undefined): string | undefined =>
+export const cameraOf = (i: Item | undefined): string | undefined =>
   i?.body.kind === "add" ? addedId(i.uuid) : i?.body.camera;
 
 /** An added camera's id (no OSM element): never n, w or r. */

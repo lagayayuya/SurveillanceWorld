@@ -91,7 +91,8 @@ PUBLIC = {("GET", "/api/proposals"), ("GET", "/api/config"), ("POST", "/api/sess
           ("POST", "/api/registre/signalement"), ("GET", "/api/registre/recherche"),
           ("GET", "/api/camera"), ("GET", "/api/camera/history"), ("GET", "/api/live"),
           ("GET", "/api/profile"), ("GET", "/api/classement"), ("GET", "/api/area/cameras"),
-          ("GET", "/api/area/history"), ("GET", "/api/search")}  # fmt: skip
+          ("GET", "/api/area/history"), ("GET", "/api/area/kept"),
+          ("GET", "/api/search")}  # fmt: skip
 PRIVILEGED = {"error": "privileged"}
 
 

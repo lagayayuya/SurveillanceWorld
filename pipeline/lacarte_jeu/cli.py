@@ -9,7 +9,8 @@
   commune and département panels' figures as
   DIR/places/<département>.json, with the population and intercommunalities of FILE
   (default data/registre/national/communes.json; skipped when absent) and the municipal
-  arrondissements' population of data/src/admin-express-* (« non lu » when absent), and the
+  arrondissements' population of data/src/admin-express-* (« non lu » when absent), what each
+  commune weighs once kept on a device (lacarte_jeu.kept, with the region's basemap), and the
   communes' outlines the account's page draws as DIR/places/<département>-outlines.json
   (lacarte_jeu.outlines), and where each camera stands, for the filters, as
   DIR/places/positions.json (lacarte_jeu.positions), and the country as the map draws it from
@@ -47,7 +48,7 @@ def tables(
     region: str, build: Path | None, out: Path | None, places_source: Path | None = None
 ) -> int:
     from lacarte import regions
-    from lacarte_jeu import france, outlines, positions, postcodes, streetless
+    from lacarte_jeu import france, kept, outlines, positions, postcodes, streetless
     from lacarte_jeu import tables as t
 
     build_dir = build or regions.load(region).build_dir
@@ -87,6 +88,13 @@ def tables(
         return 0
     arrondissements = t.arrondissements_source(regions.ROOT)
     places = t.compute_places(build_dir, result, source, arrondissements)
+    basemap = kept.basemap_of(region, regions.ROOT)
+    if basemap and (build_dir / "tiles" / "streets.pmtiles").exists():
+        held = kept.archives(build_dir / "tiles", basemap)
+        n = kept.weigh(places, held, out or build_dir / "jeu")
+        print(f"kept without network: {n:,} communes weighed, {basemap.name} read")
+    else:
+        print("kept without network: no basemap or tiles, « garder hors ligne » is not offered")
     size = t.write_places(places, out or build_dir / "jeu")
     print(f"places: {len(places)} départements, {size:,} bytes")
     return 0

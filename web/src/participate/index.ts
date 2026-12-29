@@ -76,14 +76,7 @@ export class Participation {
         hooks.login(() => this.queue.resume());
         return;
       }
-      this.mine = openMine(
-        this.queue,
-        (u, b) => this.withdraw(u, b),
-        this.meta.participation,
-        this.shapeKinds,
-        (camera) => this.takeUp(camera),
-        () => Boolean(this.me && addUnderWay(pseudonym(this.me))),
-      );
+      this.openMine();
     });
     // In the shell's column of buttons (#fabs, beside « ＋ Ajouter »): drawn as its buttons are
     // (go/shell.css .madd).
@@ -266,6 +259,18 @@ export class Participation {
     this.counter.setAttribute("aria-label", this.counter.textContent);
     if (refused) this.counter.setAttribute("aria-live", "polite");
     else this.counter.removeAttribute("aria-live");
+  }
+
+  /** « vos contributions »: what waits on the device, and each send's « retirer ». */
+  openMine(): void {
+    this.mine = openMine(
+      this.queue,
+      (u, b) => this.withdraw(u, b),
+      this.meta.participation,
+      this.shapeKinds,
+      (camera) => this.takeUp(camera),
+      () => Boolean(this.me && addUnderWay(pseudonym(this.me))),
+    );
   }
 
   /** « reprendre » from « vos contributions »: the map on the place, « + ajouter » as it was. */

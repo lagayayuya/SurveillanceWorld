@@ -228,6 +228,10 @@ reads its tile (Paris, Lyon and Marseille: their arrondissements folded, `model.
 - With the index, the register's « Combien en manque-t-il ? » and its doors close the
   caméras / communes tab, punk (`go/commune/registre.ts`, theme/punk/area.css).
 
+At the foot of a commune's panel, « garder hors ligne · 4 Mo », then « 2 sur 4 Mo · arrêter », then
+« dans ce téléphone · 4 Mo » and « retirer » (map.md 1.11). Not for a département, nor where the
+browser can keep nothing.
+
 ## Deviations from the mockup (« Écarts à la maquette »)
 
 ### Commune and département panels (lot C: G-Commune, C-Histo, G-Departement)
