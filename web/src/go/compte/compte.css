@@ -713,6 +713,12 @@
   font-size: clamp(10px, (100cqi + 3px) / (var(--long, 1) * 0.5), var(--nm, 12px));
   letter-spacing: 0;
 }
+:where(.go) .go-compte .inv .dt9 {
+  margin-top: -3px;
+  font: 400 12px / 1 var(--font-text);
+  color: var(--text-2);
+  text-align: center;
+}
 /* A word longer than a tile (compte.ts TILE_WORD): its camera over two, its sticker as large. */
 :where(.go) .go-compte .inv .w2 {
   grid-column: span 2;

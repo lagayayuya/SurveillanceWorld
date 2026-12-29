@@ -24,7 +24,7 @@ export type Pending = {
   counts_on: string | null;
   waits: string | null;
 };
-/** A camera of the inventory (game.py inventory): never an address nor a day. */
+/** A camera of the inventory (game.py inventory): never an address. */
 export type InvCamera = {
   camera: string;
   name: string | null;
@@ -36,6 +36,8 @@ export type InvCamera = {
   /** The camera's point [lon, lat] (the commune's plan): on the account's own page, and on a
    * public profile whose account chose so having been told. */
   at?: [number, number];
+  /** The day she added it, or first changed it (YYYY-MM-DD): on the account's own page alone. */
+  added?: string;
 };
 export type Which = "all" | "created" | "modified";
 export type Inventory = {
@@ -62,7 +64,7 @@ export type Dashboard = {
   inventory?: Inventory;
 };
 
-/** The inventory's page: the API's largest (game.py PAGE_MAX), the newest first. */
+/** The inventory's page: the API's largest (game.py PAGE_MAX), the last added first. */
 export const INV_LIMIT = 100;
 export const WHICH: Which[] = ["all", "created", "modified"];
 
@@ -85,6 +87,12 @@ export const day = (iso: string | null): string => {
     timeZone: "UTC",
   }).format(d);
 };
+/** The same, with its year once the day and the month alone could be this year's too. */
+export function dayAdded(iso: string, now: Date = new Date()): string {
+  const d = new Date(`${iso.slice(0, 10)}T12:00:00Z`);
+  const old = now.getTime() - d.getTime() > 330 * 86_400_000;
+  return old ? `${day(iso)} ${d.getUTCFullYear()}` : day(iso);
+}
 export { int as n } from "../numbers.ts";
 
 /** What the next tier opens, in words (a key of fr.json): its first right, or its own name when it
