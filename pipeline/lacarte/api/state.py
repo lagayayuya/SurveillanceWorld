@@ -456,16 +456,16 @@ def live_features(
     or field), removed (whichever way, and nothing else said of it); with who films
     (`o`, the tiles' code) and the stored field (`bands`) when it is drawn; with `points` (the map
     from afar, where the streets it films are coloured, not the field) its simplified field
-    instead (`far`, live.far_field). The client masks the tiles' feature by id and draws this
-    one."""
+    instead (`far`, live.far_field; empty: outdoors, it films nothing). The client masks the
+    tiles' feature by id and draws this one."""
     w, s, e, n = bbox
     ids = [r[0] for r in conn.execute(
         LIVE_SQL.format(env=ENVELOPE, off=hidden.OFF.format(c="c.camera_id")),
         (w, s, e, n, w, s, e, n, limit))]  # fmt: skip
     states = effective_many(conn, ids)
     bands = stored_bands(conn, [c for c, st in states.items() if st["geometry"]])
-    tiles = {r[0]: (r[1], r[2]) for r in conn.execute(
-        "SELECT camera_id, ST_X(geom), ST_Y(geom) FROM cameras WHERE camera_id = ANY(%s)",
+    tiles = {r[0]: r[1:] for r in conn.execute(
+        "SELECT camera_id, ST_X(geom), ST_Y(geom), indoor FROM cameras WHERE camera_id = ANY(%s)",
         (sorted(states),))}  # fmt: skip
     out = []
     for cam, st in sorted(states.items()):
@@ -479,11 +479,14 @@ def live_features(
                  # changed camera as its published answers say, not as unknown.
                  "o": OP_CODE.get(st["lines"]["owner"]["value"] or "unknown", "unk")}  # fmt: skip
         if st["moved"] and cam in tiles:
-            props["from"] = list(live.to_lonlat(*tiles[cam]))
+            props["from"] = list(live.to_lonlat(*tiles[cam][:2]))
         if cam in bands and not points:
             props["bands"] = bands[cam]
-        elif cam in bands and (far := live.far_field(bands[cam])):
-            props["far"] = far
+        if cam in bands:
+            far = live.far_field(bands[cam]) if points or not bands[cam]["features"] else None
+            # Outdoors, a camera that films nothing says so: a dot from afar.
+            if far or (far == [] and not (cam in tiles and tiles[cam][2])):
+                props["far"] = far
         out.append({"type": "Feature",
                     "geometry": {"type": "Point", "coordinates": [lon, lat]},
                     "properties": props})  # fmt: skip

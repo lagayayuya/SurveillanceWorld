@@ -173,6 +173,35 @@ def test_from_afar_the_living_layer_gives_simplified_fields(client, cams, build_
     assert far == near and cam in {f["properties"]["c"] for f in far}
 
 
+def test_a_camera_that_films_nothing_says_so_unless_indoors(client, cams, build_id, pg_dsn):
+    """An empty field (`far: []`), at every zoom: a dot from afar. Nothing indoors."""
+    at = lonlat(cams[1])
+    _, cam = add(client, build_id, (at[0] + 0.0004, at[1]))
+    _, r = send(client, cams[1], build_id, "shape", answer="dome")
+    assert r.status_code == 200, r.text
+    ids = [cam, cams[1].camera_id]
+    with psycopg.connect(pg_dsn) as conn:
+        conn.execute(
+            "UPDATE live_fields SET bands = jsonb_set(bands, '{features}', '[]')"
+            " WHERE camera_id = ANY(%s)",
+            (ids,),
+        )
+        was = conn.execute(
+            "UPDATE cameras SET indoor = true WHERE camera_id = %s RETURNING false", (ids[1],)
+        ).fetchone()[0]
+    try:
+        for more in ({}, {"points": 1}):
+            params = {"bbox": bbox_around(*at), **more}
+            said = {
+                f["properties"]["c"]: f["properties"].get("far")
+                for f in ok(client.get("/api/live", params=params))["features"]
+            }
+            assert [said[c] for c in ids] == [[], None], more
+    finally:
+        with psycopg.connect(pg_dsn) as conn:
+            conn.execute("UPDATE cameras SET indoor = %s WHERE camera_id = %s", (was, ids[1]))
+
+
 def test_the_same_send_again_is_a_no_op_and_another_body_a_conflict(client, cams, build_id, pg_dsn):
     cam = cams[0]
     uid, r = send(client, cam, build_id, "direction", direction=40)
