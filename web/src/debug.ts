@@ -21,6 +21,10 @@ export function debugInit(read: () => Record<string, string | number>): void {
   const draw = () => debugDraw();
   window.visualViewport?.addEventListener("resize", draw);
   window.addEventListener("resize", draw);
+  // keyboard.ts, each time it puts the page back.
+  window.addEventListener("lacarte:putback", (e) =>
+    debugEvent(`page put back from ${(e as CustomEvent<string>).detail}`),
+  );
   setInterval(draw, 1000);
   draw();
 }
@@ -42,6 +46,7 @@ function debugDraw(): void {
     `innerHeight: ${window.innerHeight}`,
     // The page must never scroll.
     `scroll: ${Math.round(window.scrollY)} / ${Math.round(document.documentElement.scrollTop)}`,
+    `page top: ${Math.round(document.documentElement.getBoundingClientRect().top)}`,
     `safe-area-inset-bottom: ${probe ? probe.offsetHeight : 0}px`,
     ...events,
   ];

@@ -11,6 +11,11 @@
 // choice and the account's passwords (the shell's dialogs and page, which stand above the
 // keyboard: --kb-cover), the publication's comment (#sheet), the filters' operator (the
 // shell's panel). A browser without `visualViewport` keeps its own behaviour.
+//
+// The page itself never scrolls (style.css), yet iOS may leave it shifted once a keyboard has
+// gone, the ground showing where it was (the author's capture of 2026-12-29): at the end of
+// every typing, when a window closes and on coming back to the tab, where its top stands is
+// read, and the page put back (`adrift`). Never under someone typing.
 
 import { isPhone } from "./layout";
 
@@ -37,6 +42,61 @@ function visibleBand(): [number, number] {
   const vv = window.visualViewport;
   return vv ? [vv.offsetTop, vv.offsetTop + vv.height] : [0, window.innerHeight];
 }
+
+/** Where the page stands on the screen, as the browser says it. */
+export type PagePlace = {
+  /** The document's top (getBoundingClientRect): 0 in its place. */
+  top: number;
+  /** visualViewport.offsetTop: 0 in its place. */
+  offsetTop: number;
+  /** visualViewport.scale: over 1, the page has been pinched larger, and is where she put it. */
+  scale: number;
+  /** A field has the focus. */
+  field: boolean;
+  /** What a keyboard covers at the bottom of the window, px. */
+  cover: number;
+};
+
+/** Is the page out of its place, to be put back? Not under a keyboard with a field focused. A
+ * field focused and no keyboard measured may still be typed in (a page iOS has scrolled by the
+ * keyboard's whole height covers nothing): scrolled up, it is left; pushed *down*, which no typing
+ * does, it is not. */
+export function adrift(p: PagePlace): boolean {
+  if (p.scale > 1.01 || (p.field && p.cover > 0)) return false;
+  if (p.top >= 1 || p.offsetTop <= -1) return true;
+  return !p.field && (p.top <= -1 || p.offsetTop >= 1);
+}
+
+function pagePlace(): PagePlace {
+  const vv = window.visualViewport;
+  return {
+    top: document.documentElement.getBoundingClientRect().top,
+    offsetTop: vv?.offsetTop ?? 0,
+    scale: vv?.scale ?? 1,
+    field: focusedField() !== null,
+    cover: keyboardCover(),
+  };
+}
+
+/** The page back in its place, if it is out of it (said to ?debug=1, debug.ts). */
+function settlePage(): void {
+  const p = pagePlace();
+  if (!adrift(p)) return;
+  const from = `top ${Math.round(p.top)}, offsetTop ${Math.round(p.offsetTop)}`;
+  window.dispatchEvent(new CustomEvent("lacarte:putback", { detail: from }));
+  window.scrollTo(0, 0);
+  if (!adrift(pagePlace())) return;
+  // Nothing to scroll back over (the page is pinned): a pixel of page, the time of scrolling over
+  // it and back, all before the next frame.
+  const root = document.documentElement;
+  root.style.height = "calc(100% + 1px)";
+  window.scrollTo(0, 1);
+  window.scrollTo(0, 0);
+  root.style.height = "";
+}
+
+/** A keyboard's way out, and a late one: the page is read again after each (ms). */
+const BACK_AFTER_MS = [350, 1000];
 
 /** Longer than the sheet's change of height (0.22 s). */
 const SETTLE_MS = 300;
@@ -93,7 +153,6 @@ export function installKeyboard(): void {
   if (!vv) return;
   const root = document.documentElement;
   let frame = 0;
-  let was = false;
   let said = "";
   let settle = 0;
   // The window's height before a field was focused: shorter since, a keyboard has taken the
@@ -117,9 +176,7 @@ export function installKeyboard(): void {
     const now = `${field ? field.id || field.tagName : "-"}:${cover}`;
     if (now !== said) window.dispatchEvent(new Event("lacarte:keyboard"));
     said = now;
-    // The keyboard gone, iOS may leave the page scrolled: the page itself never scrolls.
-    if (was && !up && (window.scrollY || document.documentElement.scrollTop)) window.scrollTo(0, 0);
-    was = up;
+    settlePage();
     // A phone's panels (a wide screen's browser scrolls its own field into view). A field the
     // page focused by itself brings up no keyboard: alone in view, its button waits (the
     // pseudonym's window opened with its title scrolled away on a short screen).
@@ -137,10 +194,21 @@ export function installKeyboard(): void {
   const soon = () => {
     if (!frame) frame = requestAnimationFrame(update);
   };
-  vv.addEventListener("resize", soon);
+  // What ends a typing or closes a window, or brings the tab back: read now, and again once a
+  // keyboard has had the time to go (a window removed with its focused field says no focusout).
+  let later: number[] = [];
+  const ended = () => {
+    soon();
+    for (const id of later) clearTimeout(id);
+    later = BACK_AFTER_MS.map((ms) => window.setTimeout(settlePage, ms));
+  };
+  vv.addEventListener("resize", ended);
   vv.addEventListener("scroll", soon);
   window.addEventListener("resize", soon);
+  window.addEventListener("pageshow", ended);
+  document.addEventListener("visibilitychange", ended);
   document.addEventListener("focusin", soon);
-  document.addEventListener("focusout", soon);
+  document.addEventListener("focusout", ended);
+  document.addEventListener("click", ended, true);
   update();
 }

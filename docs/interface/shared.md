@@ -61,6 +61,14 @@ page is its zone's file (README).
   panel, and the dialogs and pages stand above the keyboard (`--kb-cover`). Checked in WebKit
   at a phone's size by `web/bench/smoke-keyboard.mjs` (the viewport shrunk, and
   `visualViewport` alone shrunk as on iOS); the real keyboard only on an iPhone.
+- **The page back in its place** (`keyboard.ts` `adrift`): the page never scrolls, yet iOS may
+  leave it shifted once a keyboard has gone, black where it was. At the end of every typing, when a
+  window closes and on coming back to the tab (`focusout`, `click`, `visibilitychange`, `pageshow`,
+  the visual viewport's size; then again 350 ms and 1 s later), the document's top and
+  `visualViewport.offsetTop` are read, not `scrollY` alone, and the page put back. Never under
+  someone typing: a focused field over a keyboard moves nothing, and one scrolled up to show it is
+  left; pushed down with no keyboard, it is put back. `?debug=1` says `page top`, `offsetTop` and
+  each time it was put back. That these readings see iOS's shift is proven on no iPhone.
 - **Stickers** (`go/stickers.ts`, drawn from `stickers.ts`): the map's pictograms are
   several-colour images, not signed distance fields, one per state chosen by `icon-image`
   (`layers.ts` stickerImage): `-full`, `-dim` for the others while one camera is in focus,
