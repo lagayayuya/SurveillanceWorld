@@ -414,7 +414,7 @@ def test_no_dot_for_a_camera_that_sees_a_few_square_metres(tmp_path):
     assert least > 0
     small, enough = (least * 0.98) ** 0.5 / 2, (least * 1.02) ** 0.5 / 2
     off = 6_800_500
-    cameras = [(f"n{i}", 10 * i) for i in range(1, 6)]
+    cameras = [(f"n{i}", 10 * i) for i in (1, 2, 3, 4, 8)]
     fields = [
         *field("n1", square(600_010, small, y=off)),
         *field("n2", square(600_020, enough, y=off)),
@@ -423,17 +423,18 @@ def test_no_dot_for_a_camera_that_sees_a_few_square_metres(tmp_path):
         # Its two levels lie one in the other: no more ground for that.
         *field("n4", square(600_040, small, y=off)),
         *field("n4", square(600_040, small, y=off), level="recognition"),
-        *field("n5", square(600_050, small)),
+        *field("n8", square(600_080, small)),
     ]
-    scrap = LineString([(600_050 - small, 6_800_000), (600_050 + small, 6_800_000)])
-    portions = [(0, b, ["n5:1"], scrap) for b in (1, 2)]
+    scrap = LineString([(600_080 - small, 6_800_000), (600_080 + small, 6_800_000)])
+    portions = [(0, b, ["n8:1"], scrap) for b in (1, 2)]
     build = part(tmp_path / "b", cameras, portions, drawn=False, fields=fields)
-    write_tiles(build, [(0, 1, [], street(0, 1))])
+    # The tiles draw another street: n8's piece is not in them.
+    write_tiles(build, [(0, 1, [], street(5, 1))])
     data = streetless.streetless(build, BUILD_ID, [build], {})
     standard, prudent = films(data, "s"), films(data, "p")
     assert (standard["n2"], prudent["n2"]) == (DOT, DOT)
     assert (standard["n3"], prudent["n3"]) == ([], DOT)
-    assert [lv for lv, _ in standard["n5"]] == [1]
+    assert [lv for lv, _ in standard["n8"]] == [1]
     assert {"n1", "n4"}.isdisjoint(standard)
     assert data["least"] == least
 

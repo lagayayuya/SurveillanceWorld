@@ -33,9 +33,10 @@ type Vector = { angleWith(other: Vector): number };
 type Twist = { _isBelowThreshold?: (v: Vector) => boolean; _startVector?: Vector };
 
 /** How far two fingers turn before the map does, in degrees. MapLibre's own threshold is a length
- * (25 px on the circle they draw): fingers 300 px apart turned it by 10°, which a hand that pinches
- * does without meaning to (bench/parcours/p18-turn.mjs plays twenty). Past it the map turns from there on,
- * and an angle under 7° goes back to north by itself. */
+ * (25 px on the circle they draw): fingers 300 px apart turned it from 10°. Twenty pinches of a
+ * trembling hand that leans by up to 24° left the map turned three times with it, never with this one
+ * (WebKit, bench/parcours/p18-turn.mjs). Past it the map turns from there on, and an angle under 7°
+ * goes back to north by itself. */
 export const TWIST = 18;
 
 export function steadyPinch(map: Pick<MlMap, "touchZoomRotate">): void {

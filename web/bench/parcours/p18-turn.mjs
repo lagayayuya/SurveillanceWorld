@@ -54,7 +54,9 @@ async function pinches(me, lean) {
     const { x, y } = await me.freeMiddle();
     const along = (any() * 80 - 100) * (Math.PI / 180);
     const by = (any() * 2 - 1) * lean * (Math.PI / 180);
-    const [from, to] = n % 2 ? [130, 45] : [45, 130];
+    // Half the gap: from fingers nearly closed to a whole hand open.
+    const [near, far] = [45 + any() * 60, 125 + any() * 40];
+    const [from, to] = n % 2 ? [far, near] : [near, far];
     const path = (side) =>
       Array.from({ length: 25 }, (_, k) => {
         const [r, a] = [from + ((to - from) * k) / 24, along + (by * k) / 24];
@@ -82,7 +84,7 @@ export async function play(j, first, second) {
 
   if (me.phone) {
     j.step("pinch twenty times");
-    const turned = await pinches(me, 14);
+    const turned = await pinches(me, 24);
     const off = turned.filter((b) => Math.abs(b) > 0.01);
     j.ok(
       off.length === 0,
@@ -157,7 +159,16 @@ export async function play(j, first, second) {
   );
   const id = me.query("cam");
   const kept = async () => (await me.api(`api/camera?camera=${id}`)).body;
-  const added = await kept();
+  /** Its lines once `there` holds: what is sent arrives one after the other, after the screen. */
+  const once = async (there) => {
+    let read = await kept();
+    for (let n = 0; n < 60 && !there(read.lines); n++) {
+      await me.page.waitForTimeout(250);
+      read = await kept();
+    }
+    return read;
+  };
+  const added = await once((lines) => lines.direction.value?.length);
   const { position, direction } = added.lines;
   j.ok(
     metres(position.value, put) <= 0.5,
@@ -165,7 +176,7 @@ export async function play(j, first, second) {
     `${metres(position.value, put).toFixed(2)} m`,
   );
   j.ok(
-    apart(direction.value, deg) <= 1,
+    direction.value?.length === 1 && apart(direction.value[0], deg) <= 1,
     "and looks where it was aimed, to a degree",
     `${direction.value} for ${deg.toFixed(1)}`,
   );
@@ -191,8 +202,10 @@ export async function play(j, first, second) {
     j.ok(metres(there, put) > 3, "it has moved");
     await me.press(go("modifier.map-ok"));
     await me.press(go("modifier.send"));
-    await me.see(go("fiche.sent-total"));
-    const after = (await kept()).lines.position.value;
+    // One's own camera, just added: no point for that, nothing says « +n ».
+    await me.until((s) => !document.querySelector(s), go("modifier.send"), 30_000);
+    const moved = await once((lines) => metres(lines.position.value, position.value) > 1);
+    const after = moved.lines.position.value;
     j.ok(
       metres(after, there) <= 0.5,
       "moved, the map turned otherwise, it is recorded where the screen showed it",
