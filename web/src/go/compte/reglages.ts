@@ -61,6 +61,7 @@ export function deleteError(status: number, code: string | null, byName: boolean
   if (status === 422) return "board.delete.key_again";
   if (status === 409 && code === "last_admin") return "board.delete.last_admin";
   if (status === 409) return "board.delete.test";
+  if (status === 503 && code === "busy") return "board.delete.busy";
   return "board.delete.failed";
 }
 
@@ -492,7 +493,8 @@ class Reglages extends View<Props, State> {
       }
       const st = err instanceof ApiError ? err.status : 0;
       const code = err instanceof ApiError ? err.code : null;
-      if (st === 401 || st === 400) this.focus = "reglages.delete-input";
+      // Whatever refused, the page comes to the line that says it.
+      this.focus = st === 401 || st === 400 ? "reglages.delete-input" : "reglages.delete-confirm";
       this.setState({ delBusy: false, delError: t(deleteError(st, code, byName)) });
       return;
     }

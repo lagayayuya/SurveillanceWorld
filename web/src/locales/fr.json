@@ -237,6 +237,7 @@
   "board.delete.pseudonym_wrong": "Ce n'est pas votre pseudonyme exact : rien n'a été supprimé.",
   "board.delete.wrong": "Mot de passe incorrect : rien n'a été supprimé.",
   "board.delete.failed": "Suppression impossible pour l'instant (hors ligne ?) : rien n'a été supprimé.",
+  "board.delete.busy": "Le site est trop occupé : réessayez dans un moment. Rien n'a été supprimé.",
   "board.delete.test": "Un compte de test ne se supprime pas d'ici : demandez-le par « Me contacter ». Rien n'a été supprimé.",
   "board.delete.last_admin": "Vous êtes le dernier administrateur : nommez-en un autre dans /revue avant de supprimer votre compte. Rien n'a été supprimé.",
   "filter.streets_n": "{n, plural, =0 {Aucun tronçon concerné dans la vue} one {# tronçon concerné dans la vue} other {# tronçons concernés dans la vue}}",
