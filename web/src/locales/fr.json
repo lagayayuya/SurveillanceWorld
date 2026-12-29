@@ -6889,7 +6889,7 @@
   "go.suivi.team.removal_kept_wrong": "{aux} gardé une caméra dite fausse ou en double",
   "go.suivi.team.title.hide_why": "caméra supprimée, {why}",
   "board.delete.busy": "Le site est trop occupé : réessayez dans un moment. Rien n'a été supprimé.",
-  "legal.privacy.device.5": "Une commune que vous gardez hors ligne met sur l'appareil sa carte, ses caméras telles que tout le monde les lit, et le site lui-même (3 Mo environ), pour qu'il s'ouvre sans réseau : jamais sans votre geste. Sans réseau, cette copie peut encore montrer une caméra retirée de la carte depuis votre dernière visite avec réseau. « retirer », sur la page « hors ligne », efface tout. Effacer les données du site dans votre navigateur l'efface aussi.",
+  "legal.privacy.device.5": "Une commune que vous gardez hors ligne met sur l'appareil sa carte, ses caméras telles que tout le monde les lit, et le site lui-même (3 Mo environ), pour qu'il s'ouvre sans réseau : jamais sans votre geste. À chaque visite avec réseau, l'appareil demande au site ce qu'il montre encore de cette commune ; sans réseau, la copie peut encore montrer une caméra ou un nom retirés depuis. « retirer », sur la page « hors ligne », efface tout. Effacer les données du site dans votre navigateur l'efface aussi.",
   "legal.privacy.device.6": "Tant qu'une commune est gardée, votre pseudonyme reste avec elle, pour les caméras que vous ajoutez sans réseau : vous déconnecter ou supprimer votre compte l'efface. Une contribution pas encore envoyée, elle, attend sur l'appareil votre prochaine connexion ; supprimer votre compte l'efface.",
   "go.shell.waiting": "{n} en attente →",
   "go.shell.map_unkept": "Cette partie de la carte n’est pas gardée",
