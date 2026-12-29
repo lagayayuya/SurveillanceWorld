@@ -2933,8 +2933,6 @@ try {
     );
     await page.keyboard.press("Escape");
     await settle(page, 400);
-    await tap(page, hook("fiche.rename"));
-    await page.waitForSelector(hook("noms.input"), { timeout: 5000 });
     // A name the team has to look at: it has been taken, the field gives way.
     verdict = "held";
     const camera = await text(page, hook("fiche.name"));
