@@ -1215,12 +1215,16 @@ async function camerasAlone() {
   });
   const added = "c0123456789ab";
   const place = [AT[0] - 0.004, AT[1] + 0.003];
+  // In a wall under « Standard » (the API says so): nothing there, a dot under « Prudent ».
+  const walled = "c0123456789ac";
+  const wall = [place[0] - 0.0003, place[1]];
   const answer = {
     type: "FeatureCollection",
     features: [
       live(gone.id, gone.at, { removed: true }),
       live(moved.id, to, { moved: true, from: moved.at, bands: field(to, 0.002) }),
       live(added, place, { added: true, bands: field(place, 0.00002) }),
+      live(walled, wall, { added: true, bands: field(wall, 0.00001), unread: [1] }),
     ],
   };
   const { context, page, errors } = await visit(
@@ -1282,7 +1286,7 @@ async function camerasAlone() {
       .locator(hook("shell.estimate"))
       .filter({ hasText: /prudent/i })
       .click();
-    await says("Prudent", [...without(all.filter((d) => d.prudent)), added]);
+    await says("Prudent", [...without(all.filter((d) => d.prudent)), added, walled]);
     await page
       .locator(hook("shell.estimate"))
       .filter({ hasText: /standard/i })
