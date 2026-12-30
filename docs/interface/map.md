@@ -399,8 +399,8 @@ back or the page is looked at. Who is signed in is asked again each time it answ
 first lines (`account/session.ts` followSession): a browser can say « no network » and be wrong, and
 the kept page goes by a name whose session may be over.
 
-**What is added waits** on the device as before (participation.md): dashed on the map, « partira
-avec le réseau », sent once, whatever becomes of the send. The pseudonym signed in stays on the
+**What is added waits** on the device as before (participation.md): dashed on the map, « envoi au
+retour du réseau », sent once, whatever becomes of the send. The pseudonym signed in stays on the
 device while a commune is kept (`lacarte.compte`), so that an add made without network is that
 account's; signing out, deleting the account, the last « retirer » erase it.
 
