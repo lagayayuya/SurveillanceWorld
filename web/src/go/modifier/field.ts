@@ -1,15 +1,19 @@
 // The camera's field while it is moved or modified: the one its sheet showed, then the one the
-// draft gives it, as the build would draw it once sent (POST /api/modify/preview). It starts from
-// the point on the ground and goes with it. One drawing for the line answered on the map
-// (carte.ts) and for the draft at rest (standing.ts), kept from one to the other (`takeField`).
+// draft gives it, as the build would draw it once sent. It starts from the point on the ground and
+// goes with it. One drawing for the line answered on the map (carte.ts) and for the draft at rest
+// (standing.ts), kept from one to the other (`takeField`).
+//
+// It is worked out here at once (viewshed.ts), for anyone, the network there or not; to who is
+// signed in the server then says its own (POST /api/modify/preview), which takes its place. A
+// visitor asks nothing of the server.
 //
 // A camera that exists keeps its field whole all along — its three levels, its streets —, its
 // direction known or not (DECISIONS 2026-12-22, board G-Modif-position). Until the draft changes
 // it, it is the map's own drawing of the open camera (layers.ts focus-zone-*, focus-streets),
 // which is only carried along; then a twin of those layers on the answer's own data takes over, its
 // streets worked out on the page (filmedstreets.ts). Between two answers what is drawn is carried
-// to where the camera is; where none comes (offline, a server too busy) it stays there, paled: it
-// is another place's.
+// to where the camera is; where none can be had (the buildings around have not come, nor an answer)
+// it stays there, paled: it is another place's.
 //
 // A new camera has none until something is known of it, then, while its direction is not, its
 // possible field: dotted and light.
@@ -19,14 +23,18 @@ import type {
   MapSourceDataEvent,
   Map as MlMap,
 } from "maplibre-gl";
+import { signedIn } from "../../account/session.ts";
 import { scaled } from "../../layers.ts";
+import { offline } from "../../offline/net.ts";
 import { ApiError, call, isNetworkError, type Preview } from "../../participate/api.ts";
 import { metresBetween } from "../../participate/onsite.ts";
 import { palette } from "../../theme.ts";
 import { FilmedStreets, piecesOf } from "../filmedstreets.ts";
 import { numericId } from "../live.ts";
 import { cameraBands, cameraPlace, isLive } from "../livelayers.ts";
+import { type Around, aroundNow, buildingsAround } from "./around.ts";
 import type { Draft } from "./draft.ts";
+import { fieldAt, fieldCamera } from "./viewshed.ts";
 
 /** A field asked this long ago is said slow (the answer is still drawn when it comes). */
 const SLOW_MS = 3000;
@@ -153,6 +161,10 @@ export class DraftField {
   private key = "";
   private answer: Preview | null = null;
   private inflight: AbortController | null = null;
+  /** What the device's own field was last worked out for, and what it is to be next. */
+  private localKey = "";
+  private next: { at?: [number, number]; direction?: number } | null = null;
+  private frame = 0;
   private alive = true;
   private possible: GeoJSON.FeatureCollection = EMPTY;
   /** Stops waiting for the tiles of what was last given to draw. */
@@ -178,12 +190,15 @@ export class DraftField {
     this.addLayers();
     this.streets = new FilmedStreets(map, STREETS);
     this.paint();
+    // What stands around it, read before the first move asks for it.
+    void buildingsAround(map, ...of.draft().origin());
   }
 
   remove(): void {
     if (!this.alive) return;
     this.alive = false;
     this.inflight?.abort();
+    cancelAnimationFrame(this.frame);
     clearTimeout(this.timer);
     this.settle();
     for (const id of this.twins()) if (this.map.getLayer(id)) this.map.removeLayer(id);
@@ -236,6 +251,7 @@ export class DraftField {
   /** An answer still on its way is dropped (it is about a point left since). */
   abort(): void {
     this.inflight?.abort();
+    this.next = null;
   }
 
   /** None aimed yet, or no other than the one it has: the field it has, for a new camera whose
@@ -245,9 +261,9 @@ export class DraftField {
       void this.ask();
       return;
     }
-    this.inflight?.abort();
+    this.abort();
     this.settle();
-    this.key = "";
+    this.key = this.localKey = "";
     this.levels = [];
     this.data(FIELD, EMPTY, this.side);
     this.data(POSSIBLE, this.possible, this.side);
@@ -308,9 +324,89 @@ export class DraftField {
     };
   }
 
-  /** The field the send gives, asked and drawn; what is drawn already is not asked again. */
+  /** The field the device works out for `at` and `direction`, drawn on the next frame: called as
+   * often as they change, one at a time, the last one always drawn. */
+  show(at?: [number, number], direction?: number): void {
+    this.next = { at, direction };
+    this.frame ||= requestAnimationFrame(() => {
+      this.frame = 0;
+      // One still coming in: its turn next (`draw`).
+      if (this.waiting || !this.next || !this.alive) return;
+      const { at, direction } = this.next;
+      const [lon, lat] = at ?? this.of.draft().origin();
+      const around = aroundNow(this.map, lon, lat);
+      if (around) this.local(around, at, direction);
+      else void this.come([lon, lat]);
+    });
+  }
+
+  /** The buildings of a place read, what is wanted since then drawn. */
+  private async come(at: [number, number]): Promise<void> {
+    const around = await buildingsAround(this.map, ...at);
+    if (around && this.next && this.alive) this.show(this.next.at, this.next.direction);
+  }
+
+  /** The device's own field, in the server's words; null: none can be had here. */
+  private local(around: Around, at?: [number, number], direction?: number): Preview | null {
+    this.next = null;
+    const d = this.of.draft();
+    const cam = fieldCamera(d, { moved: at !== undefined, direction });
+    if (!cam) return null;
+    const from = at ?? d.origin();
+    const key = this.keyFor(at, direction);
+    const f = fieldAt(cam, around.plane.to(...from), around.obs);
+    const features = f.bands.map(({ lv, b, r, polygons }): GeoJSON.Feature => {
+      const coordinates = polygons.map((p) => p.map((ring) => ring.map(around.plane.back)));
+      return {
+        type: "Feature",
+        properties: { lv, b, r },
+        geometry: { type: "MultiPolygon", coordinates },
+      };
+    });
+    const answer: Preview = {
+      position: from,
+      pulled: false,
+      facade: null,
+      facade_m: null,
+      move_m: 0,
+      inside_footprint: f.inside,
+      origin: null,
+      bands: { type: "FeatureCollection", features },
+      build_id: "",
+    };
+    // The server's own is there already.
+    if (key !== this.localKey && !(key === this.key && this.answer)) {
+      this.localKey = key;
+      this.given(answer, from, direction);
+    }
+    return answer;
+  }
+
+  /** What an answer gives to draw, and to say. */
+  private given(r: Preview, from: [number, number], direction?: number): void {
+    const est = this.of.est();
+    const levels = (r.bands?.features ?? []).filter((f) => f.properties?.b === est);
+    const shown = this.aimed(direction);
+    if (!shown)
+      this.possible = {
+        type: "FeatureCollection",
+        features: levels.filter((f) => f.properties?.lv === 1),
+      };
+    this.draw(shown ? levels : [], shown ? EMPTY : this.possible, from);
+    // Aimed, and nothing to draw: a wall in the way, or the camera inside a building.
+    const none = shown && !levels.length;
+    this.why(none ? (r.inside_footprint ? "inside" : "blocked") : null);
+  }
+
+  private keyFor(at?: [number, number], direction?: number): string {
+    return JSON.stringify([this.body(at, direction), this.of.est(), this.aimed(direction)]);
+  }
+
+  /** The field the send gives, drawn at once from the device, then as the server says it (to who is
+   * signed in); what is drawn already is not asked again. Resolves with the server's answer, the
+   * device's where the server is not asked; null: neither, or it is the map's own. */
   async ask(at?: [number, number], direction?: number): Promise<Preview | null> {
-    this.inflight?.abort();
+    this.abort();
     const d = this.of.draft();
     const body = this.body(at, direction);
     const from = at ?? d.origin();
@@ -319,60 +415,68 @@ export class DraftField {
       this.toOwn();
       return null;
     }
-    const key = JSON.stringify([body, this.of.est(), this.aimed(direction)]);
+    const key = this.keyFor(at, direction);
     if (key === this.key && this.answer) {
       this.follow(from);
       return this.answer;
     }
     const ctrl = new AbortController();
     this.inflight = ctrl;
-    const slow = window.setTimeout(() => this.why("slow"), SLOW_MS);
+    const mine = buildingsAround(this.map, ...from).then((around) =>
+      around && this.alive && !ctrl.signal.aborted ? this.local(around, at, direction) : null,
+    );
+    if (!signedIn()) {
+      const r = await mine;
+      if (!r && !ctrl.signal.aborted && this.alive) this.lost(offline() ? "offline" : null);
+      return r;
+    }
+    let here = false;
+    void mine.then((r) => {
+      here = r !== null;
+    });
+    const slow = window.setTimeout(() => here || this.why("slow"), SLOW_MS);
     try {
       const r = await call<Preview>("POST", "/api/modify/preview", body, ctrl.signal);
       if (ctrl.signal.aborted || !this.alive) return null;
-      const est = this.of.est();
-      const levels = (r.bands?.features ?? []).filter((f) => f.properties?.b === est);
-      const shown = this.aimed(direction);
-      if (!shown)
-        this.possible = {
-          type: "FeatureCollection",
-          features: levels.filter((f) => f.properties?.lv === 1),
-        };
       this.key = key;
       this.answer = r;
-      this.draw(shown ? levels : [], shown ? EMPTY : this.possible, from);
-      // Aimed, and nothing to draw: a wall in the way, or the camera inside a building.
-      const none = shown && !levels.length;
-      this.why(none ? (r.inside_footprint ? "inside" : "blocked") : null);
+      this.given(r, from, direction);
       return r;
     } catch (e) {
       if (ctrl.signal.aborted || !this.alive) return null;
-      // What is drawn is another place's: it stays, paled.
-      this.key = "";
-      this.answer = null;
-      this.stale = true;
-      this.paint();
       const code = e instanceof ApiError ? e.code : "";
-      // Too far: the position's own check says it (the move's rule, the same on both sides).
-      if (code === "too_far") {
-        this.why(null);
+      const refused =
+        code === "outside_region" ? "outside" : code === "outside_communes" ? "sea" : null;
+      if (refused) {
+        this.lost(refused);
         return null;
       }
-      this.why(
-        code === "outside_region"
-          ? "outside"
-          : code === "outside_communes"
-            ? "sea"
-            : e instanceof ApiError && e.status === 429
-              ? "busy"
-              : isNetworkError(e)
-                ? "offline"
-                : "error",
+      // The device's own does as well; too far: the position's own check says it (the move's rule,
+      // the same on both sides).
+      const local = await mine;
+      if (local || ctrl.signal.aborted || !this.alive) return null;
+      this.lost(
+        code === "too_far"
+          ? null
+          : e instanceof ApiError && e.status === 429
+            ? "busy"
+            : isNetworkError(e)
+              ? "offline"
+              : "error",
       );
       return null;
     } finally {
       clearTimeout(slow);
     }
+  }
+
+  /** No field for this place: what is drawn is another's, it stays, paled. */
+  private lost(problem: Problem | null): void {
+    this.key = this.localKey = "";
+    this.answer = null;
+    this.stale = true;
+    this.paint();
+    this.why(problem);
   }
 
   private why(problem: Problem | null): void {
@@ -407,6 +511,7 @@ export class DraftField {
       this.paint();
       if (this.ground) this.follow(this.ground);
       this.drawStreets();
+      if (this.next) this.show(this.next.at, this.next.direction);
     };
     const look = () => {
       if (ids.every((id) => this.map.isSourceLoaded(id))) done();
@@ -467,7 +572,7 @@ export class DraftField {
   /** Nothing of the draft changes the field any more: the map's own again. */
   private toOwn(): void {
     this.settle();
-    this.key = "";
+    this.key = this.localKey = "";
     this.answer = null;
     this.stale = false;
     this.own = true;

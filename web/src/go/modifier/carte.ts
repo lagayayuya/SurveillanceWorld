@@ -74,9 +74,6 @@ const LIFT = { over: 112, under: 14, side: 45 };
 const overIt = (): number => (isLandscapePhone() ? 70 : LIFT.over);
 /** What the target takes around its point (px). */
 const AIMED: Reach = { over: 22, under: 22, side: 22 };
-/** A field asked again at most this often while the camera is held and moved (the build's
- * answer for a place passed is worth showing, not each pixel). */
-const LIVE_MS = 350;
 /** The sheet says where it is at most this often meanwhile. */
 const TELL_MS = 120;
 
@@ -656,9 +653,8 @@ export class MapMode {
   private lift: Lifted | null = null;
   /** With a mouse, where the camera is put (a phone's is the map's free centre). */
   private spot: [number, number] | null = null;
-  /** The point last drawn, the time its field was last asked. */
+  /** The point last drawn. */
   private last: [number, number] | null = null;
-  private asked = 0;
   /** The server's answer for where the camera rests (null: moving, or not in yet). */
   private placed: Preview | null = null;
 
@@ -850,17 +846,13 @@ export class MapMode {
     this.placed = null;
     this.placeSaid();
     this.tellSoon();
-    // Once it rests, and now and then on its way.
-    const now = performance.now();
+    // The device's own field on its way, the server's once it rests.
+    if (this.away() >= SAME_M || this.host.draft.adding) this.field.show(at);
     clearTimeout(this.timer);
-    this.timer = window.setTimeout(
-      () => void this.askPlace(at),
-      Math.max(0, Math.min(DEBOUNCE_MS, this.asked + LIVE_MS - now)),
-    );
+    this.timer = window.setTimeout(() => void this.askPlace(at), DEBOUNCE_MS);
   }
 
   private async askPlace(at: [number, number]): Promise<void> {
-    this.asked = performance.now();
     const r = await this.field.ask(at);
     if (!this.alive) return;
     this.lift?.bare(this.field.empty);
@@ -1069,11 +1061,17 @@ export class MapMode {
     this.problem = null;
     this.aimStatus();
     clearTimeout(this.timer);
-    this.timer = window.setTimeout(() => {
-      const deg = this.aimBearing();
+    const asked = (): number | null => {
       const { at, known } = this.aim ?? {};
       const own = at && known && metresBetween(at, known) < SAME_M;
-      if (deg !== null && !own) void this.field.ask(undefined, deg);
+      return own ? null : this.aimBearing();
+    };
+    // The device's own field on the way, the server's once the target rests.
+    const now = asked();
+    if (now !== null) this.field.show(undefined, now);
+    this.timer = window.setTimeout(() => {
+      const deg = asked();
+      if (deg !== null) void this.field.ask(undefined, deg);
       else this.field.none(); // no target yet, too close, or where it looks already
     }, DEBOUNCE_MS);
   }
