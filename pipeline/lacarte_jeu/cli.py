@@ -21,8 +21,8 @@
   (lacarte_jeu.lanes).
 - `rules-json [--check]`: web/src/go/game/rules.json, the browser's copy of rules/game.yaml
   and rules/names.yaml; `--check` fails when it differs.
-- `fields-json [--check]`: web/src/go/modifier/optics.json, what the browser draws a camera's
-  field from by itself (lacarte_jeu.fields).
+- `fields-json [--check]`: web/src/go/modifier/{optics,operators}.json, what the browser draws a
+  camera's field from by itself, and the operators' names it proposes (lacarte_jeu.fields).
 """
 
 from __future__ import annotations
@@ -134,7 +134,7 @@ def main(argv: list[str] | None = None) -> int:
     tp.add_argument("--places-source", type=Path, help="the communes file (population, EPCI)")
     rp = sub.add_parser("rules-json", help="write web/src/go/game/rules.json")
     rp.add_argument("--check", action="store_true")
-    fp = sub.add_parser("fields-json", help="write web/src/go/modifier/optics.json")
+    fp = sub.add_parser("fields-json", help="write web/src/go/modifier/{optics,operators}.json")
     fp.add_argument("--check", action="store_true")
     a = p.parse_args(argv)
     if a.cmd == "tables":

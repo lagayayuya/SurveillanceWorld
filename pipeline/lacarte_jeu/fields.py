@@ -1,10 +1,13 @@
-"""What the browser needs of the rules to draw a camera's field by itself
-(web/src/go/modifier/viewshed.ts): the optics' samples by camera shape, the levels, the shares
-of the two estimates drawn, and the few distances of the geometry. Values only, from
-rules/optics.yaml, rules/questions.yaml and rules/contributions.yaml, through the build's own
-functions (lacarte.optics, lacarte.camerafield), so that both draw from the same figures.
-Written as web/src/go/modifier/optics.json by `lacarte-jeu fields-json`; tests/test_fields.py
-fails when it is out of date, and holds the frozen fields both sides draw.
+"""What the browser needs of the rules to let a visitor answer without the API: what draws a
+camera's field (web/src/go/modifier/viewshed.ts), the optics' samples by camera shape, the
+levels, the shares of the two estimates drawn and the few distances of the geometry, and the
+operators' names. Values only, from rules/optics.yaml, rules/questions.yaml and
+rules/contributions.yaml, through the build's own functions (lacarte.optics, lacarte.camerafield,
+lacarte.participation), so that both sides read the same.
+Written as web/src/go/modifier/optics.json by `lacarte-jeu fields-json`, with operators.json
+beside it, the names POST /api/operators lists (no other is taken as a listed one);
+tests/test_fields.py fails when either is out of date, and holds the frozen fields both sides
+draw.
 """
 
 from __future__ import annotations
@@ -16,6 +19,7 @@ from lacarte import buildings, camerafield, optics, participation, viewshed
 from lacarte_jeu import rules
 
 BROWSER_JSON = rules.ROOT / "web" / "src" / "go" / "modifier" / "optics.json"
+NAMES_JSON = BROWSER_JSON.with_name("operators.json")
 
 
 def kinds() -> list[str]:
@@ -55,13 +59,24 @@ def browser_optics() -> dict[str, Any]:
     }
 
 
+def browser_operators() -> dict[str, Any]:
+    q = participation.questions()["operator"]
+    out: dict[str, Any] = {"near_m": q["list_m"], "public": [], "business": []}
+    for o in participation.all_operators():
+        out[o["class"]].append(o["name"])
+    return out
+
+
 def fields_json(check: bool) -> int:
-    text = rules.format_json(browser_optics()) + "\n"
-    if check:
-        same = BROWSER_JSON.exists() and json.loads(BROWSER_JSON.read_text()) == json.loads(text)
-        said = "up to date" if same else "out of date, run lacarte-jeu fields-json"
-        print(f"{BROWSER_JSON}: {said}")
-        return 0 if same else 1
-    BROWSER_JSON.write_text(text, encoding="utf-8")
-    print(BROWSER_JSON)
-    return 0
+    code = 0
+    for path, what in ((BROWSER_JSON, browser_optics()), (NAMES_JSON, browser_operators())):
+        text = rules.format_json(what) + "\n"
+        if check:
+            same = path.exists() and json.loads(path.read_text()) == json.loads(text)
+            said = "up to date" if same else "out of date, run lacarte-jeu fields-json"
+            print(f"{path}: {said}")
+            code = code if same else 1
+            continue
+        path.write_text(text, encoding="utf-8")
+        print(path)
+    return code
