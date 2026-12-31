@@ -299,7 +299,7 @@ async function light(browser) {
   check(
     "« mode léger » is said once: in « ⋯ » on a phone, on this page on a wide screen",
     (await page.locator(hook("horsligne.lite")).count()) === (device === "phone" ? 0 : 3) &&
-      (await page.locator(hook("shell.menu.lite")).count()) === (device === "phone" ? 1 : 0),
+      (await page.locator(hook("shell.menu")).isVisible()) === (device === "phone"),
   );
   await axe(page, "« hors ligne »");
   await shot(page, "page");

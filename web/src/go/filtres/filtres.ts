@@ -255,7 +255,16 @@ export function mount(host: HTMLElement, _params: Params, ctx: Ctx): Mounted {
     ctx.meta.area_classes ?? [],
     false,
   );
-  const offs = [panel.addSkin(legend), onHandover(() => legend.draw())];
+  // The tallest it has been is kept: a choice that says less moves nothing under the finger.
+  const body = slot("legend-body");
+  let tallest = 0;
+  const heights = new ResizeObserver(() => {
+    if (body.offsetHeight <= tallest) return;
+    tallest = body.offsetHeight;
+    body.style.minHeight = `${tallest}px`;
+  });
+  heights.observe(body);
+  const offs = [panel.addSkin(legend), onHandover(() => legend.draw()), () => heights.disconnect()];
   return {
     unmount() {
       offSkin();

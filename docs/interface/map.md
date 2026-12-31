@@ -103,7 +103,8 @@ MapLibre's expressions at build).
   `smoke-shell.mjs`, `smoke-territoires.mjs`; tests `tests/go-filtres.test.ts`,
   `tests/advanced.test.ts`, `tests/cameratable.test.ts`, `tests/test_game_tables.py`.
 - The bare map's legend (`go/filtres/legende.ts`, in the shell's legend frame while no screen
-  draws its own): « rues filmées », the six fixed classes of the communes' colours, « couleur
+  draws its own; on a phone at the head of the filters, with « standard » and « prudent », at the
+  tallest height it has had there, so that a choice moves nothing under the finger): « rues filmées », the six fixed classes of the communes' colours, « couleur
   d'une commune » below z8, where « 0 » is plain as on the map; from the streets' zoom « rue dans un champ » and « non filmée »; from z15, the streets' colours by what a
   camera can do there (« identifie », « reconnaît », « détecte »), then « non filmée ». A screen that takes the frame (a
   commune, a département) empties it; this one draws again once that screen is gone. Its last line

@@ -197,10 +197,14 @@ async function underTheFinger(z) {
         new Promise((done) => {
           const places = () => {
             const top = document.querySelector("#go-filtres > h2").getBoundingClientRect().top;
-            return [...document.querySelectorAll("#go-filtres :is(h3, button, input)")].map((e) => {
+            const own = document.querySelector("#go-filtres").getBoundingClientRect().top;
+            const all = [...document.querySelectorAll("#go-filtres :is(h3, button, input)")];
+            const at = all.map((e) => {
               const r = e.getBoundingClientRect();
               return [r.left, r.top - top];
             });
+            // What stands over the title too, the legend at the head of a phone's filters.
+            return [[0, top - own], ...at];
           };
           const before = places();
           const end = performance.now() + 900;

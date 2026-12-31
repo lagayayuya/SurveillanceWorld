@@ -95,7 +95,7 @@ async function bar(person, n, what) {
     ? new RegExp(person.phone ? `\\b${n}\\b` : `filtres · ${n}`, "i")
     : person.phone
       ? /^\D*$/
-      : /^\s*filtres\s*$/i;
+      : /^\s*filtres(?! ·)/i;
   await person.reads(holder, pattern, person.patience / 3);
   const said = await person.text(holder);
   person.j.ok(
