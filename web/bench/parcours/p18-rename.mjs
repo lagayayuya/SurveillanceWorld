@@ -1,6 +1,6 @@
-// 18. A camera renamed after a person: the field gives way to what happens to the name, the camera
-// keeps its own, the team finds it to check, another visitor never reads it. The same from
-// « + ajouter », where nothing has been sent yet.
+// 18. A camera renamed. An insult is refused as it is typed. After a person: the field gives way
+// to what happens to the name, the camera keeps its own, the team finds it to check, another
+// visitor never reads it. The same from « + ajouter », where nothing has been sent yet.
 import { add } from "./p07-add.mjs";
 import { go } from "./toolbox.mjs";
 
@@ -16,6 +16,7 @@ export const fault = {
   },
 };
 
+const INSULT = "Gros Connard";
 const PERSON = "La Martine";
 const AT_THE_ADD = "Chez Martine";
 
@@ -33,6 +34,26 @@ export default async function (j) {
   j.step("rename it after a person");
   await me.press(go("fiche.rename"));
   await me.see(go("noms.dialog"));
+  // An insult, as a whole word: said while it is typed, and nothing leaves for the team.
+  let named = 0;
+  me.page.on("request", (r) => {
+    if (r.method() === "POST" && r.url().endsWith("/api/contributions")) named += 1;
+  });
+  await me.type(go("noms.input"), INSULT);
+  j.ok(
+    await me.reads(go("noms.why"), /^ce mot n’est pas possible ici$/),
+    "a refused word is said as it is typed",
+    await me.text(go("noms.why")),
+  );
+  await me.page.keyboard.press("Enter");
+  await me.page.waitForTimeout(500);
+  j.ok(
+    named === 0 && (await me.page.locator(go("noms.sent")).count()) === 0,
+    "and does not leave",
+    String(named),
+  );
+  await me.shot("mot-refuse");
+  await me.press(go("noms.clear"));
   await me.type(go("noms.input"), PERSON);
   await me.press(go("noms.keep"));
   await me.see(go("noms.sent"));
