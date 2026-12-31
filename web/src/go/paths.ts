@@ -42,10 +42,20 @@ export const slug = (name: string): string =>
     .replace(/^-|-$/g, "");
 
 const names = new Map<string, string>();
-/** The names of places (code, name), as they are read. */
-export function learn(read: Iterable<readonly [string, string | null]>): void {
-  for (const [code, name] of read) if (name) names.set(code, shortPlace(name));
+/** The communes under LEAST cameras: the generator writes them no page (lacarte_pages/facts.py). */
+const small = new Set<string>();
+const LEAST = 5;
+/** The names of places (code, name, its cameras), as they are read. */
+export function learn(
+  read: Iterable<readonly [code: string, name: string | null, cameras?: number | null]>,
+): void {
+  for (const [code, name, cameras] of read) {
+    if (name) names.set(code, shortPlace(name));
+    if (typeof cameras === "number" && cameras < LEAST) small.add(code);
+  }
 }
+/** A commune without a page of its own, once its figures are read. */
+export const isSmall = (code: string): boolean => small.has(code);
 /** A place's name, once read. */
 export const nameOf = (code: string): string | null => names.get(code) ?? null;
 const named = (code: string): string => {

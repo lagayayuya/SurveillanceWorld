@@ -7,7 +7,7 @@
 import "./texte.css";
 import { t } from "../i18n";
 import { isAside, mapAddress } from "../url";
-import { nameOf, reference, screenOf } from "./paths";
+import { isSmall, nameOf, reference, screenOf } from "./paths";
 
 const text = document.getElementById("texte");
 /** The screen a path opens (« insee=69266 »); « » for the bare map. */
@@ -44,10 +44,26 @@ export function textRead(): void {
 /** The screen has changed, or its name has come: the canonical address and the title follow
  * (Safari shares the canonical one, whatever its bar says). A page of text says its own title, the
  * register its own too. */
-export function follow(): void {
+export function follow(moved = false): void {
   if (isAside()) return;
   show();
   const at = path();
+  const [key, code] = screenOf(at) ?? [];
+  if (moved) went++;
+  // A commune without a page, as its address was opened: an engine is told of the welcome alone, as
+  // the served page says. Once the reader has gone from screen to screen, each says its own.
+  if (went < 2 && key === "insee" && code && isSmall(code)) say("/");
+  else say(at);
+  if (at !== "/" && !/^\/(commune|departement|camera)\//.test(at)) return;
+  const name = key === "cam" ? t("go.fiche.crumb_camera") : code ? nameOf(code) : null;
+  if (own && own === screen(at)) document.title = ownTitle;
+  else document.title = name ? `${name} · ${t("app.name")}` : t("app.name");
+}
+
+/** How many screens have opened since the page did, the first one included. */
+let went = 0;
+
+function say(at: string): void {
   let link = document.querySelector<HTMLLinkElement>('link[rel="canonical"]');
   if (!link) {
     link = document.createElement("link");
@@ -55,9 +71,4 @@ export function follow(): void {
     document.head.append(link);
   }
   link.href = `${window.location.origin}${at}`;
-  if (at !== "/" && !/^\/(commune|departement|camera)\//.test(at)) return;
-  const [key, code] = screenOf(at) ?? [];
-  const name = key === "cam" ? t("go.fiche.crumb_camera") : code ? nameOf(code) : null;
-  if (own && own === screen(at)) document.title = ownTitle;
-  else document.title = name ? `${name} · ${t("app.name")}` : t("app.name");
 }

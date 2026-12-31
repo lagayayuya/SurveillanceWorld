@@ -232,7 +232,7 @@ configureGoData({
   picture: offline.keptPicture,
   // The address and the page's title say a place's name once it is read.
   named: ({ departement, communes }) => {
-    learn(Object.entries(communes).map(([code, c]) => [code, c.name]));
+    learn(Object.entries(communes).map(([code, c]) => [code, c.name, c.cameras]));
     if (departement) learn([[departement.code, departement.name]]);
     putRight();
     follow();
@@ -625,7 +625,7 @@ watchHandover(map, () => watch.lacks("streets"));
 keepAround(map);
 shell.onDismiss = () => void router.close();
 router.onChange((m) => {
-  follow();
+  follow(true);
   panel.writeAddress();
   shell.update();
   if (m) shell.root.dataset.route = m.name;
