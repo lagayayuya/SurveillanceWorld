@@ -354,7 +354,7 @@
   color: var(--text-2);
 }
 
-/* --- a dialog over the page (« mes droits », a badge) --- */
+/* --- a dialog over the page (« les niveaux », a badge) --- */
 :where(.go) .go-compte .bpo {
   position: absolute;
   inset: 0;

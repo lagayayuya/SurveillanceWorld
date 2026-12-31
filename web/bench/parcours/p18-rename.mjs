@@ -25,17 +25,10 @@ const windowSays = (me) => me.page.locator(go("noms.dialog")).getAttribute("aria
 export default async function (j) {
   const { first, second } = j.place.p18;
   const who = j.place.accounts(j.format).p18;
-  // Renaming is earned: the account is given the points it takes, straight in the database.
-  j.env.harness?.givePoints(who, 200);
   const me = await j.person({ who });
   await me.open(`#19/${first[1]}/${first[0]}`);
   await me.mapReady();
   const mine = await add(me, "her camera");
-  const { body: sheet } = await me.api(`api/camera?camera=${mine.id}`);
-  if (!j.env.harness && sheet.rights?.rename?.allowed !== true) {
-    j.skipped = `${who} has not the points to rename a camera`;
-    return;
-  }
 
   j.step("rename it after a person");
   await me.press(go("fiche.rename"));
