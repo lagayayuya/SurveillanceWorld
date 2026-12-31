@@ -96,13 +96,10 @@ export async function cnilShown(k) {
   return (await k.page.locator("#sheet .cnil").count()) > 0;
 }
 
-/** The filters (C-Filtres, go/filtres/, ?filtres): the bar's « filtres » on a wide screen,
- * « ⋯ » then « filtres » on a phone; the panel at the right, the phone's sheet full. */
+/** The filters (C-Filtres, go/filtres/, ?filtres): the bar's « filtres »; the panel at the right,
+ * the phone's sheet full, the legend at its head. */
 async function filters(k) {
-  if (k.phone) {
-    await k.tap("[data-go='shell.menu']");
-    await k.tap("[data-go='shell.menu.filters']");
-  } else await k.tap("[data-go='shell.filters']");
+  await k.tap("[data-go='shell.filters']");
   await k.page.waitForSelector("[data-go='filters.kind']", { timeout: 15_000 });
   await k.page.waitForTimeout(500);
 }
@@ -578,11 +575,11 @@ export const STATES = [
     },
   },
   {
-    // The filters' opener: the bar's « filtres » (a phone: « ⋯ »), from the keyboard.
+    // The filters' opener: the bar's « filtres », from the keyboard.
     id: "button-panel-focus",
     async run(k) {
       await street(k);
-      await k.keyFocus(k.phone ? "[data-go='shell.menu']" : "[data-go='shell.filters']");
+      await k.keyFocus("[data-go='shell.filters']");
     },
   },
 

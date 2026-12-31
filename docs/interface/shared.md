@@ -18,7 +18,7 @@ page is its zone's file (README).
   (`theme.ts` modeChoice). A change of the phone's mode repaints the open map in place
   (`main.ts` restyle). The browser's own band (an iPhone's, behind the hour) takes the page's
   ground in the mode shown (`theme-color`, theme.ts paintBrowser).
-- **The product's name** is « Surveillance World » (`app.name`). It is written at build time
+- **The product's name** is « Surveillance Go » (`app.name`). It is written at build time
   from `fr.json` into `index.html` by `web/vite.config.ts`'s head-strings plugin (`%t:key%`;
   an unknown key stops the build): the title, the description, the Open Graph tags
   (`share.*`, `twitter:card`, `og:url` and `og:image` `/og.jpg` 1200×630, absolute from the
@@ -58,7 +58,9 @@ page is its zone's file (README).
 - **A phone's keyboard** (`keyboard.ts`, `bottomsheet.ts`): `data-keyboard="open"` on the
   root while a field is focused over a keyboard; the sheet stands on the keyboard, the
   focused field and its form's submit button are scrolled into the visible part of their
-  panel, and the dialogs and pages stand above the keyboard (`--kb-cover`). Checked in WebKit
+  panel, and the dialogs and pages keep their content above the keyboard (`--kb-cover`) while their
+  ground goes down to the end of the screen, behind it: iOS lets the page show around and under its
+  keyboard, and the map is never what shows. Checked in WebKit
   at a phone's size by `web/bench/smoke-keyboard.mjs` (the viewport shrunk, and
   `visualViewport` alone shrunk as on iOS); the real keyboard only on an iPhone.
 - **The page back in its place** (`keyboard.ts` `adrift`): the page never scrolls, yet iOS may
@@ -117,25 +119,31 @@ The theme of the design « Surveillance Go » (2026-12-17), the map page's.
   `#go.go.v3`, hooks `data-go="shell.*"`): the top bar `.osd3` (the blinking logo, hung from the
   bar's top with its ball on the name's line, one drawing per bar height, `go/brand.ts`; the
   name, « chercher », « filtres », « ? » which opens the welcome, the register's door when
-  the site has the index, the mode, the account; on a phone the logo and « ⋯ », whose menu
-  lists « chercher », « filtres », « mon compte », « le projet », « hors ligne » (map.md 1.11),
-  « thème » and « pages légales »), the map's controls `.mctl` (+, −; none on a phone, which pinches), `.madd` (« me localiser », « + ajouter »; one width, but under 360 px, where the first
-  would go under the folded legend; under 375 px, while sends wait, the « légende » button stands
-  above their counter, not over it), the attribution `.attr` (the build's day,
+  the site has the index, the mode, the account), the map's controls `.mctl` (+, −; none on a phone, which pinches), `.madd` (« me localiser », « + ajouter »), the attribution `.attr` (the build's day,
   IGN, Protomaps, OpenStreetMap ODbL, « pages légales → », « hors ligne »; one line, what does not fit behind
   its « i »), the legend's frame `.feed.legb`
   (its title, the Standard / Prudent switch, its body a slot for the screen; a « légende »
-  button that unfolds it on a phone and beside a panel on a tablet, `data-fold`), the vignette
+  button that unfolds it where a panel leaves it no room, `data-fold`; none on a phone, below), the vignette
   `.map-vignette`, and `.mlost` (`shell.map-lost`): some of the map's tiles do not come, asked
   for again by themselves and with « réessayer » (`tilewatch.ts`; without network, map.md 1.11; the small files it draws from too, map.md). Its hosts: the 500 px panel `aside.pan` (on a phone the sheet,
   `bottomsheet.ts`'s gestures under the bar), `side`, `window`, `page` (under the bar, the
   rest inert), `modal` (`.o3dim`, its veil starting under the bar, which stays as lit as on the
   boards; focus kept inside and given back, the rest inert); Escape
   and ✕ close the top one. Closed with no control to give the focus back to (the first visit's
-  welcome, a link), it goes to the bar itself, without a ring. The bar's « filtres · n » and, on a
-  phone, the number on « ⋯ » and in its menu say the active filters; « filtres » and « chercher »
-  are filled while their screen is open. « me localiser » refused: the button says « position
+  welcome, a link), it goes to the bar itself, without a ring. The bar's « filtres · n » says the
+  active filters; « filtres » and « chercher » are filled while their screen is open. « me localiser » refused: the button says « position
   refusée », and a box in `.mlost`'s frame why and what to do (`locate.ts` explain).
+- **On a phone** (2026-12-31) the bar is the same over the map and over every page: the logo and
+  the name (15 px under 340 px wide), then three buttons of 44 px, « légende et filtres » (an icon,
+  the number of filters set on it), « mon compte » and « ⋯ ». The open screen's button is
+  underlined in the action's colour. « ⋯ » holds « chercher », « le projet », « hors ligne »
+  (map.md 1.11), two switches, « mode léger » and « thème sombre », which leave the menu open, and
+  « pages légales ». « filtres » pressed over a page closes it and opens the map's filters. The
+  legend and the Standard / Prudent choice are at the head of the filters, in the colours of the view
+  on screen (France, a commune, the street, the light mode): the map has no « légende » button. At
+  the bottom one row, « + ajouter » at the left and « me localiser » at the right, at the same place
+  whatever is said above. Over a sheet or a page what waits to be sent is a line under the bar, not
+  a box over the content.
 - **The router** (`go/router.ts`): query parameters only, each screen one step of the history
   (`history.state.go`), none for the address she is at already (a tap on the open camera); a deep
   link mounts its screen at start. **Two ways back.** The browser's Back gives the screen before and
@@ -220,9 +228,10 @@ browser profiles kept on the disk); tests `tests/offline-worker.test.ts`, `tests
 | Fonts loaded from a font service | self-hosted (`theme/fonts/`: JetBrains Mono, VT323, and Archivo and Special Elite for the register's frame) | CLAUDE.md (no third-party runtime service) |
 | Surveillance Go: → ↔ ↗ ▾ ▸ ✕ and the box characters drawn by the system's face (the boards' JetBrains Mono lacks them), ‹ › − by JetBrains Mono (their VT323 lacks them) | JetBrains Mono's own glyphs, VT323's own ‹ › − | the boards' embedded fonts are cut to a smaller set than the characters they show; the fonts are cut to every character the boards show (`web/scripts/fonts.sh`) |
 | Surveillance Go: « 3D » in the map's controls, alone on a phone (G-Fiche, G-Fiche-tel) | absent, the map always flat (`go/flat.ts`); it turns, the compass of board 2.30 in the controls (alone on a phone) while it does | DECISIONS 2026-12-26: raised, the buildings hid the fields |
-| Surveillance Go: the phone's « ⋯ » menu (no board draws it open) | the kit's frame (`.feed`, its corners) under the bar at the right, one `.bk` per line: chercher, filtres, mon compte, le projet, hors ligne, thème, pages légales | the boards draw the button, not its menu: the kit's vocabulary rather than a new component (CLAUDE.md, redesign) |
+| « filtres » over a page (G-Menu-tel draws it over the map alone) | the page closes, then the filters open: two steps of the history | Back from the filters gives the bare map, not a page under them |
+| What waits to be sent, over a sheet or a page on a phone (no board) | a line under the bar, 44 px | a box over the content hid the first line of the sheet |
 | Surveillance Go: the credit hidden on a phone (G-Commune-tel, .tel9 .attr) | one line at the bottom, or on the sheet: « © les contributeurs d’OpenStreetMap, ODbL » and an « i » that says the day, IGN, Protomaps and « pages légales » | ODbL: the OpenStreetMap credit stays visible (DECISIONS 2026-12-18) |
-| Surveillance Go, a phone: the legend box hidden, its content nowhere | a « légende [+] » button at the right over the credit, which unfolds the same box (its Standard / Prudent switch with it); the same button on a wide screen when the panel leaves less than 720 px to the map. On a half sheet the box unfolds below the map, over the sheet | without it no phone says what the greens, the hatching, « identifie » mean, nor lets the estimate be chosen; [+] / [−] are V-Projet's |
+| Surveillance Go, the legend beside a panel (the boards are 1440 px wide) | a « légende [+] » button that unfolds the same box when the panel leaves less than 720 px to the map | the box would cover what the panel speaks of; [+] / [−] are V-Projet's |
 | No board for a refused position (the button's words alone, for four seconds) | why and what to do, in the same frame, until closed | « position indisponible » said neither who refused nor how to change it |
 | No board for a map that does not come (it stayed white without a word) | one sentence (without its reason on a half sheet) and « réessayer », which says « … » then « Toujours pas de réponse » in the legend's frame (`.feed`, its corners, a `.bk`), under the bar | a failure is said, with a way on; the kit's vocabulary |
 | Surveillance Go, the map's credit on one line, cut by the panel (G-Commune, 1440 px) | one line, never cut: where it does not fit, the sources, then the day, then the legal link go behind the « i » | the notices must be readable (ODbL, Licence Ouverte), and two or three lines cover the map |

@@ -1,9 +1,9 @@
-// « mode léger » (the « hors ligne » page, go/horsligne/): the same map for fewer bytes and less work.
+// « mode léger » (the switch of « ⋯ », go/shell.ts): the same map for fewer bytes and less work.
 // One point drawn per point of the screen, no buildings, patterns nor shadows, the map's names in the
-// device's own letters, no movement of the map but the hand's, nothing read ahead. Chosen on the
-// device (auto, oui, non), never the site's business. « auto »: on where the browser says that data
-// is to be saved or that the network is slow (navigator.connection); Safari and Firefox say neither,
-// « auto » is then the whole map.
+// device's own letters, no movement of the map but the hand's, nothing read ahead. Kept on the
+// device (auto as long as nobody has touched the switch, then oui or non), never the site's business.
+// « auto »: on where the browser says that data is to be saved or that the network is slow
+// (navigator.connection); Safari and Firefox say neither, « auto » is then the whole map.
 //
 // This file says whether it is on, and what follows at once from it on a map (dressLite). Who draws or
 // fetches asks lite(): layers.ts (buildings), icons.ts (patterns, shadows), prefetch.ts and
@@ -83,6 +83,12 @@ export function chooseLite(choice: LiteChoice): void {
   }
   slow = false;
   settle();
+}
+
+/** What the switch of « ⋯ » shows: what was chosen, or under « auto » what is on. */
+export function liteShown(): boolean {
+  const choice = liteChoice();
+  return choice === "auto" ? on : choice === "oui";
 }
 
 /** Read again: at the page's start, when the network changes, when another tab has chosen. */

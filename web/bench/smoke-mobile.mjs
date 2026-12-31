@@ -342,30 +342,83 @@ try {
 
   // --part 1 | 2 run the two halves apart (CI runs them in parallel); without it, both.
   if (PART !== 2) {
-    // The legend: a « légende » button (the boards' phone draws none and says its colours
-    // nowhere), which unfolds the box and its Standard / Prudent switch, and folds it again.
-    const legend = page.locator("[data-go='shell.legend-body']");
-    const fold = page.locator("[data-go='shell.legend-fold']");
-    const folded = !(await legend.isVisible());
-    await fold.tap();
-    const unfolded =
-      (await legend.isVisible()) &&
-      (await page.locator("[data-go='shell.estimate']").first().isVisible()) &&
-      (await fold.getAttribute("aria-expanded")) === "true";
-    const small = await smallTargets(page);
-    await fold.tap();
+    // The legend: none over the map, nor a button for it; at the head of the filters, with
+    // Standard / Prudent.
+    const over = await page.locator("[data-go='shell.legend']").isVisible();
+    // The bar's three buttons, whole, a finger wide, at 390 and at 320 px.
+    const bars = {};
+    for (const width of [390, 320]) {
+      await page.setViewportSize({ width, height: 844 });
+      await page.waitForTimeout(300);
+      bars[width] = await page.evaluate(() => {
+        const of = (e) => e.getBoundingClientRect();
+        const name = of(document.querySelector("[data-go='shell.home']")).right;
+        const buttons = [...document.querySelectorAll("[data-go='shell.bar'] .r3 > *")].filter(
+          (e) => e.checkVisibility(),
+        );
+        return {
+          hooks: buttons.map((e) => e.dataset.go).join(),
+          whole: buttons.every(
+            (e) =>
+              of(e).left >= name - 1 &&
+              of(e).right <= innerWidth &&
+              of(e).width >= 44 &&
+              of(e).height >= 44,
+          ),
+          foot: ["fab-add", "fab-locate"].map((id) => {
+            const r = of(document.getElementById(id));
+            return [r.left, r.top, r.right].map(Math.round);
+          }),
+        };
+      });
+    }
+    await page.setViewportSize({ width: 390, height: 844 });
     check(
-      "phone: « légende » unfolds the legend with its Standard / Prudent switch, and folds it",
-      folded && unfolded && !small.length && !(await legend.isVisible()),
-      JSON.stringify({ folded, unfolded, small }),
+      "phone: « filtres », « mon compte », « ⋯ » in the bar at 390 and 320 px, 44 px each",
+      Object.values(bars).every(
+        (b) => b.hooks === "shell.filters,shell.account,shell.menu" && b.whole,
+      ),
+      JSON.stringify(bars),
+    );
+    check(
+      "phone: « + ajouter » at the left, « me localiser » at the right, on one line",
+      Object.entries(bars).every(
+        ([
+          w,
+          {
+            foot: [add, locate],
+          },
+        ]) =>
+          add[0] === 16 &&
+          locate[2] === Number(w) - 16 &&
+          add[1] === locate[1] &&
+          add[2] < locate[0],
+      ),
+      JSON.stringify(bars),
     );
 
-    // Filters (C-Filtres, ?filtres): « ⋯ » then « filtres », full screen under the bar (the
+    // Filters (C-Filtres, ?filtres): the bar's « filtres », full screen under the bar (the
     // shell's sheet at full height), closed by the sheet's ✕.
-    await page.locator("[data-go='shell.menu']").tap();
-    await page.locator("[data-go='shell.menu.filters']").tap();
+    await page.locator("[data-go='shell.filters']").tap();
     await page.waitForSelector("[data-go='filters.kind']", { state: "visible", timeout: 15_000 });
     await page.waitForTimeout(600);
+    const legend = await page.evaluate(() => {
+      const e = document.querySelector("[data-go='filters.legend']");
+      const head = document.querySelector("[data-go='filters'] h2");
+      return {
+        title: e.querySelector("h3")?.textContent,
+        first: Boolean(e.checkVisibility() && e.compareDocumentPosition(head) & 4),
+        classes: e.querySelectorAll("[data-go='map.legend'] :is(li, .win > span)").length,
+        estimates: [...e.querySelectorAll("[data-go='filters.estimate']")].map(
+          (b) => `${b.textContent} ${b.getAttribute("aria-pressed")}`,
+        ),
+      };
+    });
+    check(
+      "phone: no legend over the map; at the head of the filters, with Standard / Prudent",
+      !over && legend.first && legend.title && legend.classes > 1 && legend.estimates.length === 2,
+      JSON.stringify({ over, legend }),
+    );
     const layer = await page.locator("[data-go='shell.panel']").boundingBox();
     const bar = await page.locator("[data-go='shell.bar']").boundingBox();
     const vh = page.viewportSize().height;
@@ -1205,8 +1258,7 @@ try {
     // « Publiques » pressed (C-Filtres' « qui filme ? »), close-up: no field, outline or kept
     // portion of another operator's camera in view.
     const openFilters = async () => {
-      await page.locator("[data-go='shell.menu']").tap();
-      await page.locator("[data-go='shell.menu.filters']").tap();
+      await page.locator("[data-go='shell.filters']").tap();
       await page.waitForSelector("[data-go='filters.who']", { state: "visible", timeout: 15_000 });
     };
     await page.evaluate((c) => window.__map.jumpTo({ center: c, zoom: 16.8 }), STREET);

@@ -544,6 +544,7 @@ const NOTICE = hook("shell.map-lost");
     if (device === "phone") {
       await press(page, hook("shell.menu"));
       await press(page, hook("shell.menu.theme"));
+      await press(page, hook("shell.menu"));
     } else await press(page, hook("shell.mode"));
   };
   await site.cut();

@@ -1,5 +1,6 @@
 // Surveillance Go's shell: the top bar (the logo, search, « filtres », « ? », the mode, the
-// account; on a phone the logo and one « ⋯ » opening the menu), the map's controls and
+// account; on a phone the logo, « filtres », the account and « ⋯ », the menu: board G-Menu-tel), the
+// same over the map and over every page, the map's controls and
 // attribution, the legend's frame, and the hosts every screen is drawn in (go/views.ts says
 // which): the 500 px panel at the right (on a phone the sheet, bottomsheet.ts's gestures), a
 // side host under the bar, a window over the map, a full page, a modal. The bar, the controls
@@ -10,6 +11,7 @@ import { BottomSheet, type SheetState } from "../bottomsheet";
 import { t } from "../i18n";
 import { SITE_INDEX } from "../index-flag";
 import { isPhone, PHONE_QUERY } from "../layout";
+import { chooseLite, liteShown, onLite } from "../lite.ts";
 import { type Mode, mode, onTheme } from "../theme";
 import { LOGO, nameParts } from "./brand.ts";
 import { fitCrumbs } from "./crumbfit.ts";
@@ -49,6 +51,8 @@ export type ShellData = {
   filtersOpen: boolean;
   /** The filters' choices pressed (« filtres · 2 »; 0: none). */
   filtersCount?: number;
+  /** One of the account's own screens is open. */
+  accountOpen?: boolean;
   /** Without network (offline/): the bar under the bar, what waits to leave, and the commune kept to
    * go to when the view is of none (null: there is nothing to say of it). */
   offline?: { waiting: number; elsewhere: string | null } | null;
@@ -66,6 +70,10 @@ const LEADS: Record<string, Lead> = {
   "shell.offline": { horsligne: "" },
   "shell.offline-more": { horsligne: "" },
   "shell.waiting": { horsligne: "" },
+  "shell.menu.search": { q: "" },
+  "shell.menu.about": { projet: "" },
+  "shell.menu.offline": { horsligne: "" },
+  "shell.menu.legal": { page: "mentions-legales" },
 };
 
 /** A host given to a screen: where it draws, and what it may ask of the frame around it. */
@@ -93,10 +101,12 @@ type Props = {
 type State = {
   menuOpen: boolean;
   mode: Mode;
+  /** The « mode léger » switch. */
+  lite: boolean;
   legendTitle: string;
   legend: boolean;
-  /** No room for the legend's box beside the rest (a phone, a tablet with its panel): it is a
-   * button that unfolds it. */
+  /** No room for the legend's box beside the panel (a tablet): it is a button that unfolds it. On a
+   * phone the legend heads the filters (go/filtres/). */
   legendFolds: boolean;
   legendOpen: boolean;
   /** Some of the map does not come (tilewatch.ts). */
@@ -114,9 +124,10 @@ class ShellView extends View<Props, State> {
     this.state = {
       menuOpen: false,
       mode: mode(),
+      lite: liteShown(),
       legendTitle: "",
       legend: true,
-      legendFolds: isPhone(),
+      legendFolds: false,
       legendOpen: false,
       lost: false,
       again: "no",
@@ -159,9 +170,10 @@ class ShellView extends View<Props, State> {
   renderVals() {
     const a = this.props.actions;
     const d = this.props.data();
-    const closeMenu =
+    const fromMenu =
       (f: () => void): Handler =>
-      () => {
+      (e) => {
+        e.preventDefault();
         this.setState({ menuOpen: false });
         f();
       };
@@ -173,12 +185,13 @@ class ShellView extends View<Props, State> {
         filters: d.filtersCount
           ? t("go.shell.filters_n", { n: d.filtersCount })
           : t("go.shell.filters"),
+        filtersSaid: d.filtersCount
+          ? t("go.shell.filters_said_n", { n: d.filtersCount })
+          : t("go.shell.filters_said"),
         about: t("go.shell.about"),
         ...this.lostWords(d.offline?.elsewhere ?? null),
         account: t("go.shell.account"),
-        menu: d.filtersCount
-          ? t("go.shell.menu_filtered", { n: d.filtersCount })
-          : t("go.shell.menu"),
+        menu: t("go.shell.menu_label"),
         menuLabel: t("go.shell.menu_label"),
         menuSearch: t("go.shell.menu.search"),
         menuAbout: t("go.shell.menu.about"),
@@ -207,34 +220,25 @@ class ShellView extends View<Props, State> {
       menuOpen: this.state.menuOpen,
       menuClosed: !this.state.menuOpen,
       filtersOn: d.filtersCount || null,
-      menuItems: [
-        { text: t("go.shell.menu.search"), hook: "shell.menu.search", pick: closeMenu(a.search) },
-        {
-          text: d.filtersCount
-            ? t("go.shell.filters_n", { n: d.filtersCount })
-            : t("go.shell.menu.filters"),
-          hook: "shell.menu.filters",
-          pick: closeMenu(a.filters),
-        },
-        {
-          text: t("go.shell.menu.account"),
-          hook: "shell.menu.account",
-          pick: closeMenu(a.account),
-        },
-        { text: t("go.shell.menu.about"), hook: "shell.menu.about", pick: closeMenu(a.about) },
-        {
-          text: t("go.shell.menu.offline"),
-          hook: "shell.menu.offline",
-          pick: closeMenu(() => a.go(LEADS["shell.offline"])),
-        },
-        {
-          text: t("go.shell.menu.theme"),
-          label: t(dark ? "go.shell.to_light" : "go.shell.to_dark"),
-          hook: "shell.menu.theme",
-          pick: closeMenu(a.toggleMode),
-        },
-        { text: t("go.shell.menu.legal"), hook: "shell.menu.legal", pick: closeMenu(a.legal) },
-      ],
+      accountOpen: d.accountOpen ? "true" : null,
+      dark: String(dark),
+      lite: String(this.state.lite),
+      toggleLite: () => {
+        chooseLite(liteShown() ? "non" : "oui");
+        this.setState({ lite: liteShown() });
+      },
+      hrefs: {
+        search: a.href(LEADS["shell.menu.search"]),
+        about: a.href(LEADS["shell.menu.about"]),
+        offline: a.href(LEADS["shell.menu.offline"]),
+        legal: a.href(LEADS["shell.menu.legal"]),
+      },
+      menuGo: {
+        search: fromMenu(() => a.search()),
+        about: fromMenu(() => a.about()),
+        offline: fromMenu(() => a.go(LEADS["shell.menu.offline"])),
+        legal: fromMenu(() => a.legal()),
+      },
       home: (e: { preventDefault(): void }) => {
         e.preventDefault();
         a.home();
@@ -346,6 +350,7 @@ export class Shell {
       () => this.view.setState({ mode: mode() }),
       () => root.isConnected,
     );
+    onLite(() => this.view.setState({ lite: liteShown() }));
     this.panel = this.part("shell.panel");
     this.panel.tabIndex = -1;
     this.crumbsNav = el("nav", "crumbs2", {
@@ -405,6 +410,15 @@ export class Shell {
     window.matchMedia(PHONE_QUERY).addEventListener("change", () => {
       if (this.open.has("panel")) this.sheet.place(this.sheet.state ?? "half");
     });
+    // A line come or gone under the bar: an open sheet stops under it.
+    let bar = 0;
+    const lines = new ResizeObserver(() => {
+      const now = this.barBottom();
+      if (now === bar) return;
+      bar = now;
+      if (isPhone() && this.sheet.state) this.sheet.place(this.sheet.state);
+    });
+    for (const line of ["shell.offline-bar", "shell.madd"]) lines.observe(this.part(line));
     window.addEventListener("resize", () => this.legendRoom());
     this.legendRoom();
     // The attribution's height, for what stands above it on a phone (« me localiser »).
@@ -434,7 +448,14 @@ export class Shell {
   /** The bar's bottom edge on the screen (what a panel or the map's framing stays under). */
   barBottom(): number {
     const bottom = (hook: string) => this.part(hook).getBoundingClientRect().bottom;
-    return Math.max(bottom("shell.bar"), bottom("shell.offline-bar"));
+    return Math.max(bottom("shell.bar"), bottom("shell.offline-bar"), this.waitingLine());
+  }
+
+  /** The bottom of the line that says what waits to be sent, under the bar over a phone's sheet
+   * (shell.css); 0 where it is a button of the map. */
+  private waitingLine(): number {
+    const r = this.part("shell.madd").getBoundingClientRect();
+    return isPhone() && r.height && r.top < window.innerHeight / 4 && this.open.size ? r.bottom : 0;
   }
 
   /** Draw the bar and the frame again (main.ts: the estimate, the filters' state). */
@@ -456,7 +477,7 @@ export class Shell {
   /** Is there room for the legend's box in what the panel leaves of the map? */
   private legendRoom(): void {
     const free = this.root.clientWidth - this.panelCovers().right;
-    const folds = isPhone() || free < LEGEND_ROOM;
+    const folds = free < LEGEND_ROOM;
     if (folds !== this.view.state.legendFolds)
       this.view.setState({ legendFolds: folds, legendOpen: false });
   }

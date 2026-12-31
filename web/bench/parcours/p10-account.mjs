@@ -38,10 +38,7 @@ export default async function (j) {
   j.ok((await me.api("api/me")).body?.pseudonym === pseudonym, "to the same account");
 
   const account = async () => {
-    if (me.phone) {
-      await me.press(go("shell.menu"));
-      await me.press(go("shell.menu.account"));
-    } else await me.press(go("shell.account"));
+    await me.press(go("shell.account"));
     await me.see(go("compte.summary"));
   };
   await account();

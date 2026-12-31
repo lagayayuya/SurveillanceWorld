@@ -94,7 +94,7 @@ MapLibre's expressions at build).
   come, « le compte n'est pas arrivé · réessayer », « zoomez pour compter vos caméras » (the
   account's cameras are dots where their contributions placed them; no table counts them).
 - An active filter shows with the panel closed: « filtres · n » in the bar, its number on the
-  phone's « ⋯ » and « filtres · n » in its menu, counted from what the filters keep (a link may
+  phone's « filtres » button, counted from what the filters keep (a link may
   keep what no chip draws: `?forme=doorbell`); the bar's button is filled while the panel is
   open. The address keeps the filters through every screen and a reload: `?qui` (pub, pro, pri,
   unk), `?forme` (the shapes' codes), `?f` (the rows), `?op`, `?est`; « mes caméras », which
@@ -451,7 +451,6 @@ Benches `smoke-horsligne.mjs`, `smoke-parcours.mjs` (17); tests `tests/offline-*
 | Phone: the count's label and its link on two lines, the second under the number | the second line level with the number, the first above it | « tout réafficher » comes with the first choice: the line keeps one height, nothing moves under the finger |
 | « tout effacer » and « voir les 36 caméras », 16 px each side | 10 px and less under 370 px of foot, their letters closer under 335, 13 px under 300 | « voir les 76 987 caméras » stays on its one line down to 320 px |
 | Nothing said of what the map shows | always a sentence under the count below the street level, a line under the operator nobody has | the board is drawn at the street level, where the map needs no explanation |
-| Phone: « ⋯ » alone | the number of active choices beside it | a filter forgotten empties the map without a word |
 
 ### Surveillance Go's map (lot M)
 

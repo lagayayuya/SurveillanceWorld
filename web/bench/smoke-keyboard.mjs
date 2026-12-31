@@ -113,12 +113,17 @@ const measure = (page, c) =>
       const head = document.querySelector("#sheet .sheet-head");
       const pinned = head && getComputedStyle(head).position === "absolute";
       const sheet = document.querySelector(boxSel);
+      // Where what a page holds ends: its ground goes on to the bottom of the screen.
+      const pad = sheet ? Number.parseFloat(getComputedStyle(sheet).paddingBottom) : 0;
+      const page = sheet?.dataset.go === "shell.page";
       return {
         band: [Math.round(vv.offsetTop), Math.round(vv.offsetTop + vv.height)],
         head: pinned && sheet?.contains(document.querySelector(field)) ? box(head) : null,
         field: box(document.querySelector(field)),
         submit: box(submit ? document.querySelector(submit) : null),
         sheet: !sheet || sheet.hidden ? null : box(sheet),
+        ends: !sheet || sheet.hidden ? null : box(sheet).bottom - (page ? pad : 0),
+        ground: page ? box(sheet).bottom === window.innerHeight : null,
         focused: document.activeElement === document.querySelector(field),
         keyboard: document.documentElement.dataset.keyboard ?? null,
       };
@@ -133,7 +138,8 @@ const inside = (m) => {
     m.focused &&
     whole(m.field) &&
     (m.submit === null || whole(m.submit)) &&
-    (m.sheet === null || !m.sheet || m.sheet.bottom <= m.band[1] + 1)
+    (m.ends === null || m.ends <= m.band[1] + 1) &&
+    m.ground !== false
   );
 };
 
@@ -215,9 +221,8 @@ async function gestures() {
     );
     // The filters open (?filtres, go/filtres/): their panel, and the map still free beside it.
     await page.goto(`${APP}${AT}`);
-    await page.waitForSelector("[data-go='shell.menu']", { timeout: 30_000 });
-    await page.locator("[data-go='shell.menu']").tap();
-    await page.locator("[data-go='shell.menu.filters']").tap();
+    await page.waitForSelector("[data-go='shell.filters']", { timeout: 30_000 });
+    await page.locator("[data-go='shell.filters']").tap();
     await page.waitForSelector("[data-go='filters.kind']", { state: "visible", timeout: 15_000 });
     const open = await page.evaluate(() => {
       const el = document.querySelector("[data-go='filters']");
@@ -235,6 +240,69 @@ async function gestures() {
   } finally {
     await context.close();
   }
+}
+
+/** Under the keyboard, which iOS 26 draws see-through, the map never shows: painted red here, not a
+ * red point is left on the screen but over it, where a sheet leaves it seen. */
+async function grounds() {
+  for (const [name, open, field] of [
+    ["the search", `${APP}?q=${AT}`, "[data-go='search.input']"],
+    ["the filters", `${APP}?filtres&op=V${AT}`, "[data-go='filters.operator']"],
+    ["the welcome's search", `${APP}?accueil${AT}`, "[data-go='accueil.search-field']"],
+    ["the sign-in", `${APP}?compte=motdepasse${AT}`, "[data-go='connexion.secret']"],
+    ["the « hors ligne » page", `${APP}?horsligne${AT}`, "[data-go='horsligne.search']"],
+  ])
+    for (const mode of ["sombre", "clair"]) {
+      const context = await browser.newContext(PHONE);
+      try {
+        await mockApi(context, { osm: { login: true, server: "dev" } });
+        const page = await context.newPage();
+        pageErrors(page, (e) => errors.push(e));
+        await page.goto(open.replace("?", `?mode=${mode}&`));
+        await page.waitForSelector(field, { timeout: 30_000 });
+        await page.waitForTimeout(800);
+        await page.locator(field).focus();
+        await page.evaluate((left) => {
+          const map = document.querySelector("#map");
+          map.style.background = "#ff0000";
+          map.querySelector("canvas").style.visibility = "hidden";
+          const vv = window.visualViewport;
+          Object.defineProperty(vv, "height", { configurable: true, get: () => left });
+          vv.dispatchEvent(new Event("resize"));
+        }, LEFT);
+        await page.waitForTimeout(700);
+        const shot = await page.screenshot();
+        const red = await page.evaluate(
+          async ([png, left]) => {
+            const bm = await createImageBitmap(
+              await (await fetch(`data:image/png;base64,${png}`)).blob(),
+            );
+            const c = Object.assign(document.createElement("canvas"), {
+              width: bm.width,
+              height: bm.height,
+            });
+            const g = c.getContext("2d");
+            g.drawImage(bm, 0, 0);
+            const px = g.getImageData(0, 0, bm.width, bm.height).data;
+            const rows = { over: 0, under: 0 };
+            for (let i = 0; i < px.length; i += 4)
+              if (px[i] - Math.max(px[i + 1], px[i + 2]) > 40 && px[i + 1] < 90 && px[i + 2] < 90)
+                rows[Math.floor(i / 4 / bm.width) / 2 < left ? "over" : "under"]++;
+            return rows;
+          },
+          [shot.toString("base64"), LEFT],
+        );
+        check(
+          `${mode}: ${name}, a keyboard open: no map beneath it, nor around the field`,
+          red.under === 0 && red.over === 0,
+          JSON.stringify(red),
+        );
+      } catch (e) {
+        check(`${mode}: ${name}, the ground under the keyboard`, false, String(e).split("\n")[0]);
+      } finally {
+        await context.close();
+      }
+    }
 }
 
 /** The page shifted as iOS may leave it once a keyboard has gone: put back, never under one. */
@@ -375,6 +443,7 @@ try {
       }
     }
   }
+  await grounds();
   await shifted();
   await gestures();
   check("keyboard and gestures: no page errors", errors.length === 0, errors.join(" | "));
