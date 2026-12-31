@@ -151,6 +151,18 @@ def with_page(build_dir: Path) -> list[str]:
     return sorted((c for c, n in count.items() if n >= LEAST), key=lambda c: (len(c), c))
 
 
+def _date(build_dir: Path) -> str:
+    """The build's data date: written by a merge of regions (lacarte.merge), else the last edit of
+    a camera, as the build's own ages count (lacarte.aggregate.data_date)."""
+    written = build_dir / "data_date.txt"
+    if written.exists():
+        return written.read_text().strip()
+    from lacarte import aggregate
+
+    cams = pq.read_table(build_dir / "cameras.parquet", columns=["osm_timestamp"]).to_pandas()
+    return aggregate.data_date(cams).isoformat()
+
+
 def read(build_dir: Path) -> dict:
     """The facts of every place of the build that has a page, and the names of the others."""
     build_dir = Path(build_dir)
@@ -227,7 +239,7 @@ def read(build_dir: Path) -> dict:
     return {
         "version": VERSION,
         "build_id": meta["build_id"],
-        "date": (build_dir / "data_date.txt").read_text().strip(),
+        "date": _date(build_dir),
         "communes": dict(sorted(communes.items())),
         "departements": dict(sorted(departements.items())),
         "names": dict(sorted(names.items())),

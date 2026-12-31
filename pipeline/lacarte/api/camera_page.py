@@ -212,7 +212,7 @@ def written(page: str, site: str, camera: str, facts: dict | None) -> str:
         image = (picture, 1200, 630, "image/png", alt)
     text = f"<p>{shell.esc(line)}</p>\n" if line else ""
     return shell.page(
-        page, site=site, path=path, at=f"/?cam={camera}", title=f"{name} · {APP}",
+        page, site=site, path=path, at=path, title=f"{name} · {APP}",
         description=line or APP, image=image, hidden=True,
         body=f'<h1>{shell.esc(name)}</h1>\n{text}<p><a href="/">{OPEN_MAP}</a></p>',
     )  # fmt: skip

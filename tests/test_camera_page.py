@@ -77,7 +77,7 @@ def test_a_camera_s_page_says_what_its_sheet_says(client, cams, pg_dsn):
     assert "set-cookie" not in r.headers
     assert f"<title>{sheet['name']} · Surveillance Go</title>" in r.text
     assert r.text.count("<title>") == 1 and r.text.count('rel="canonical"') == 1
-    assert f'/camera/{cam}" />' in r.text and f'data-at="/?cam={cam}"' in r.text
+    assert f'/camera/{cam}" />' in r.text and f'data-at="/camera/{cam}"' in r.text
     said = of(r.text, "description")
     assert "elle " not in said and "détecte jusqu’à " in said
     kind = camera_page.words.KINDS.get(sheet["kind"])
