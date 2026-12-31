@@ -3,12 +3,14 @@
 // --basemap-landcover-<key>); --basemap-pois: none drops the points of interest;
 // --basemap-hide names basemap layers the theme does not draw (space-separated ids);
 // --map-label-halo-width writes every label of the basemap in the map's one label colour;
-// --map-road-edge edges the roads and the paths and sets the street names (roadedge.ts).
+// --map-road-edge edges the roads and the paths and sets the street names, --map-tunnel-dash
+// dashes what is under the ground or goes through a building (tunnels.ts).
 
 import { layers, namedFlavor } from "@protomaps/basemaps";
 import type { LayerSpecification } from "maplibre-gl";
 import { edgeCasings, edged } from "./roadedge";
 import { labelHalo, token } from "./theme";
+import { tunnels } from "./tunnels";
 
 export type Basemap = {
   flavor: ReturnType<typeof namedFlavor>;
@@ -19,6 +21,8 @@ export type Basemap = {
   labels: ReturnType<typeof labelHalo>;
   /** The roads' and paths' edge (--map-road-edge), else the flavour's casings and names. */
   roadEdge: string | null;
+  /** The tunnels' and passages' dashes (--map-tunnel-dash), else the flavour's tunnels. */
+  tunnelDash: number[] | null;
 };
 
 /** The basemap of the theme in force, and the name of its sprites. */
@@ -42,6 +46,7 @@ export function basemap(): Basemap {
   }
   const roadEdge = token(s, "map-road-edge") || null;
   if (roadEdge) edgeCasings(record, roadEdge);
+  const dash = token(s, "map-tunnel-dash").split(/\s+/).map(Number);
   if (token(s, "basemap-pois") === "none") delete record.pois;
   const hide = new Set(token(s, "basemap-hide").split(/\s+/).filter(Boolean));
   return {
@@ -50,6 +55,7 @@ export function basemap(): Basemap {
     hide,
     labels: labelHalo(),
     roadEdge,
+    tunnelDash: dash.length === 2 && dash.every((n) => n > 0) ? dash : null,
   };
 }
 
@@ -67,6 +73,7 @@ export const PAPER_EARTH = "punk-paper";
 export function basemapLayers(b: Basemap): LayerSpecification[] {
   let all = layers("protomaps", b.flavor, { lang: "fr" }).filter((l) => !b.hide.has(l.id));
   if (b.roadEdge) all = edged(all, b.roadEdge);
+  if (b.tunnelDash) all = tunnels(all, b.tunnelDash);
   const labels = b.labels;
   if (!labels) return all;
   return all.map((l) =>

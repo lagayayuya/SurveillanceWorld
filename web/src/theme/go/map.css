@@ -163,17 +163,21 @@
   --basemap-bridges_link_casing: var(--map-road);
   --basemap-bridges_minor_casing: var(--map-road);
   --basemap-bridges_other_casing: var(--map-road);
-  /* derived: tunnels under the ground, railways (quieter than a street), boundaries */
-  --basemap-tunnel_highway: var(--bg);
-  --basemap-tunnel_major: var(--bg);
-  --basemap-tunnel_link: var(--bg);
-  --basemap-tunnel_minor: var(--bg);
-  --basemap-tunnel_other: var(--bg);
-  --basemap-tunnel_highway_casing: var(--line-2);
-  --basemap-tunnel_major_casing: var(--line-2);
-  --basemap-tunnel_link_casing: var(--line-2);
-  --basemap-tunnel_minor_casing: var(--line-2);
-  --basemap-tunnel_other_casing: var(--line-2);
+  /* what is under the ground or goes through a building: the streets' own line, dashed (its gaps
+     and dashes in widths of the line; tunnels.ts). In the ground's colour, a
+     tunnel's name had no street under it (2026-12-31) */
+  --map-tunnel-dash: 2 1.6;
+  --basemap-tunnel_highway: var(--map-road);
+  --basemap-tunnel_major: var(--map-road);
+  --basemap-tunnel_link: var(--map-road);
+  --basemap-tunnel_minor: var(--map-road);
+  --basemap-tunnel_other: var(--map-road);
+  --basemap-tunnel_highway_casing: var(--map-road);
+  --basemap-tunnel_major_casing: var(--map-road);
+  --basemap-tunnel_link_casing: var(--map-road);
+  --basemap-tunnel_minor_casing: var(--map-road);
+  --basemap-tunnel_other_casing: var(--map-road);
+  /* derived: railways (quieter than a street), boundaries */
   --basemap-railway: var(--line);
   --basemap-boundaries: var(--map-edge);
   /* names: places in the text's ink (.lbl), streets in the names' grey (.rl), each on a halo of

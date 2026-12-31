@@ -17,7 +17,7 @@
 // floor), the z12-14 merged portions, a build before rules 3.1.
 import type { ExpressionSpecification } from "maplibre-gl";
 
-type Curve = { base: number; stops: [number, number][] };
+export type Curve = { base: number; stops: [number, number][] };
 type Layer = { id: string; type: string; paint?: Record<string, unknown> };
 
 /** The pink stroke before rules 3.1, now the floor (layers.ts PORTION_WIDTH's comment). */
@@ -106,3 +106,20 @@ export function streetWidth(
 }
 
 const round = (v: number) => Math.round(v * 1000) / 1000;
+
+/** `road`'s width where our streets are drawn over it, for one class `c`: never narrower than ours
+ * (`ours`, streetWidth's), whose stops it takes. */
+export function asWideAs(ours: unknown, c: string, road: unknown): ExpressionSpecification {
+  const own = curve(road);
+  if (!Array.isArray(ours) || !own) return road as ExpressionSpecification;
+  const stops: number[] = [];
+  for (let i = 3; i + 1 < ours.length; i += 2) {
+    const [z, v] = [Number(ours[i]), ours[i + 1] as unknown];
+    // ["match", ["get", "c"], name, width, …, floor]
+    const arms = Array.isArray(v) ? v.slice(2) : [v];
+    const k = arms.indexOf(c);
+    const width = Number(k >= 0 ? arms[k + 1] : arms[arms.length - 1]);
+    stops.push(z, round(Math.max(width, at(own, z))));
+  }
+  return ["interpolate", ["exponential", BASE], ["zoom"], ...stops] as ExpressionSpecification;
+}

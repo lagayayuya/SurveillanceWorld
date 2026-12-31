@@ -172,3 +172,35 @@ test("a commune's colour hides its streets, whatever is drawn there, and not its
   const first = firstPlace(all);
   assert.ok(first && at(first) > at("deps-selected") && at(first) <= at("places_locality"));
 });
+
+test("go: what is under the ground is the streets' line, dashed, over our full lines and under the open roads", async () => {
+  // Our tiles do not say which street is a tunnel or a passage: drawn full, only the basemap does.
+  const { tunnels } = await import("../src/tunnels.ts");
+  const { at: width, curve } = await import("../src/streetwidth.ts");
+  const flavour = basemapLayers("protomaps", namedFlavor("light"), { lang: "fr" }) as never[];
+  const styled = stacked(
+    tunnels(flavour, [2, 1.6]),
+    surveillanceLayers(breaks, { publicOnly: false, est: 1 }),
+  );
+  const ids = styled.map((l) => l.id);
+  const kinds = ["other", "minor", "link", "major", "highway"];
+  assert.ok(!ids.some((id) => /^roads_tunnels_\w+_casing$/.test(id)), "no casing of its own");
+  for (const k of kinds) {
+    const near = styled[ids.indexOf(`roads_tunnels_${k}-lifted`)] as unknown as Record<string, never>;
+    const far = styled[ids.indexOf(`roads_tunnels_${k}`)] as unknown as Record<string, never>;
+    const paint = near.paint as Record<string, unknown>;
+    for (const l of [near, far])
+      assert.deepEqual((l.paint as Record<string, unknown>)["line-dasharray"], [2, 1.6], k);
+    // From where our streets are drawn, never narrower than they are: nothing full is left beside.
+    assert.deepEqual(paint["line-opacity"], ["step", ["zoom"], 0, 14, 1]);
+    const wide = curve(paint["line-width"]);
+    assert.ok(wide && width(wide, 14) >= 3.5 && width(wide, 18) >= 6, k);
+    const order = ["streets", `roads_tunnels_${k}-ground`, `roads_tunnels_${k}-lifted`, "portions"];
+    const places = order.map((id) => ids.indexOf(id));
+    assert.deepEqual(places, [...places].sort((a, b) => a - b), order.join(" < "));
+    for (const open of ["roads_minor-lifted", "roads_other-lifted", "roads_bridges_major-lifted"])
+      assert.ok(ids.indexOf(open) > places[2] && ids.indexOf(open) < places[3], `${open} over it`);
+  }
+  assert.ok(ids.indexOf("buildings") < ids.indexOf("streets"));
+  assert.equal(new Set(ids).size, ids.length, "no layer twice");
+});

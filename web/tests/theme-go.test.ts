@@ -427,15 +427,21 @@ for (const [mode, v] of Object.entries(MODES)) {
     assert.deepEqual(other, []);
     // The account's plan too.
     assert.equal(v("map-street-edge"), road);
-    const least = mode === "dark" ? 1.9 : 1.55;
+    // 3:1 in dark (2026-12-31; 1.97 before); the light one was seen well enough.
+    const least = mode === "dark" ? 3 : 1.55;
     assert.ok(contrast(road, v("bg")) >= least, `on the ground: ${contrast(road, v("bg")).toFixed(2)}`);
     // Buildings and squares are not streets.
     assert.ok(contrast(road, v("basemap-buildings")) >= 1.4);
     for (const lv of [1, 2, 3])
-      assert.ok(seen(road, v(`map-level-${lv}`)) >= 9, `against level ${lv}`);
-    // The railways, and what is under the ground, stay behind the streets.
-    for (const n of ["basemap-railway", "basemap-tunnel_major", "basemap-tunnel_major_casing"])
-      assert.ok(contrast(v(n), v("bg")) < contrast(road, v("bg")), n);
+      for (const [eye, as] of Object.entries(EYES)) {
+        const apart = seen(as(road), as(v(`map-level-${lv}`)));
+        assert.ok(apart >= 9, `against level ${lv}, ${eye}: ${apart.toFixed(1)}`);
+      }
+    // The railways stay behind the streets; what is under the ground is their line, dashed.
+    assert.ok(contrast(v("basemap-railway"), v("bg")) < contrast(road, v("bg")));
+    for (const k of ["highway", "major", "link", "minor", "other"])
+      assert.equal(v(`basemap-tunnel_${k}`), road, k);
+    assert.equal(v("map-tunnel-dash"), "2 1.6");
   });
 
   test(`go map ${mode}: each level's ground is the boards' green over the page's ground`, () => {
@@ -457,6 +463,26 @@ test("go map: the ramp of the communes goes one way, light to dark in light, dar
     }
   }
 });
+
+/** A colour as each eye has it: the three dichromacies simulated in linear light (Machado, Oliveira
+ * and Fernandes 2009, severity 1). */
+const dichromat = (m: number[]) => (hex: string): string => {
+  const lin = [1, 3, 5].map((i) => {
+    const c = Number.parseInt(hex.slice(i, i + 2), 16) / 255;
+    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  });
+  return `#${[0, 3, 6]
+    .map((i) => Math.min(1, Math.max(0, m[i] * lin[0] + m[i + 1] * lin[1] + m[i + 2] * lin[2])))
+    .map((c) => (c <= 0.0031308 ? c * 12.92 : 1.055 * c ** (1 / 2.4) - 0.055))
+    .map((c) => Math.round(c * 255).toString(16).padStart(2, "0"))
+    .join("")}`;
+};
+const EYES: Record<string, (hex: string) => string> = {
+  everyone: (hex) => hex,
+  protanopia: dichromat([0.152286, 1.052583, -0.204868, 0.114503, 0.786281, 0.099216, -0.003882, -0.048116, 1.051998]),
+  deuteranopia: dichromat([0.367322, 0.860646, -0.227968, 0.280085, 0.672501, 0.047413, -0.01182, 0.04294, 0.968881]),
+  tritanopia: dichromat([1.255528, -0.076749, -0.178779, -0.078411, 0.930809, 0.147602, 0.004733, 0.691367, 0.3039]),
+};
 
 /** The distance the eye sees between two colours: OKLab's, × 100. */
 function seen(a: string, b: string): number {
