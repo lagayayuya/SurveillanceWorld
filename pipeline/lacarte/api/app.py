@@ -2629,7 +2629,7 @@ def go(url: str) -> RedirectResponse:
 
 
 def set_signup_cookie(response: Response, key: str) -> None:
-    """The waiting sign-up's key, 10 minutes. SameSite=Lax, not Strict: it is set on the
+    """The waiting sign-up's key, an hour. SameSite=Lax, not Strict: it is set on the
     callback, the end of a navigation that came from openstreetmap.org, and must reach GET
     and POST /api/osm/signup, which our own page sends once it has loaded; Lax reaches
     them as Strict would, and is also kept by a browser that counts the first requests of
@@ -2644,7 +2644,7 @@ def set_signup_cookie(response: Response, key: str) -> None:
 
 
 def set_flow_cookie(response: Response, secret: str) -> None:
-    """The browser that starts a sign-in or a link keeps its flow's secret, 10 minutes.
+    """The browser that starts a sign-in or a link keeps its flow's secret, an hour.
     SameSite=Lax: it must come back on the top-level navigation from openstreetmap.org to
     the callback (Lax is sent on a cross-site top-level GET; Strict is not)."""
     response.set_cookie(

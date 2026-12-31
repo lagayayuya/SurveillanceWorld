@@ -238,20 +238,20 @@ def test_login_sends_the_browser_to_osm_with_pkce_state_and_nonce(client, fake):
     assert other["code_challenge"] != q["code_challenge"]
 
 
-def test_the_flows_wait_ten_minutes_once_and_a_thousand_at_most():
+def test_the_flows_wait_an_hour_once_and_so_many_at_most():
     clock = Clock()
     w = osm.Waiting(clock=clock)
     w.put("a", 1)
-    clock.now += 599
+    clock.now += osm.TTL_S - 1
     assert w.get("a") == 1 and w.take("a") == 1 and w.take("a") is None  # single use
     w.put("b", 2)
-    clock.now += 600
+    clock.now += osm.TTL_S
     assert w.get("b") is None and w.take("b") is None  # expired
     small = osm.Waiting(size=3, clock=clock)
     for k in "wxyz":
         small.put(k, k)
     assert list(small.items) == ["x", "y", "z"]  # the oldest dropped
-    assert (osm.TTL_S, osm.MAX_WAITING) == (600, 1000)
+    assert (osm.TTL_S, osm.MAX_WAITING) == (3600, 6000)
 
 
 # --- `then`, where the person comes back --------------------------------------------------
@@ -321,7 +321,7 @@ def test_a_first_sign_in_starts_a_sign_up_and_revokes_the_token(client, fake, pg
     attrs = {a.strip().split("=")[0].lower() for a in line.split(";")[1:]}
     assert line.startswith("osm-signup=") and attrs == {"httponly", "max-age", "path",
                                                         "samesite"}  # fmt: skip
-    assert "Max-Age=600" in line and "Path=/" in line and "SameSite=lax" in line
+    assert "Max-Age=3600" in line and "Path=/" in line and "SameSite=lax" in line
     assert osm.flows.items == {}  # the flow is spent
 
 
@@ -433,7 +433,7 @@ def test_an_unknown_state_fails(client, fake, state):
 
 def test_a_flow_expires_after_ten_minutes(client, fake, on):
     grant = fake.authorize(location(go_to_osm(client, "/x")))
-    on.now += 600
+    on.now += osm.TTL_S
     assert location(back(client, grant)) == "/?ui=punk&osm=failed&osm_why=flux_inconnu"
     assert fake.tokens == []
 
@@ -618,7 +618,7 @@ def test_the_osm_user_linked_meanwhile_ends_the_sign_up(client, fake, pg_dsn):
 
 def test_a_sign_up_expires_after_ten_minutes(client, fake, on):
     key = cookie(sign_in(client, fake), "osm-signup")
-    on.now += 600
+    on.now += osm.TTL_S
     for r in (client.get("/api/osm/signup", headers=signup_headers(key)),
               client.post("/api/osm/signup", json={"pseudonym": "fict-late"},
                           headers=signup_headers(key))):  # fmt: skip
