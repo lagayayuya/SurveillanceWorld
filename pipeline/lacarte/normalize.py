@@ -341,7 +341,8 @@ def capabilities(
 
     caps.append(Capability("night_vision", k["night_vision"], DEFAULT, f"{rule}:kinds.{kind}"))
     if kind == "alpr":
-        caps.append(Capability("plate_reading", True, kind_cert, "osm:surveillance:type"))
+        source = "osm:surveillance:type" if classify_kind(tags)[0] == "alpr" else "contribution"
+        caps.append(Capability("plate_reading", True, kind_cert, source))
     if kind == "ptz":
         caps.append(Capability("pan_tilt_zoom", True, kind_cert, "osm:camera:type"))
     return caps

@@ -47,7 +47,7 @@ def test_migrations_apply_once(pg_dsn):
         "026_registre_reports", "027_registre_recherche", "028_lifecycle", "029_game",
         "030_suivi", "031_merge_keeps", "032_team_keys", "036_stats_counters",
         "037_places_public", "038_hidden_why",
-        "042_streets"]  # fmt: skip
+        "042_streets", "043_lapi"]  # fmt: skip
 
 
 def test_004_moves_confirmed_rows_back_to_pending_and_names_its_checks(pg_dsn, pg_loaded):
@@ -82,7 +82,7 @@ def test_004_moves_confirmed_rows_back_to_pending_and_names_its_checks(pg_dsn, p
         "027_registre_recherche", "028_lifecycle", "029_game",
         "030_suivi", "031_merge_keeps", "032_team_keys", "036_stats_counters",
         "037_places_public", "038_hidden_why",
-        "042_streets"]  # fmt: skip
+        "042_streets", "043_lapi"]  # fmt: skip
     assert sql(other, "SELECT status FROM contributions ORDER BY uuid") == [
         ["pending"],
         ["rejected"],

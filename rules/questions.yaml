@@ -11,15 +11,18 @@
 # ids questions@5 of height and tilt).
 # Version 6 (DECISIONS 2026-10-23): « Multi-boules », the multi-dome, and its number of domes
 # (shape.kinds multidome, dome_count, id questions@6).
-version: 6
+# Version 7 (2026-12-31): the plate reader among the shapes (shape.kinds lapi, id questions@7).
+version: 7
 
 shape:
-  id: rule:questions@1:shape
+  id: rule:questions@7:shape
   rationale: >-
-    Asked only for a camera of unknown type (kind certainty default). Four drawings a
-    passer-by tells apart in ten seconds; the optical model distinguishes exactly these
-    kinds. No fisheye, plate reader, doorbell nor short or long tube: the model does not
-    tell them apart or a non-expert does not recognise them. A validated answer sets the
+    Asked only for a camera of unknown type (kind certainty default). Drawings a passer-by
+    tells apart in ten seconds; the optical model distinguishes exactly these kinds. The
+    plate reader (« LAPI ») since questions@7: the add's board offers it, a badge counts it,
+    and it is recognised by its two boxes or its dark window aimed low at a lane. No fisheye,
+    doorbell nor short or long tube: the model does not tell them apart or a non-expert does
+    not recognise them. A validated answer sets the
     camera's kind at certainty estimated, source contribution; "unknown" changes nothing.
   # Answer -> kind of the model (rules/optics.yaml, rules/defaults.yaml).
   kinds:
@@ -30,6 +33,8 @@ shape:
     # Questions@6: « Multi-boules », several domes around one housing (rules/optics.yaml
     # assemblies), with its number of domes (dome_count).
     multidome: multidome
+    # Questions@7: « LAPI », the automatic reader of number plates.
+    lapi: alpr
 
 dome_count:
   id: rule:questions@6:dome_count
@@ -226,6 +231,7 @@ osm:
     ptz: {camera:type: panning}
     multi: {camera:type: panorama}
     multidome: {camera:type: dome}  # and camera:count: rules/publish.yaml
+    lapi: {surveillance:type: ALPR}
   operator:
     public: {}
     business: {operator:type: private}
