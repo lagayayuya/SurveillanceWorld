@@ -186,7 +186,7 @@ async function written() {
   for (const [name, path, crumbs] of [
     ["a commune's page", "/commune/92026", 3],
     ["a département's page", "/departement/hauts-de-seine-92", 2],
-    ["« sources et licences »", "/sources", 0],
+    ["« sources et licences »", "/sources", 2],
     ["a camera's page", `/camera/${CAM.op.id}`, 0],
   ])
     await scene(`${name}, at its address`, page, async () => {
