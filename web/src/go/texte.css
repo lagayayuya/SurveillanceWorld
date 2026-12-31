@@ -1,0 +1,139 @@
+/* The page's own text (<main id="texte">, texte.ts), read before the map is there and without it:
+   under the bar's place, over the map, as « Chargement » which it stands in for. In the page's
+   first stylesheet, before the theme's: its colours are its own, the tokens' values written here per
+   mode as chargement.css's are (web/tests/loading.test.ts holds both to tokens.css). Its titles' face
+   is VT323 once the device has it (`data-fonts`), the system's monospace on a first visit. */
+.txt {
+  /* tokens.css, light: --bg, --line, --text, --text-2, --action */
+  --tx-bg: #f6f3ee;
+  --tx-line: #d6d0c8;
+  --tx-text: #141018;
+  --tx-text-2: #635b6d;
+  --tx-action: #b100c2;
+  position: fixed;
+  inset: 0;
+  z-index: 59;
+  box-sizing: border-box;
+  overflow: auto;
+  padding: 64px max(24px, calc((100% - 760px) / 2)) 48px;
+  background: var(--tx-bg);
+  color: var(--tx-text);
+  font:
+    400 14px / 1.65 "JetBrains Mono",
+    ui-monospace,
+    monospace;
+}
+@media (prefers-color-scheme: dark) {
+  html:not([data-js]) .txt {
+    /* tokens.css, dark */
+    --tx-bg: #050506;
+    --tx-line: #2c2735;
+    --tx-text: #f1ecf6;
+    --tx-text-2: #8e869a;
+    --tx-action: #e43cff;
+  }
+}
+html[data-dark] .txt {
+  --tx-bg: #050506;
+  --tx-line: #2c2735;
+  --tx-text: #f1ecf6;
+  --tx-text-2: #8e869a;
+  --tx-action: #e43cff;
+}
+.txt[hidden] {
+  display: none;
+}
+/* With the scripts, not before they say whose text it is (public/carte-chargement.js). */
+html[data-js]:not([data-texte]) .txt {
+  visibility: hidden;
+}
+/* The map is there: a screen reader's alone. */
+.txt.read {
+  inset: 0 auto auto 0;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.txt h1,
+.txt h2 {
+  margin: 0;
+  font-weight: 400;
+  line-height: 1.15;
+}
+.txt h1 {
+  font-size: 28px;
+}
+.txt h2 {
+  margin-top: 32px;
+  font-size: 19px;
+}
+.txt[data-fonts] :is(h1, h2) {
+  font-family: "VT323 Chargement", ui-monospace, monospace;
+}
+.txt[data-fonts] h1 {
+  font-size: 40px;
+}
+.txt[data-fonts] h2 {
+  font-size: 27px;
+}
+.txt h3 {
+  margin: 20px 0 0;
+  font-size: 14px;
+}
+.txt p,
+.txt ol,
+.txt table,
+.txt .txl {
+  margin: 12px 0 0;
+}
+.txt ol {
+  padding-left: 24px;
+}
+.txt table {
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+.txt :is(th, td) {
+  padding: 6px 24px 6px 0;
+  border-bottom: 1px solid var(--tx-line);
+  font-weight: 400;
+  text-align: left;
+  vertical-align: baseline;
+}
+.txt thead th {
+  color: var(--tx-text-2);
+}
+.txt a {
+  color: var(--tx-action);
+}
+.txt a:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+.txt .txl {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 24px;
+  padding: 0;
+  list-style: none;
+}
+.txt .txl a {
+  display: block;
+  line-height: 44px;
+}
+@media (max-width: 600px) {
+  .txt {
+    padding: 64px 16px 32px;
+  }
+  .txt h1 {
+    font-size: 24px;
+  }
+  .txt[data-fonts] h1 {
+    font-size: 34px;
+  }
+  .txt :is(th, td) {
+    padding-right: 12px;
+  }
+}

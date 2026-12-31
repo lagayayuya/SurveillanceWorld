@@ -21,6 +21,10 @@ const SHELL = [];
 const PREFIX = "habillage-";
 const OWN = PREFIX + VERSION;
 const PAGE = "/index.html";
+/** The addresses the map's page answers beside « / » (src/go/paths.ts): a place's, a camera's, a page
+ * of text's. The kept page opens the same screen at each. */
+const OWN_PATHS =
+  /^\/((commune|departement|camera)\/[^/]+|projet|vos-donnees|mentions-legales|conditions|sources)\/?$/;
 /** How long the network may stay mute before the kept page answers. */
 const MUTE_MS = 4000;
 /** After a mute or absent network, the page's own small files are not waited for either. */
@@ -47,7 +51,7 @@ self.addEventListener("fetch", (event) => {
   if (url.origin !== self.location.origin) return;
   const path = url.pathname;
   if (q.mode === "navigate") {
-    if (path === "/" || path === PAGE) event.respondWith(page(q));
+    if (path === "/" || path === PAGE || OWN_PATHS.test(path)) event.respondWith(page(q));
   } else if (hashed(path)) event.respondWith(asset(q, path));
   else if (PLAIN.has(path)) event.respondWith(plain(q, path));
 });

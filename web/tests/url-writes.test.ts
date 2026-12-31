@@ -58,7 +58,7 @@ test("one move alone is on the page at once", () => {
 test("the filters and the screens written meanwhile keep the map's last place", () => {
   writeHash(17, 47, 4);
   writeParams({ est: "2" });
-  assert.equal(page.search + page.hash, "?cam=n1&est=2#17.00/47.00000/4.00000");
+  assert.equal(page.href, "http://localhost/camera/n1?est=2#17.00/47.00000/4.00000");
   writeHash(17, 48, 4);
   writeAddress(mapAddress().replace("cam=n1&", ""), { go: { depth: 0 } }, false);
   assert.equal(page.search + page.hash, "?est=2#17.00/48.00000/4.00000");
@@ -77,7 +77,7 @@ test("a refused write stops nothing: read here at once, on the page once it is a
   assert.equal(page.search, "?est=2");
   refuses = false;
   pass(3000);
-  assert.equal(page.search + page.hash, "?cam=n2&est=3#17.00/49.00000/4.00000");
+  assert.equal(page.href, "http://localhost/camera/n2?est=3#17.00/49.00000/4.00000");
 });
 
 test("a step back drops what the step left had still to write", () => {

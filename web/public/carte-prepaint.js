@@ -3,6 +3,9 @@
 // Content-Security-Policy (script-src 'self'), as /revue's pre-paint.
 // Dark mode (theme.ts): until the tokens arrive with the code, the empty page takes the
 // system's own dark background (no colour written here).
+// The page's own text (<main id="texte">) is read as it stands without scripts; with them it waits
+// for public/carte-chargement.js to say that it is this address's.
+document.documentElement.dataset.js = "";
 try {
   const q = new URLSearchParams(location.search);
   const mode = q.get("mode") || localStorage.getItem("lacarte.mode") || "auto";
@@ -10,6 +13,7 @@ try {
     mode === "sombre" ||
     (mode !== "clair" && matchMedia("(prefers-color-scheme: dark)").matches);
   if (dark) {
+    document.documentElement.dataset.dark = "";
     document.documentElement.style.colorScheme = "dark";
     document.documentElement.style.setProperty("--page", "Canvas");
   }

@@ -16,6 +16,7 @@ import { type Mode, mode, onTheme } from "../theme";
 import { LOGO, nameParts } from "./brand.ts";
 import { fitCrumbs } from "./crumbfit.ts";
 import { elsewhere, type Handler, mount, View } from "./dc.ts";
+import { shareButton } from "./share.ts";
 import template from "./shell.html?raw";
 import "./shell.css";
 import type { HostKind } from "./views.ts";
@@ -38,6 +39,8 @@ export type ShellActions = {
   reload(): void;
   /** What waits to leave, from the « hors ligne » bar. */
   waiting(): void;
+  /** The one address of what is open (texte.ts), for « partager ». */
+  link(): string;
   estimate(i: number): void;
 };
 
@@ -370,6 +373,7 @@ export class Shell {
       "✕",
     );
     for (const b of [close, closeSheet]) b.addEventListener("click", () => this.onDismiss("panel"));
+    const share = shareButton(() => this.actions.link());
     const grab = el("div", "grab", { "aria-hidden": "true" });
     // The whole handle zone steps the sheet (the bar is 4 px high: not a target for a finger),
     // the ✕ apart.
@@ -386,7 +390,7 @@ export class Shell {
     this.panelBody = el("div", "go-body sheet-body", { "data-go": "shell.panel-body" });
     this.panelFoot = el("div", "go-foot", { "data-go": "shell.panel-foot", hidden: "" });
     this.panel.append(
-      el("div", "ph2 sheet-top", {}, this.crumbsNav, close),
+      el("div", "ph2 sheet-top", {}, this.crumbsNav, ...share, close),
       grabZone,
       this.panelBody,
       this.panelFoot,

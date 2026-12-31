@@ -14,6 +14,7 @@ import { sheetOpened } from "../../hit.ts";
 import { t } from "../../i18n.ts";
 import { SITE_INDEX } from "../../index-flag.ts";
 import { DETAIL_MIN } from "../../layers.ts";
+import { isPhone } from "../../layout.ts";
 import { CONTACT } from "../../legal/contact.ts";
 import { ApiError, onTakenBack, takeBack, takeBackAsked } from "../../participate/api.ts";
 import { metresBetween, onSite } from "../../participate/onsite.ts";
@@ -1517,16 +1518,21 @@ export function mount(host: HTMLElement, params: Params, ctx: Ctx): Mounted {
       return;
     }
     const c = view.state.answer?.commune;
-    const list: Crumb[] = [{ label: t("go.fiche.crumb_map"), to: {} }];
-    if (c)
-      for (const s of placeSteps({
-        code: c.code,
-        name: c.name ?? null,
-        dep: depOf(c.town ?? c.code),
-        depName,
-        cityName: c.town_name ?? null,
-      }))
-        list.push({ label: s.label, to: s.dep ? { dep: s.dep } : { insee: s.insee ?? null } });
+    // On a phone the line holds the places and « caméra » alone (R7): ✕ closes to the map.
+    const list: Crumb[] = isPhone() ? [] : [{ label: t("go.fiche.crumb_map"), to: {} }];
+    const steps = c
+      ? placeSteps({
+          code: c.code,
+          name: c.name ?? null,
+          dep: depOf(c.town ?? c.code),
+          depName,
+          cityName: c.town_name ?? null,
+        })
+      : [];
+    // The narrowest phones: a camera in a city's arrondissement leaves out the département.
+    if (steps.length > 2 && isPhone() && window.innerWidth <= 340) steps.shift();
+    for (const s of steps)
+      list.push({ label: s.label, to: s.dep ? { dep: s.dep } : { insee: s.insee ?? null } });
     list.push({ label: t("go.fiche.crumb_camera") });
     ctx.host.crumbs(list);
     // The département's name, read once the commune is known; out of reach, asked again next time.

@@ -119,6 +119,8 @@ export type GoDataOptions = {
   base?: string;
   /** Whether the image at an address loads (by default, asked of the browser). */
   loads?: (url: string) => Promise<boolean>;
+  /** Told of each panels' file read: the places' names (main.ts: the address writes them). */
+  named?: (file: PlacesFile) => void;
   /** Whether there is no network (offline/): what the device lent for want of one, its answer marked
    * LENT, is asked for again once there is. */
   offline?: () => boolean;
@@ -273,6 +275,7 @@ export function goData(opts: GoDataOptions = {}): GoData {
     return p as Promise<T | null>;
   };
 
+  const named = new WeakSet<PlacesFile>();
   let sets: { of: BlasonIndex; c: Set<string>; d: Set<string> } | null = null;
   const blasons = async () => {
     const i = await read<BlasonIndex>("blasons/index.json", SHAPES.blasons);
@@ -300,8 +303,15 @@ export function goData(opts: GoDataOptions = {}): GoData {
 
   return {
     tables: () => read<GoTables>("jeu/tables.json", SHAPES.tables),
-    place: (dep) =>
-      read<PlacesFile>(`jeu/places/${encodeURIComponent(dep)}.json`, SHAPES.place, PLACE_FORM),
+    place: async (dep) => {
+      const path = `jeu/places/${encodeURIComponent(dep)}.json`;
+      const file = await read<PlacesFile>(path, SHAPES.place, PLACE_FORM);
+      if (file && !named.has(file)) {
+        named.add(file);
+        opts.named?.(file);
+      }
+      return file;
+    },
     outlines: (dep) =>
       read<Outlines>(`jeu/places/${encodeURIComponent(dep)}-outlines.json`, SHAPES.outlines),
     positions: () =>

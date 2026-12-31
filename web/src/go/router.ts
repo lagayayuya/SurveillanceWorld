@@ -1,6 +1,7 @@
 // The map page's router: the one module that writes which screen is open into the address.
-// Screens are reached by query parameters on « / » only (the server answers an unknown path
-// with a 404): `?cam=`, `?insee=`, `?dep=`, `?page=`, `?compte=`… — the registry (views.ts)
+// Screens are reached by query parameters on « / » (a place, a camera and a page of text have a path
+// of their own in the browser's bar, which url.ts reads and writes as those parameters: paths.ts):
+// `?cam=`, `?insee=`, `?dep=`, `?page=`, `?compte=`… — the registry (views.ts)
 // says which parameters open which screen, in order of precedence. Opening a screen pushes a
 // step of the history. The other parameters (`?est`, `?f`, `?op`, `?mode`, `?debug`…) are the
 // map's state, not screens: carried over, never cleared. The hash (`#z/lat/lng`) is the map's

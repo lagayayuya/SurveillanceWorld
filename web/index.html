@@ -23,6 +23,7 @@
     <meta property="og:description" content="%t:share.description%" />
     <meta name="twitter:card" content="summary_large_image" />
     <!-- site -->
+    <link rel="canonical" href="%site%/" />
     <meta property="og:url" content="%site%/" />
     <meta property="og:image" content="%site%/og.jpg" />
     <meta property="og:image:type" content="image/jpeg" />
@@ -35,6 +36,24 @@
   </head>
   <body>
     <div id="map"></div>
+    <!-- The page's text: read without the scripts, by the engines and by a screen reader, and shown
+         until the map is there (go/texte.ts). Here the welcome's; the deploy writes a page of its
+         own per commune, département and page of text, in this one's place (pipeline/lacarte_pages/).
+         `data-at`: the address it is the text of. -->
+    <main id="texte" class="txt" data-at="/">
+      <h1>%t:app.name%</h1>
+      <p>%t:app.description%</p>
+      <ul class="txl">
+        <li><a href="/projet">%t:go.accueil.projet%</a></li>
+        <li><a href="/sources">%t:lieu.link.sources%</a></li>
+        <li><a href="/vos-donnees">%t:legal.privacy.title%</a></li>
+        <li><a href="/conditions">%t:legal.terms.nav%</a></li>
+        <li><a href="/mentions-legales">%t:legal.mentions.nav%</a></li>
+      </ul>
+      <ul class="txl">
+%departements%
+      </ul>
+    </main>
     <!-- The old screens, in their punk skin until their lot redraws them (go/legacy/); the
          shell (go/shell.ts) is added before them. -->
     <div id="estimate" role="group" data-ui="punk"></div>

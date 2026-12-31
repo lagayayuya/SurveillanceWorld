@@ -640,7 +640,6 @@ body:is(.adding, .moving) #go.go-shell :is(.madd, .mctl, .legb, .attr, .mlost) {
    crumbfit.ts. */
 .go-shell .go-panel > .ph2 {
   gap: 12px;
-  container-type: inline-size;
 }
 .go-shell .go-panel > .ph2 .crumbs2 {
   flex: 1;
@@ -655,15 +654,48 @@ body:is(.adding, .moving) #go.go-shell :is(.madd, .mctl, .legb, .attr, .mlost) {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-/* The narrowest phones: a camera in a city's arrondissement leaves out the département. */
-@container (max-width: 300px) {
-  .go-shell
-    .go-panel
-    > .ph2
-    .crumbs2:has(> a:nth-of-type(4))
-    > :is(a:nth-of-type(2), a:nth-of-type(2) + span) {
-    display: none !important;
-  }
+/* « Partager » (share.ts, boards 2.1 to 2.3 and 2.13 to 2.15), against ✕, for what has an address of
+   its own; « lien copié » under it. */
+.go-shell .sh31 {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  margin-left: auto;
+  margin-right: -4px;
+  padding: 0;
+  border: 1px solid var(--action);
+  background: var(--field);
+  color: var(--action);
+  cursor: pointer;
+}
+.go-shell .sh31 svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+}
+.go-shell .sh31s:not(:empty) {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  z-index: 3;
+  margin-top: 8px;
+  padding: 6px 12px;
+  border: 1px solid var(--action);
+  background: var(--field);
+  color: var(--text);
+  font-size: 13px;
+}
+.go-shell .go-panel > .ph2 {
+  position: relative;
+}
+.go-shell:not([data-route="camera"], [data-route="commune"], [data-route="departement"]) .sh31 {
+  display: none;
+}
+.sh31f {
+  position: fixed;
+  opacity: 0;
 }
 /* Focused by the screens' change alone (shell.ts carry), never by Tab. */
 .go-shell .go-panel:focus {
@@ -1014,6 +1046,10 @@ body:is(.adding, .moving) #go.go-shell :is(.madd, .mctl, .legb, .attr, .mlost) {
     width: 44px;
     height: 44px;
     flex: none;
+  }
+  .go-shell.go[data-crumbs] .go-panel > .ph2 .sh31 {
+    width: 44px;
+    height: 44px;
   }
   /* 44 px to touch, by an area over the name and not by its box: « carte » is 39 px wide, « 2e »
      16, and the « › » stood unevenly between them. */

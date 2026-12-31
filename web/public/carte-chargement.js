@@ -6,7 +6,9 @@
 // here: the page is blank until the scripts have arrived and run (measured: 0.7 to 3.5 s on a slow
 // phone, bench/loading-timeline.mjs). Only when the wait passes 300 ms from the navigation (no
 // flash); at once on a return from OpenStreetMap or to the account's address, whose sheet then
-// takes over. The drawing is the boards': the logo hung under the bar, a cone leaving its green
+// takes over. The page's own text (<main id="texte">, src/go/texte.ts: a commune's, a page of text's)
+// stands in its place from the first paint, when it is the text of the address; else that text is
+// not shown. The drawing is the boards': the logo hung under the bar, a cone leaving its green
 // round sweeps « CHARGEMENT » letter by letter, the line under it; one SVG laid out for the screen
 // it covers (layout below: the two boards' geometry, the wide one at 1440 × 900, the phone's at
 // 390 × 844, measured on them), still under reduced motion (chargement.css).
@@ -215,6 +217,21 @@
     }, 150);
     return el;
   };
+  /** Is the page's text that of the address? A place by its code alone (go/paths.ts), a page kept
+   * on the device (sw/sw.js) or an old address (`/?insee=`) having the welcome's; without scripts,
+   * and so never here, the welcome's text shows too. */
+  const text = document.getElementById("texte");
+  const at = location.pathname
+    .replace(/^(\/(?:commune|departement)\/)(?:[^/]*-)?([\dAB]+)\/?$/, "$1$2")
+    .replace(/(.)\/$/, "$1");
+  const reads = !!text && text.dataset.at === at && at !== "/";
+  if (text) {
+    text.hidden = !reads;
+    try {
+      if (localStorage.getItem("lacarte.fonts") === "1") text.dataset.fonts = "";
+    } catch {}
+    root.dataset.texte = "";
+  }
   try {
     const q = new URLSearchParams(location.search);
     const line = q.has("osm") || q.get("compte") === "motdepasse" ? "account" : "map";
@@ -229,6 +246,9 @@
     }
     // Waiting: main.ts removes this mark (and the screen) at the end.
     root.dataset.loading = line;
+    // The text is there to read until the map is.
+    if (reads && line === "map") return;
+    if (text) text.hidden = true;
     const wait = line === "account" ? 0 : Math.max(0, 300 - performance.now());
     setTimeout(() => {
       if (!root.dataset.loading) return;
