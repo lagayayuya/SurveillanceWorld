@@ -685,42 +685,13 @@ try {
   );
   check("verify: stored with author ana", true);
 
-  // 2. Rights by tier (rules/game.yaml tiers): a new account may not move a camera someone
-  // else placed (300 points), nor ask its removal (1000): the row has no pencil, and a move
-  // posted anyway is refused by the API.
-  const camAnswer = await (await asUser("ana", `/api/camera?camera=${fx.camera}`)).json();
-  const meta = await (await asUser("ana", "/tiles/meta.json")).json();
-  const today = new Date().toLocaleDateString("sv");
-  const post = (user, body) =>
-    asUser(user, "/api/contributions", {
-      method: "POST",
-      headers: { origin: ORIGIN, "content-type": "application/json" },
-      body: JSON.stringify({
-        build_id: meta.build_id,
-        day: today,
-        on_site: null,
-        uuid: crypto.randomUUID(),
-        ...body,
-      }),
-    });
-  const forced = await post("ana", {
-    kind: "move",
-    camera: fx.camera,
-    lon: fx.target[0],
-    lat: fx.target[1],
-    placement: "free",
-  });
-  const forcedBody = await forced.json().catch(() => ({}));
+  // 2. No tier stands in the sheet: a new account has the pencil of another's camera's position,
+  // as of any line (what the API answers of its rights: tests/test_game_api.py).
   check(
-    "rights: another's camera, a new account: the API says what is missing, no pencil on the position, a move posted anyway refused",
-    camAnswer.rights.move.allowed === false &&
-      camAnswer.rights.move.missing === 300 &&
-      camAnswer.rights.move.own === false &&
-      camAnswer.rights.request_removal.allowed === true &&
-      (await page.getAttribute(pencil("position"), "href")) === null &&
+    "rights: another's camera, a new account: every line has its pencil, nothing said of a tier",
+    (await page.getAttribute(pencil("position"), "href")) === "#" &&
       (await page.getAttribute(pencil("height"), "href")) === "#" &&
-      forced.status === 403,
-    JSON.stringify({ rights: camAnswer.rights, forced: forced.status, forcedBody }),
+      !/encore/.test((await page.textContent(hook("fiche.lines"))) ?? "encore"),
   );
 
   // 3. « + ajouter » (Points of the CI extract, tests/fixtures/ci.osm.pbf: three facades with no
@@ -894,7 +865,7 @@ try {
     );
     await page6.waitForSelector(hook("fiche.pending"), { timeout: 15000 });
     check(
-      "add: the new camera's sheet opens on its id, its points that wait and « annuler », its camera drawn at once on the map",
+      "add: the new camera's sheet opens on its id, its points and « annuler », its camera drawn at once on the map",
       new URL(page6.url()).searchParams.get("cam") === full.camera &&
         (await hasHook(page6, "fiche.pending-undo")) &&
         (await liveShown(page6, [full.lon, full.lat])),
@@ -1172,21 +1143,16 @@ try {
   }
 
   // 4. Seen from another account: the camera ana added is on the map for bob at once (the
-  // living layer) and has its sheet; its pending box is ana's alone. His « oui » confirms
-  // it: ana's points, pending until then, count (rules/game.yaml, score.py).
+  // living layer) and has its sheet; its points are ana's alone, and nothing is asked of a camera
+  // added that day.
   const dashboard = async (user) => (await asUser(user, "/api/me/dashboard")).json();
   const anaCam = async () => (await asUser("ana", `/api/camera?camera=${full.camera}`)).json();
-  const anaBefore = await dashboard("ana");
-  const pendingBefore = (await anaCam()).pending_points;
+  // Earned at the send, however the API's day counts them (tests/test_game_api.py).
+  const { points } = await dashboard("ana");
   check(
-    "points: ana's add and its four answers are pending, waiting for a confirmation, none counted yet",
-    pendingBefore?.points > 0 &&
-      pendingBefore.waits.includes("confirmation") &&
-      pendingBefore.uuids.length === 5 &&
-      pendingBefore.undo === true &&
-      anaBefore.points.total === 0 &&
-      anaBefore.points.pending >= pendingBefore.points,
-    JSON.stringify({ pendingBefore, points: anaBefore.points }),
+    "points: ana's account has those of her adds",
+    points.total + points.pending > 0,
+    JSON.stringify(points),
   );
   const bobContext = await phone("bob");
   const bobPage = await bobContext.newPage();
@@ -1195,32 +1161,16 @@ try {
   await openCamera(bobPage, { camera: full.camera, at: [full.lon, full.lat] });
   const bobName = await said(bobPage, "fiche.name");
   check(
-    "add: another account sees the camera on its map at once and has its sheet, without the author's pending box",
+    "add: another account sees the camera on its map at once and has its sheet, without the author's points",
     bobName !== "" &&
       !(await hasHook(bobPage, "fiche.pending")) &&
       (await liveShown(bobPage, [full.lon, full.lat])),
     bobName,
   );
-  await tap(bobPage, bobPage.locator(hook("fiche.still-yes")));
-  await bobPage.waitForSelector(hook("fiche.still-said"), { timeout: 15000 });
-  await waitFor("bob's confirmation stored", async () =>
-    (await review()).some(
-      (c) => c.author === "bob" && c.camera === full.camera && c.answer === "present",
-    ),
-  );
-  const anaAfter = await dashboard("ana");
+  await bobPage.waitForTimeout(1500);
   check(
-    "points: bob's confirmation counts ana's points of that camera, her others stay pending",
-    (await anaCam()).pending_points === null &&
-      anaAfter.points.total === pendingBefore.points &&
-      anaBefore.pending.some((p) => p.camera === full.camera) &&
-      anaAfter.pending.every((p) => p.camera !== full.camera),
-    JSON.stringify({
-      was: pendingBefore.points,
-      before: anaBefore.points,
-      points: anaAfter.points,
-      box: (await anaCam()).pending_points,
-    }),
+    "« toujours là ? » is asked to nobody of a camera added today",
+    !(await bobPage.locator(hook("fiche.still")).isVisible()),
   );
 
   // 5. « Modifier » the position of one's own add (the tier's right: a camera one added is

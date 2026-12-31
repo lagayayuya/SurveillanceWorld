@@ -197,6 +197,25 @@ const tap = async (page, selector) => {
   if (device === "phone" && TOUCH) await target.tap({ timeout: 10000 });
   else await target.click({ timeout: 10000 });
 };
+/** The add under way as the device keeps it (go/modifier/kept.ts), null without one. */
+const keptOn = (page) =>
+  page.evaluate(
+    () =>
+      new Promise((done) => {
+        const req = indexedDB.open("participation-drafts", 1);
+        // Not made yet: left as the page will make it.
+        req.onupgradeneeded = () => req.transaction.abort();
+        req.onerror = () => done(null);
+        req.onsuccess = () => {
+          const all = req.result.transaction("kept").objectStore("kept").getAll();
+          all.onsuccess = () => {
+            req.result.close();
+            const { n: _, ...add } = all.result.find((r) => r.key.startsWith("add:")) ?? {};
+            done(add.key ? add : null);
+          };
+        };
+      }),
+  );
 const settle = (page, ms = 300) => page.waitForTimeout(ms);
 const text = async (page, selector) =>
   (await page.textContent(selector).catch(() => null))?.replace(/\s+/g, " ").trim() ?? null;
@@ -519,18 +538,19 @@ try {
         const v = await viewSeen(page);
         const h = await heldAt(page);
         const say = JSON.stringify({ ...v, ...h });
-        if (zoom >= 17)
-          check(
-            `${size}, zoom ${zoom}: « + ajouter » does not move the map by a pixel`,
-            v.far < 0.05 && v.zoom[0] === v.zoom[1],
-            say,
-          );
-        else
-          check(
-            `${size}, zoom ${zoom}: « + ajouter » brings the map closer in one glide, never back`,
-            v.moves === 1 && !v.back && v.zoom[1] === 19,
-            say,
-          );
+        check(
+          `${size}, zoom ${zoom}: « + ajouter » does not move the map by a pixel, nor zooms it`,
+          v.far < 0.05 && v.zoom[0] === v.zoom[1],
+          say,
+        );
+        const said = /zoomez pour la poser au mètre près/.test(
+          (await page.textContent("[data-go='ajouter.place'], [data-go='shell.panel']")) ?? "",
+        );
+        check(
+          `${size}, zoom ${zoom}: ${zoom >= 17 ? "nothing said of the zoom" : "« zoomez pour la poser au mètre près »"}`,
+          said === zoom < 17,
+          String(said),
+        );
         check(
           `${size}, zoom ${zoom}: the new camera stands in the middle of the map left free`,
           // (A wide screen's free part leaves 30 px beside the window.)
@@ -614,6 +634,7 @@ try {
         null,
         { timeout: 30000 },
       );
+      const zoom = await page.evaluate(() => +window.__map.getZoom().toFixed(2));
       await tap(page, hook("modifier.map-ok"));
       await page.waitForSelector(hook("ajouter.near"), { timeout: 10000 });
       await settle(page, 1200);
@@ -636,15 +657,16 @@ try {
         const marks = [...document.querySelectorAll("[data-go='ajouter.near-mark']")];
         return {
           listed: marks.length,
-          hidden: marks.filter((m) => !whole(m)).length,
+          // The first listed is the nearest.
+          nearest: marks[0] ? whole(marks[0]) : false,
           point: whole(document.querySelector("[data-go='modifier.pin-tip']")),
           strip: Math.round(bottom - top),
           zoom: +window.__map.getZoom().toFixed(2),
         };
       });
       check(
-        `a phone ${size}: « déjà sur la carte ? » hides none of the cameras it lists, nor the point`,
-        seen.listed >= 3 && seen.hidden === 0 && seen.point,
+        `a phone ${size}: « déjà sur la carte ? »: the point and the nearest camera seen, the zoom as it was`,
+        seen.listed >= 3 && seen.nearest && seen.point && seen.zoom === zoom,
         JSON.stringify(seen),
       );
       await shot(page, `near-${width}x${height}`);
@@ -878,7 +900,7 @@ try {
     await page.waitForSelector(hook("ajouter.lines"), { timeout: 10000 });
     await tap(page, `${hook("shell.close")}:visible, ${hook("shell.close-sheet")}:visible`);
     await settle(page, 800);
-    const under = () => page.evaluate(() => JSON.parse(sessionStorage.getItem("go-add"))?.uuid);
+    const under = async () => (await keptOn(page))?.uuid;
     const first = await under();
     await tap(page, "#queue-count");
     await tap(page, hook("mine.resume"));
@@ -1515,7 +1537,10 @@ try {
       };
     };
     const still = (m) => m.px <= 1 && Math.abs(m.zoom) < 0.001;
-    const keptAdd = () => page.evaluate(() => sessionStorage.getItem("go-add"));
+    const keptAdd = async () => {
+      const add = await keptOn(page);
+      return add && JSON.stringify(add);
+    };
 
     // Not put yet: back to putting it, where the map is now, too far out too (what covered the add
     // gives it back wherever the map is, docs/interface/shared.md); « annuler » is the bare map.
@@ -1938,42 +1963,6 @@ try {
       (await page.locator(hook("ajouter.place")).count()) === 1,
     );
     check("no page error", errors.length === 0, errors.slice(0, 2).join("; "));
-    await context.close();
-  }
-  // --- « toujours là ? » is not asked to the one who has just answered ------------------------------
-  // Points count seven days after the answer (rules/game.yaml pending.days).
-  const inDays = (n) => {
-    const d = new Date(Date.now() + n * 86400000);
-    const two = (v) => String(v).padStart(2, "0");
-    return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
-  };
-  for (const [what, lines, counts_on, asked] of [
-    ["a line just answered", ["shape"], inDays(7), false],
-    ["a line answered three days ago", ["shape"], inDays(4), true],
-    ["« toujours là ? » alone", [], inDays(7), true],
-  ]) {
-    const { context, page } = await visit(`${APP}?cam=${CAM}#19/${CAM_AT[1]}/${CAM_AT[0]}`, {
-      extra: {
-        pending_points: {
-          points: 20,
-          lines,
-          counts_on,
-          waits: ["days"],
-          uuids: ["00000000-0000-4000-8000-000000000001"],
-          undo: true,
-        },
-      },
-    });
-    await page.waitForSelector(hook("fiche.pending"), { timeout: 20000 });
-    // The question comes once the map and the device's queue are there.
-    await page.waitForFunction(() => window.__map?.loaded(), null, { timeout: 60000 });
-    await page
-      .waitForSelector(hook("fiche.still"), { state: "visible", timeout: asked ? 15000 : 2000 })
-      .catch(() => {});
-    check(
-      `${what}: « toujours là ? » ${asked ? "stays" : "is not asked to its author"}`,
-      (await page.locator(hook("fiche.still")).isVisible()) === asked,
-    );
     await context.close();
   }
   // --- the session ended as the add leaves, the page loaded again signed out -------------------------

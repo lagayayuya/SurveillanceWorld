@@ -424,6 +424,8 @@ export class Add {
     this.view = mountDc(this.root, AddView, { add: this as Add }, template, {
       afterRender: (r) => this.rendered(r),
     });
+    // Said while it was being drawn (openPlace): in it now.
+    if (this.rough) this.view.update();
     this.unpress = [this.root, this.footBox].map((el) => keepPresses(el));
     this.ctx.host.label(t("go.ajouter.panel_label"));
     this.crumbs();

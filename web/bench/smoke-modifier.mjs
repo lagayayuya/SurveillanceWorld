@@ -612,7 +612,8 @@ try {
     await context.close();
   }
   {
-    // Who films: its classes, the name's field and its list; a move forbidden: no pencil.
+    // Who films: its classes, the name's field and its list; what an API from before
+    // withholds from a new account is offered all the same.
     const rights = {
       rename: { allowed: false, missing: 0, needs_change: true },
       move: { allowed: false, missing: 120, own: false },
@@ -622,8 +623,8 @@ try {
       camera: answer({ rights }),
     });
     check(
-      "a move the rights forbid shows no pencil",
-      (await page.getAttribute(pencil("position"), "href")) === null &&
+      "no tier: every account has the position's pencil",
+      (await page.getAttribute(pencil("position"), "href")) === "#" &&
         (await page.getAttribute(pencil("shape"), "href")) === "#",
     );
     await tap(page, pencil("owner"));
@@ -1871,26 +1872,7 @@ try {
   }
   {
     // A refused send outlives the page; « toujours là ? » and a line sent, each taken back alone.
-    const api = {
-      fails: [422, "too_far"],
-      camera: (posts) => {
-        const undone = posts.filter((p) => p.path.endsWith("/undo")).map((p) => p.body.uuid);
-        const uuids = posts
-          .filter((p) => p.path === "/api/contributions" && !undone.includes(p.body.uuid))
-          .map((p) => p.body.uuid);
-        return uuids.length
-          ? answer({
-              pending_points: {
-                points: 40,
-                counts_on: null,
-                waits: ["confirm"],
-                uuids,
-                undo: true,
-              },
-            })
-          : null;
-      },
-    };
+    const api = { fails: [422, "too_far"] };
     const { context, page, errors, posts } = await visit(`${APP}?cam=${CAM}${AT}`, { api });
     const sendHeight = async () => {
       await tap(page, pencil("height"));
@@ -2227,17 +2209,7 @@ try {
       camera: (posts) => {
         const m = moveOf(posts);
         if (!m) return null;
-        const a = answer({
-          moved: true,
-          pending_points: {
-            points: 9,
-            lines: ["position"],
-            counts_on: null,
-            waits: ["confirm"],
-            uuids: [m.uuid],
-            undo: true,
-          },
-        });
+        const a = answer({ moved: true });
         a.lines.position = { value: [m.lon, m.lat], status: "surveyed", changed: true };
         a.points.position = 0;
         return a;
@@ -2316,9 +2288,7 @@ try {
         !(await page.locator(hook("fiche.still-yes")).isVisible()),
       `${!!moveOf(posts)} ${await page.textContent(line("position"))}`,
     );
-    // Opened as the living layer has it, then taken back.
-    await page.reload();
-    await page.waitForSelector(hook("fiche.pending-undo"), { timeout: 20000 });
+    // Drawn as the living layer has it, then taken back.
     await page.waitForFunction(() => window.__map?.loaded(), null, { timeout: 30000 });
     await settle(page, 1500);
     const moved = await streets();

@@ -3,8 +3,8 @@
 // `lacarte-jeu fields-json`: no other is taken as a listed name), the ones around read on the map's
 // own cameras. No private person's name is among them.
 import type { Map as MlMap } from "maplibre-gl";
-import { metresBetween } from "../../participate/onsite.ts";
 import type { Listed, Operators } from "../../participate/questions.ts";
+import { metresBetween } from "../../tracker.ts";
 import names from "./operators.json" with { type: "json" };
 
 /** The names around offered at once (rules/questions.yaml operator.list_max). */
