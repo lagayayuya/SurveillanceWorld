@@ -814,6 +814,10 @@ case "$*" in
   *"db load"*) d="${@: -1}"; mkdir -p "$d"
                echo "{\"build_id\": \"${FAKE_CODE_ID:-b1}\"}" > "$d/export.json"
                printf 'a\tb\tc\td\te\tf\n' > "$d/meta.tsv" ;;
+  *"lacarte-jeu tables"*) d=data/build/t/jeu; mkdir -p "$d"
+               echo "{\\"build_id\\": \\"b1\\", \\"sha256\\": \\"s1\\"}" > "$d/streets.json"
+               echo gz > "$d/streets.tsv.gz" ;;
+  *sha256*streets.json*) echo s1 ;;
   *"site.py render"*) echo "site" ;;
 esac
 """
@@ -824,6 +828,11 @@ echo "npm $* VITE_SITE_INDEX=${VITE_SITE_INDEX-unset}" >> "$FAKE_LOG"
 mkdir -p web/dist && cp -R web/public/. web/dist/
 [ "${VITE_SITE_INDEX:-}" = on ] || [ -n "${FAKE_COPY_ALL:-}" ] || rm -rf web/dist/data/registre
 echo '<html data-index="'"${VITE_SITE_INDEX:-}"'">' > web/dist/index.html
+"""
+# ssh: notes the same, and says what the server's streets were loaded from (FAKE_STREETS).
+FAKE_SSH = r"""#!/usr/bin/env bash
+echo "ssh $*" >> "$FAKE_LOG"
+case "$*" in *obj_description*) echo "${FAKE_STREETS:-}" ;; esac
 """
 FAKE_LOGGER = '#!/usr/bin/env bash\necho "$(basename "$0") $*" >> "$FAKE_LOG"\n'
 
@@ -843,7 +852,7 @@ def fake_deploy(tmp_path, index: str | None, register_data: bool = True,
     bin_ = tmp_path / "bin"
     bin_.mkdir()
     for name, text in (("uv", FAKE_UV), ("npm", FAKE_NPM), ("rsync", FAKE_LOGGER),
-                       ("ssh", FAKE_LOGGER)):  # fmt: skip
+                       ("ssh", FAKE_SSH)):  # fmt: skip
         (bin_ / name).write_text(text)
         (bin_ / name).chmod(0o755)
     (root / "web" / "scripts").mkdir(parents=True)
@@ -1635,6 +1644,18 @@ def test_the_deploy_ships_the_hidden_cameras_its_build_left_out():
     assert text.index('rm -f "$EXPORT/hidden-applied.txt"') < copy
     assert copy < text.index('"$EXPORT/" "$DEPLOY_TARGET:$API/exports/$STAMP/"')
     assert text.index("db/settle.sh '$API/exports/$STAMP'") > copy
+
+
+@pytest.mark.parametrize(("there", "sent"), [("", True), ("s0", True), ("s1", False)])
+def test_the_deploy_sends_the_streets_only_when_they_changed(tmp_path, there, sent):
+    """Migration 042: 40 MB for France, loaded before the release is swapped in."""
+    r, log, export, _ = fake_deploy(tmp_path, None, register_data=False, FAKE_STREETS=there)
+    assert r.returncode == 0, r.stderr + log
+    assert (export / "streets.tsv.gz").exists() is sent
+    assert ("not sent" in r.stdout and "streets unchanged" in r.stdout) is not sent
+    text = (ROOT / "deploy" / "deploy.sh").read_text()
+    load = text.index("db/load_streets.sh '$API/exports/$STAMP/streets.tsv.gz' '$STREETS'")
+    assert text.index("db/migrate.sh '$DB_DSN'") < load < text.index("systemctl restart preview-")
 
 
 def test_the_deploy_keeps_the_journal_12_months(pg_dsn, pg_loaded):

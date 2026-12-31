@@ -18,7 +18,8 @@
   france-public.json, its land border as border.json (lacarte_jeu.france), and the cameras that
   colour no street of the map, as DIR/places/streetless.json (lacarte_jeu.streetless), and what is
   filmed of the ways it does not measure, as DIR/places/<département>-lanes(-prudent).json
-  (lacarte_jeu.lanes).
+  (lacarte_jeu.lanes), and every named street, for the search, as DIR/streets.tsv.gz
+  (lacarte_jeu.streets; kept when it is this build's already).
 - `rules-json [--check]`: web/src/go/game/rules.json, the browser's copy of rules/game.yaml
   and rules/names.yaml; `--check` fails when it differs.
 """
@@ -60,6 +61,7 @@ def tables(
         positions,
         postcodes,
         streetless,
+        streets,
     )
     from lacarte_jeu import tables as t
 
@@ -101,6 +103,9 @@ def tables(
         build_dir, result["build_id"], out or build_dir / "jeu", parts,
         index["communes"], beside)  # fmt: skip
     print("streetless: " + (f"{size:,} bytes" if size else "no filmed portions, not written"))
+    n, size, made = streets.write_streets(
+        result["build_id"], out or build_dir / "jeu", parts, index, shapes)  # fmt: skip
+    print(f"streets: {n:,} named, {size:,} bytes" + ("" if made else ", made already"))
     if not source.exists():
         print(f"places: no {source}, the panels' files are not written")
         return 0

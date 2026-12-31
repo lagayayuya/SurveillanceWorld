@@ -262,15 +262,17 @@ before the next build of the tiles, and an undo takes it off again.
 
 The bar's search opens a dialog over the map (route `recherche`, `?q=`; `go/recherche/`):
 « commune, code postal, rue, caméra », results after two characters in four groups,
-départements (by name or number), communes (by name or postal code), caméras, lieux (a commune's
-street from the build, its cameras' middle), four of
+départements (by name or number), communes (by name or postal code), caméras, lieux (every named
+street of the build's extract, with how many cameras stand by it, zero too), four of
 each, the letters found in the cameras' green; ↑ ↓ choose and bring the row chosen into view,
 entrée opens, échap closes; « les n résultats → » asks twenty of each (« 41 des 85 résultats → »
 when a group has more), the field keeping the focus; the rows alone scroll, one lit at a time (after the wheel, the one
 that comes under the mouse). A département and a commune open their
 panel, a camera its sheet, a place the bare map at its street, whatever was open. GET /api/search (participation.md): « st »
 finds « saint », a commune with its postal code before or after its name, a street with its
-commune's name or postal code after it, its house number left out. Names found alike come by their
+commune's name or postal code before or after it, its house number left out (« 10 rue de Rivoli
+Paris », « Paris rue de Rivoli »); the map opens at the middle of its cameras,
+else of the street. Names found alike come by their
 number of cameras (« toul »: Toulouse), the very name typed first, a city's arrondissements after
 the others until its own name is written. A commune's département, population and cameras come
 from the site's places files.
@@ -279,9 +281,9 @@ What is shown answers what is typed: the text changed, the rows before are dimme
 nothing, then leave (« recherche… » after half a second); entrée pressed meanwhile opens the first
 row of the answer to come. No answer: « la recherche ne répond pas · réessayer », asked again by
 itself when the connection is back; pressed, « réessayer » gives the keyboard back to the field.
-Nothing found: « aucun résultat », the spelling to check, and that only streets with a surveyed
-camera are known; the line of the keys leaves with the rows. The bar's search button is filled
-while the dialog is open, the veil starts under the bar. Benches `smoke-territoires.mjs`; tests
+Nothing found: « aucun résultat », the spelling to check or the commune to look for; the line of
+the keys leaves with the rows. The bar's search button is filled while the dialog is open,
+the veil starts under the bar. Benches `smoke-territoires.mjs`; tests
 `tests/go-recherche.test.ts`, `tests/test_api_areas.py`.
 
 ### 1.9 The light map (« mode léger »)
