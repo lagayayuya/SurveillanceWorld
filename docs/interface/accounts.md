@@ -17,7 +17,18 @@ Sessions, the account's screen, settings and about, the leaderboard.
   votre accord » (true: nothing leaves to OpenStreetMap but by the person's choice in her
   settings, and nothing unreviewed at all), « vos données → » (`?page=confidentialite`).
   Escape closes it, the focus stays inside. Signed in, `?compte=connexion` opens the account.
-  A contribution started signed out opens it (Participation's `login`).
+  An opinion on a pending proposal, signed out, opens it (Participation's `login`).
+- **Publishing what was sent without an account** (boards G-Publier, G-Bienvenue;
+  `go/connexion/publier.ts`): « envoyer » by a visitor opens the same window on the camera's sheet
+  (`?compte=connexion&cam=`), « publier votre caméra » or « publier votre correction »: the camera (its
+  sticker, name, street, points), what an OpenStreetMap account is, « continuer avec OpenStreetMap ↗ »
+  (back to the camera), « plus tard » and where it stays meanwhile. An account that exists comes back
+  to the camera, published. A new one sees on « Bienvenue » every camera that waits here, someone
+  else's included on a shared device, and publishes them with « publier ma caméra » (« ma correction »,
+  « tout publier »), or makes its account alone with « plus tard ». Counted once a page (`hit("send")`,
+  without an account only). The sign-in begun waits an hour (`api/osm.py TTL_S`, the cookies too: an
+  OpenStreetMap account made on the way, its email read), 6,000 at once at most, the rate a
+  minute that ten minutes and 1,000 allowed: under 30 MB of memory, full.
 - The way back from OpenStreetMap is read once as the page starts, by one reader
   (`go/connexion/land.ts`, called by main.ts before the router's first screen): `?osm`,
   `?osm_why` and `?compte=motdepasse` leave the address at once; the page opens the window
@@ -303,6 +314,9 @@ session gone meanwhile: 401) the address is the sign-in window's. The settings
 | C-Pseudo: the pseudonym drawn as the box's text | a real field in the box, 20 px | WCAG 4.1.2 (a field the keyboard and a reader reach) |
 | C-Pseudo: no conditions' sentence | « En validant, vous acceptez les conditions d'utilisation et de contribution. » above « c'est parti » | the launch lot's legal acceptance (an account is made by this gesture) |
 | C-Pseudo: private / public as two drawn boxes | the same boxes over real radios (unseen), the box outlined on focus | WCAG 4.1.2, 2.4.7 |
+| G-Bienvenue: « publier ma caméra » alone | also « plus tard » | the camera may be someone else's, left on a shared device: never published without a way to refuse |
+| G-Bienvenue: one camera | each one that waits on the device, « tout publier » | data: several may wait |
+| G-Publier: the camera added | « publier votre correction » for a change, a deletion asked for or « toujours là ? » | the same way for every send |
 | C-Connexion: no state for a return from OpenStreetMap | the line at the top of the window, « ! » before what did not go through; `?debug=1` the reason under it | data: the OSM sign-in's outcomes (OSM lot 1); a state is never a colour alone (WCAG 1.4.1) |
 | C-Connexion on a phone: 120 px of map over the window, its two keys one under the other | a phone lying down: right under the bar, the keys side by side | 390 px high, its last line was cut by its own edge |
 | C-Connexion: no state while the page leaves or comes back | « Chargement de votre compte » in the window | the return is read before the session is known (lot of 2026-10-12: never the signed-out window in between) |

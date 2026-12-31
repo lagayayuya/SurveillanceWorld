@@ -194,13 +194,13 @@ try {
     const p = bar.parts;
     if (device === "phone")
       check(
-        "phone: the logo and « ⋯ » alone in the bar, no button on the map's right, the attribution at the bottom",
+        "phone: the logo, « filtres », « mon compte » and « ⋯ » in the bar, no button on the map's right, the attribution at the bottom",
         p.menu &&
           !p.search &&
-          !p.filters &&
+          p.filters &&
           !p.about &&
           !p.mode &&
-          !p.account &&
+          p.account &&
           !p["zoom-in"] &&
           p.attribution,
         JSON.stringify(p),
@@ -363,6 +363,11 @@ try {
     if (device === "phone") {
       await tap(page, hook("shell.menu"));
       await tap(page, hook("shell.menu.theme"));
+      const kept = await page.evaluate(() =>
+        document.querySelector("[data-go='shell.menu.theme']").checkVisibility(),
+      );
+      check("phone: a switch of « ⋯ » leaves its menu open, to be read", kept);
+      await page.keyboard.press("Escape");
     } else await tap(page, hook("shell.mode"));
     await settle(page);
     const after = await page.evaluate(() => ({
@@ -417,10 +422,7 @@ try {
     }
 
     // « filtres »: ?filtres, the filters' panel (go/filtres/); Back closes it.
-    if (device === "phone") {
-      await tap(page, hook("shell.menu"));
-      await tap(page, hook("shell.menu.filters"));
-    } else await tap(page, hook("shell.filters"));
+    await tap(page, hook("shell.filters"));
     await settle(page, 700);
     const open = { route: await current(page), search: await search(page) };
     const drawn = await page.evaluate(
@@ -453,7 +455,7 @@ try {
         : look.filled !== "rgba(0, 0, 0, 0)" && !look.add,
       JSON.stringify(look),
     );
-    // A choice made, the panel closed: its number on the bar, or on « ⋯ » and in its menu.
+    // A choice made, the panel closed: its number on the bar, a badge on a phone.
     await tap(page, `${hook("filters.who")}[data-id='pub']`);
     await page.goBack();
     await settle(page, 700);
@@ -463,8 +465,8 @@ try {
           document.querySelector(`[data-go='${h}']`)?.textContent.trim().toLowerCase();
         return {
           bar: text("shell.filters"),
-          dots: text("shell.menu"),
-          menu: text("shell.menu.filters"),
+          count: document.querySelector("#fab-filters b")?.innerText ?? null,
+          seen: document.querySelector("#fab-filters b")?.checkVisibility() ?? false,
           kept: window.location.search,
         };
       });
@@ -479,15 +481,12 @@ try {
         (x) =>
           /[?&]qui=pub(&|$)/.test(x.kept) &&
           (device === "phone"
-            ? /1$/.test(x.dots) && x.menu === "filtres · 1"
-            : x.bar === "filtres · 1"),
+            ? x.seen && x.count === "1" && /légende et filtres, 1 posé/.test(x.bar)
+            : /^filtres · 1/.test(x.bar) && !x.seen),
       ),
       JSON.stringify({ said, again }),
     );
-    if (device === "phone") {
-      await tap(page, hook("shell.menu"));
-      await tap(page, hook("shell.menu.filters"));
-    } else await tap(page, hook("shell.filters"));
+    await tap(page, hook("shell.filters"));
     await settle(page, 700);
     await tap(page, hook("filters.clear"));
     await page.goBack();
@@ -517,10 +516,7 @@ try {
     await settle(page, 700);
     const there = await place();
     await page.evaluate(() => window.__map.jumpTo({ zoom: 14 }));
-    if (device === "phone") {
-      await tap(page, hook("shell.menu"));
-      await tap(page, hook("shell.menu.filters"));
-    } else await tap(page, hook("shell.filters"));
+    await tap(page, hook("shell.filters"));
     await settle(page, 700);
     await page.goBack();
     await settle(page, 700);

@@ -11,9 +11,7 @@
     <link rel="icon" href="/favicon-16.png" type="image/png" sizes="16x16" media="(prefers-color-scheme: light)" />
     <link rel="icon" href="/favicon-16-dark.png" type="image/png" sizes="16x16" media="(prefers-color-scheme: dark)" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
-    <!-- Fetched without credentials unless use-credentials, even on the same origin: behind
-         the preview's password it was answered 401 (WebKit on Linux asks for it). -->
-    <link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials" />
+    <meta name="apple-mobile-web-app-title" content="%t:app.name%" />
     <!-- Share metadata, from the catalogue at build time (vite.config.ts); the absolute
          addresses from the deploy's host (VITE_SITE_URL), never written here. The preview
          image is the site's own file (/og.jpg, A2 of 2026-10-15): nothing from a third party. -->
@@ -32,7 +30,8 @@
     <meta property="og:image:height" content="630" />
     <meta property="og:image:alt" content="%t:share.image_alt%" />
     <!-- /site -->
-    <script src="/carte-prepaint.js"></script>
+    <!-- It also names the manifest, but on an iPhone (its last lines say why). -->
+    <script src="/carte-prepaint.js" data-manifest="/manifest.webmanifest"></script>
   </head>
   <body>
     <div id="map"></div>

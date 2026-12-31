@@ -17,7 +17,7 @@ import { type MineView, openMine } from "./mine";
 import { onSite } from "./onsite";
 import { type Proposal, ProposalsLayer, proposalsOf } from "./proposals";
 import type { Questions } from "./questions";
-import { Queue, today } from "./queue";
+import { cameraOf, type Item, Queue, today } from "./queue";
 import { answerWords, type Said } from "./words.ts";
 
 export type ParticipationMeta = {
@@ -55,8 +55,9 @@ export class Participation {
       /** The login form in the sheet, then `then` once signed in; `back` is its
        * « ← Retour ». None when contributions are closed. */
       login?: (then: () => void, back?: () => void) => void;
-      /** « ＋ Ajouter »: the new screens' add (go/ajouter/), once signed in and at the street
-       * zoom. */
+      /** Nobody's sends wait: the window that publishes them (go/connexion/), `camera`'s or all. */
+      publish?: (camera: string | null) => void;
+      /** « ＋ Ajouter »: the new screens' add (go/ajouter/), at the street zoom. */
       startAdd: () => void;
     },
   ) {
@@ -69,6 +70,13 @@ export class Participation {
       if (refused) {
         this.queue.seeRefusal(refused);
         hooks.open(refused);
+        return;
+      }
+      // A visitor's: the window that publishes them, their one camera behind it.
+      const mine = this.unpublished();
+      if (mine.length && hooks.publish) {
+        const cameras = new Set(mine.map(cameraOf));
+        hooks.publish(cameras.size === 1 ? ([...cameras][0] ?? null) : null);
         return;
       }
       // Punk: sends waiting for a login lead to it; they leave once signed in.
@@ -125,6 +133,7 @@ export class Participation {
         waiting = q.items.length;
       },
       () => this.renderCounter(),
+      () => void loadSession(),
     );
     this.proposals = new ProposalsLayer(
       map,
@@ -160,25 +169,19 @@ export class Participation {
       if (!offered) return;
       // Counted when it says « + ajouter » (zoomed out, it says to zoom).
       if (map.getZoom() >= activeFrom) hitOnce("add");
-      // Signed out: the login, then this same tap once signed in.
-      if (this.visitor && hooks.login) {
-        hooks.login(() => this.addButton.click());
-        return;
-      }
       // Zoomed out: the button already says « zoomez pour ajouter »; nothing opens.
       if (map.getZoom() < activeFrom) return;
       hooks.startAdd();
     });
-    // Who is signed in (account/session.ts, asked by main.ts at start). Signed in, one may
-    // add a camera; a visitor in punk too, the button asking for a login first; unknown
-    // (the API unreachable), no « ＋ Ajouter », as before accounts. A login sends what
-    // waited for it.
+    // Who is signed in (account/session.ts, asked by main.ts at start). Anyone may add a camera,
+    // without network too: signed out, the send waits on the device for somebody to publish it
+    // (queue.ts). A login sends what waited for it.
     onSession((s) => {
       const was = this.me;
       this.me = s.state === "signed" ? s.me : null;
       this.visitor = s.state === "visitor";
       if (s.state === "unknown") debugEvent("me: unavailable (offline?)");
-      this.addButton.hidden = !offered || !(this.me || (this.visitor && hooks.login));
+      this.addButton.hidden = !offered || (this.visitor && !hooks.login);
       // Signed in now (a login): what waited for it leaves. Asked again while signed in
       // (after a 401), nothing more: the same 401 would come back.
       // On a shared phone, each account's sends wait for that account (queue.ts owner).
@@ -231,6 +234,11 @@ export class Participation {
     return true;
   }
 
+  /** What waits for somebody to say it is theirs. */
+  private unpublished(): Item[] {
+    return this.queue.items.filter((i) => this.queue.unclaimed(i));
+  }
+
   /** The queue's counter: what waits on the phone, a send refused and not opened yet, else the
    * adds refused and kept (« vos contributions » holds them); in punk, sends the API refused for
    * want of a session say they wait for a login (a tap leads to it). */
@@ -239,20 +247,28 @@ export class Participation {
     const refused = this.queue.unseenRefusal() !== null;
     const kept = this.queue.refusedAdds().length;
     this.counter.hidden = !refused && n === 0 && kept === 0;
-    const relogin = this.queue.needsLogin && this.hooks.login !== undefined && n > 0;
-    this.counter.classList.toggle("relogin", relogin && !refused);
+    // By camera: a camera added with its shape is one thing to publish.
+    const unpublished = this.hooks.publish
+      ? new Set(this.unpublished().map((i) => cameraOf(i) ?? i.uuid)).size
+      : 0;
+    const relogin =
+      !unpublished && this.queue.needsLogin && this.hooks.login !== undefined && n > 0;
+    this.counter.classList.toggle("relogin", (relogin || unpublished > 0) && !refused);
     // Hidden, it says nothing.
     this.counter.textContent = this.counter.hidden
       ? ""
       : refused
         ? t("part.batch_refused")
-        : relogin
-          ? t("account.queue.relogin", { n })
-          : n === 0
-            ? t("part.refused_kept", { n: kept })
-            : t(this.queue.limited ? "part.pending_limited" : "part.pending_count", { n });
+        : unpublished
+          ? t("account.queue.publish", { n: unpublished })
+          : relogin
+            ? t("account.queue.relogin", { n })
+            : n === 0
+              ? t("part.refused_kept", { n: kept })
+              : t(this.queue.limited ? "part.pending_limited" : "part.pending_count", { n });
     // In the bar (mine.css), where a sentence does not fit: its short word.
     if (refused) this.counter.dataset.bar = t("part.batch_refused.bar");
+    else if (unpublished) this.counter.dataset.bar = t("go.publier.publish");
     else if (relogin) this.counter.dataset.bar = t("account.queue.relogin.bar");
     else if (this.queue.limited && n) this.counter.dataset.bar = t("part.pending_limited.bar");
     else delete this.counter.dataset.bar;
@@ -269,15 +285,15 @@ export class Participation {
       this.meta.participation,
       this.shapeKinds,
       (camera) => this.takeUp(camera),
-      () => Boolean(this.me && addUnderWay(pseudonym(this.me))),
+      () => addUnderWay(this.me ? pseudonym(this.me) : ""),
     );
   }
 
   /** « reprendre » from « vos contributions »: the map on the place, « + ajouter » as it was. */
   private takeUp(camera: string): void {
     const refusal = this.queue.refusal(camera);
-    if (!refusal || !this.me) return;
-    const at = takeUpAdd(pseudonym(this.me), refusal.items);
+    if (!refusal) return;
+    const at = takeUpAdd(this.me ? pseudonym(this.me) : "", refusal.items);
     if (!at) return;
     this.queue.forgetRefusal(camera);
     this.map.jumpTo({ center: at, zoom: Math.max(this.map.getZoom(), 19), bearing: 0 });

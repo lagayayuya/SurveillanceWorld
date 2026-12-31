@@ -44,7 +44,7 @@ function onSegment(p: XY, a: XY, b: XY): [XY, number] {
 }
 
 /** Nearest point of the polygon's outline (every ring) to p, and its distance. */
-function nearestOnOutline(poly: Poly, p: XY): [XY, number] {
+export function nearestOnOutline(poly: Poly, p: XY): [XY, number] {
   let best: [XY, number] = [p, Number.POSITIVE_INFINITY];
   for (const ring of poly) {
     for (let i = 0; i + 1 < ring.length; i++) {
@@ -56,7 +56,7 @@ function nearestOnOutline(poly: Poly, p: XY): [XY, number] {
 }
 
 /** Strictly inside (holes excluded, the outline itself is not inside), as GEOS contains. */
-function contains(poly: Poly, p: XY): boolean {
+export function contains(poly: Poly, p: XY): boolean {
   if (nearestOnOutline(poly, p)[1] === 0) return false;
   let inside = false;
   for (const ring of poly) {
@@ -71,7 +71,7 @@ function contains(poly: Poly, p: XY): boolean {
 }
 
 /** Distance to the nearest polygon, negative when inside one (buildings._clearance). */
-function clearance(p: XY, polys: Poly[]): number {
+export function clearance(p: XY, polys: Poly[]): number {
   let best = Number.POSITIVE_INFINITY;
   for (const poly of polys) {
     const d = nearestOnOutline(poly, p)[1];
@@ -111,7 +111,11 @@ export function snapOrigin(
     const c: XY = [nx + (vx / norm) * offset, ny + (vy / norm) * offset];
     if (clearance(c, near) >= offset * 0.99) return [c[0], c[1], true];
   }
-  // On the outline or at a corner: the mean of the near-best escape directions.
+  return [...wayOut(nx, ny, near, offset), true];
+}
+
+/** Out of a point of an outline, or of a corner: the mean of the near-best escape directions. */
+export function wayOut(nx: number, ny: number, near: Poly[], offset = SNAP_OFFSET_M): XY {
   const clear = RING.map(([ux, uy]) => clearance([nx + ux * offset, ny + uy * offset], near));
   const best = Math.max(...clear);
   const good = RING.filter((_, i) => clear[i] >= best - TIE_TOLERANCE_M);
@@ -119,7 +123,7 @@ export function snapOrigin(
   const my = good.reduce((s, g) => s + g[1], 0);
   const n = Math.hypot(mx, my);
   const [ux, uy] = n > 1e-9 ? [mx / n, my / n] : good[0];
-  return [nx + ux * offset, ny + uy * offset, true];
+  return [nx + ux * offset, ny + uy * offset];
 }
 
 /** Outline segment of `polys` nearest to p (buildings.nearest_edge). */

@@ -94,7 +94,7 @@ MapLibre's expressions at build).
   come, « le compte n'est pas arrivé · réessayer », « zoomez pour compter vos caméras » (the
   account's cameras are dots where their contributions placed them; no table counts them).
 - An active filter shows with the panel closed: « filtres · n » in the bar, its number on the
-  phone's « ⋯ » and « filtres · n » in its menu, counted from what the filters keep (a link may
+  phone's « filtres » button, counted from what the filters keep (a link may
   keep what no chip draws: `?forme=doorbell`); the bar's button is filled while the panel is
   open. The address keeps the filters through every screen and a reload: `?qui` (pub, pro, pri,
   unk), `?forme` (the shapes' codes), `?f` (the rows), `?op`, `?est`; « mes caméras », which
@@ -103,7 +103,8 @@ MapLibre's expressions at build).
   `smoke-shell.mjs`, `smoke-territoires.mjs`; tests `tests/go-filtres.test.ts`,
   `tests/advanced.test.ts`, `tests/cameratable.test.ts`, `tests/test_game_tables.py`.
 - The bare map's legend (`go/filtres/legende.ts`, in the shell's legend frame while no screen
-  draws its own): « rues filmées », the six fixed classes of the communes' colours, « couleur
+  draws its own; on a phone at the head of the filters, with « standard » and « prudent », at the
+  tallest height it has had there, so that a choice moves nothing under the finger): « rues filmées », the six fixed classes of the communes' colours, « couleur
   d'une commune » below z8, where « 0 » is plain as on the map; from the streets' zoom « rue dans un champ » and « non filmée »; from z15, the streets' colours by what a
   camera can do there (« identifie », « reconnaît », « détecte »), then « non filmée ». A screen that takes the frame (a
   commune, a département) empties it; this one draws again once that screen is gone. Its last line
@@ -290,7 +291,8 @@ the veil starts under the bar. Benches `smoke-territoires.mjs`; tests
 
 ### 1.9 The light map (« mode léger »)
 
-The « hors ligne » page (1.11) ends with « mode léger »: auto, oui, non, kept on the
+« mode léger » is a switch of a phone's « ⋯ », and three words (auto, oui, non) at the foot of the
+« hors ligne » page (1.11) on a wide screen, which has no « ⋯ »; kept on the
 device (`lacarte.leger`), never sent. `lite.ts` says whether it is on (`html[data-lite]`) and tells
 who draws or fetches. On, the map is the same with:
 
@@ -368,6 +370,20 @@ communes, 1.8 MB for 99 % of them; Bernay 0.6 MB, Montreuil 4.5, Lyon 10, Paris 
   The mark is written again as the copy ends. « garder » pressed while another tab makes one:
   « réessayez », after 5 s.
 
+**The page** (`?horsligne`, board 2.28, 2026-12-31). « garder » first: the commune she was looking at
+(the last panel's while it is in view, else the one in the middle from z10), then a search; « dans ce
+téléphone », each with « ouvrir » and « retirer »; « à envoyer au retour du réseau ».
+
+**The home screen's icon, on an iPhone** (`go/horsligne/icon.ts`). In a tab, Safari clears what is
+kept after seven days without a visit; an app opened from an icon is spared, and has its own storage,
+with nothing of the tab's. While something is kept the page says so, and its address carries the
+communes (`&garder=69266,69256`): the icon made there opens at that address, and the app keeps them
+at its first opening, on the page that says it; from then on the icon opens the map. Safari reads a
+manifest as soon as a page names it, once, and gives every icon its `start_url`: so on an iPhone no
+page names one (`public/carte-prepaint.js`), and an icon opens the page it was made from. Anyone can
+write such an address: codes of communes alone, twelve at most, and in a tab they are offered,
+nothing is downloaded without a tap. Tests `web/tests/icon-list.test.ts`, journey 23.
+
 **Read.** With a network, the device gives the map's tiles alone, when they are of the build of the
 map online (`offline/index.ts` keptFirst). All that a deploy makes again under the same build (the
 game's tables, the panels' files, the coats of arms) is the site's, asked past the browser's own copy
@@ -436,7 +452,9 @@ Benches `smoke-horsligne.mjs`, `smoke-parcours.mjs` (17); tests `tests/offline-*
 |---|---|---|
 | Reached from a phone's « ⋯ » (G-Horsligne-tel); no wide board | on a wide screen « hors ligne » after « pages légales → », behind the credit's « i » where the line does not fit | the page has to be reached there too, and the bar's icons are the boards' |
 | The switch's row `.sw` | `.sl` | `.sw` is the legend's swatch in the kit |
-| « hors ligne » with nothing kept: not drawn | the section's title and the search alone | a commune is searched from there |
+| « hors ligne » with nothing kept: not drawn | « garder » and its search alone; no « dans ce téléphone » | an empty list says nothing |
+| « mode léger » not on the page (G-Horsligne-tel) | at its foot on a wide screen alone, auto, oui, non | a wide screen has no « ⋯ » to hold the switch |
+| « garder » (G-Horsligne-tel): the commune looked at, a search | those an address asks for (the icon's) between them | nothing is downloaded that the page does not say |
 | A row of the kept: its name, its weight | « du 28 déc. » too; two communes of one name found: their département | how old it is says what it is worth |
 | What waits: rows alone | under them, « vos contributions → » | the bar takes the place of the counter, which opened that window: a send must still be withdrawn without network |
 | What waits: its points | not shown where the commune or the game's tables are not known | they would be guessed |
@@ -455,7 +473,6 @@ Benches `smoke-horsligne.mjs`, `smoke-parcours.mjs` (17); tests `tests/offline-*
 | Phone: the count's label and its link on two lines, the second under the number | the second line level with the number, the first above it | « tout réafficher » comes with the first choice: the line keeps one height, nothing moves under the finger |
 | « tout effacer » and « voir les 36 caméras », 16 px each side | 10 px and less under 370 px of foot, their letters closer under 335, 13 px under 300 | « voir les 76 987 caméras » stays on its one line down to 320 px |
 | Nothing said of what the map shows | always a sentence under the count below the street level, a line under the operator nobody has | the board is drawn at the street level, where the map needs no explanation |
-| Phone: « ⋯ » alone | the number of active choices beside it | a filter forgotten empties the map without a word |
 
 ### Surveillance Go's map (lot M)
 

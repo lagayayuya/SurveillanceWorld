@@ -17,7 +17,9 @@ const said = (words: RegExp, but: readonly string[] = []) =>
     .map(([key, text]) => `${key}: ${text}`);
 
 test("nothing is « retenu » (nor « retenir »): said as « nom à vérifier »", () => {
-  assert.deepEqual(said(/(?<!\p{L})(reten|retien)\p{L}*/iu), []);
+  // A browser that remembers a setting: no name is held there.
+  const except = ["legal.privacy.device.1"];
+  assert.deepEqual(said(/(?<!\p{L})(reten|retien)\p{L}*/iu, except), []);
 });
 
 /** A send said to « leave » (« partir », « partira », « parti », « repart »…), which reads « will
@@ -29,8 +31,7 @@ const EXCEPT = [
   // The end of a sign-up: she goes, nothing is sent.
   "go.connexion.go",
   // The legal pages, their author's own sentences.
-  "legal.privacy.duration.2",
-  "legal.privacy.recipients.6",
+  "legal.privacy.who.5",
   "legal.terms.publish.2",
 ];
 

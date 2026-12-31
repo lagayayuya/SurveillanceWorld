@@ -14,3 +14,15 @@ try {
     document.documentElement.style.setProperty("--page", "Canvas");
   }
 } catch {}
+// The manifest, named here and not in the page: on an iPhone Safari reads it as soon as the page names
+// it, once, and gives every icon the manifest's address. Without one the icon opens the page it was
+// made from, which for « hors ligne » says what this device keeps (go/horsligne/icon.ts); its name and
+// its drawing are the head's own. Asked with credentials: behind the preview's password it was
+// answered 401.
+if (!/iPhone|iPod/.test(navigator.userAgent)) {
+  const link = document.createElement("link");
+  link.rel = "manifest";
+  link.crossOrigin = "use-credentials";
+  link.href = document.currentScript.dataset.manifest;
+  document.head.append(link);
+}

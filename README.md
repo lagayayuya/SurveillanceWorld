@@ -1,4 +1,6 @@
-# Surveillance World
+# Surveillance Go
+
+**<https://surveillancego.com>**
 
 > **In English.** A map of the video surveillance cameras mapped in OpenStreetMap, and of
 > what each one can film, street by street: its field of view cut by the buildings, and
@@ -6,14 +8,14 @@
 > ahead of time from open data; the site shows vector tiles, with no tracker and no
 > third-party service. Code AGPL-3.0-or-later, data ODbL. The site and the docs are in French.
 
-![Surveillance World, la carte des caméras](docs/images/hero.jpg)
+![Surveillance Go, la carte des caméras](docs/images/hero.jpg)
 
 **La carte des caméras de surveillance, et de ce qu'elles peuvent filmer, rue par rue.**
 
 ## Ce que c'est
 
 Les contributeurs d'OpenStreetMap ont recensé des dizaines de milliers de caméras en France.
-Surveillance World les place sur une carte et calcule, pour chacune, la zone qu'elle peut
+Surveillance Go les place sur une carte et calcule, pour chacune, la zone qu'elle peut
 filmer et les rues qu'elle couvre, en tenant compte des bâtiments qui lui bouchent la vue.
 La carte couvre la France métropolitaine, Corse comprise ; l'outre-mer viendra plus tard.
 
@@ -27,7 +29,7 @@ La carte couvre la France métropolitaine, Corse comprise ; l'outre-mer viendra 
 
 ![Toucher une caméra : sa fiche s'ouvre et son champ s'affiche](docs/images/toucher-une-camera.gif)
 
-*Captures prises sur l'extrait de test (La Défense).*
+*Captures prises à La Défense.*
 
 ## Comment ça marche
 
@@ -37,9 +39,10 @@ flowchart LR
   IGN[(Communes IGN)] --> P
   P --> T[Tuiles vectorielles<br/>PMTiles]
   T --> C[Carte<br/>MapLibre]
-  C -- contribution --> R[Revue humaine]
-  R -- acceptée --> P
-  R -. si la personne le choisit .-> OSM
+  C -- ajout ou correction --> B[(Contributions<br/>PostGIS)]
+  B -- visible aussitôt --> C
+  B -- construction suivante --> P
+  B -. si la personne le choisit .-> OSM
 ```
 
 - **Une estimation optique.** Pour chaque type de caméra, une distribution de résolutions et

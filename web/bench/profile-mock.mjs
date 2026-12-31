@@ -9,7 +9,7 @@
 // POST /api/contributions fails as offline, so that what waits on the phone stays there.
 
 /** GET /api/me/export's file name and an answer of its shape (the launch lot's contract). */
-export const EXPORT_FILE = "surveillance-world-mes-donnees.json";
+export const EXPORT_FILE = "surveillance-go-mes-donnees.json";
 export const EXPORT = {
   exported_on: "2026-10-13",
   account: { pseudonym: "", since: "2026-03", role: "contributor", password: true },

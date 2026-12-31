@@ -8,7 +8,8 @@
 // film in one colour, or « zoomez » when none can be said), over an open commune too. A skin of
 // the filters (filters.ts): drawn again at each render, the zoom deciding. A screen that takes
 // the box (a commune, a département) empties it; this one draws only in an empty box or its
-// own, and again once that screen is gone (main.ts, at each change of route).
+// own, and again once that screen is gone (main.ts, at each change of route). A phone's map has no
+// box: a second one heads its filters (filtres.ts).
 import type { Map as MlMap } from "maplibre-gl";
 import { type FilterView, filtersOf, type Skin } from "../../filters.ts";
 import { communesDrawn } from "../../handover.ts";
@@ -143,12 +144,20 @@ export class MapLegend implements Skin {
     private body: () => HTMLElement,
     private show: (title: string) => void,
     private breaks: readonly number[],
+    /** The box over the map; false: the same said again at the head of a phone's filters. */
+    over = true,
   ) {
-    onHover(() => this.update());
-    onOpen(() => this.update());
-    onBeyond(() => this.update());
-    onFrance(() => this.update());
-    bare = this;
+    const again = () => this.update();
+    this.offs = [onHover(again), onOpen(again), onBeyond(again), onFrance(again)];
+    if (over) bare = this;
+  }
+
+  private offs: (() => void)[];
+  /** The screen it was drawn in is gone. */
+  gone(): void {
+    for (const off of this.offs) off();
+    this.drawn?.m.unmount();
+    this.drawn = null;
   }
 
   get root(): Element | null {

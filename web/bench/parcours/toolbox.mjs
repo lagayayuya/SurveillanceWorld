@@ -388,10 +388,7 @@ export class Person {
    * apiserver.py): her name there typed, « Autoriser », and back on the site. */
   async signInOsm(name) {
     this.j.step(`sign in with OpenStreetMap as ${name}`);
-    if (this.phone) {
-      await this.press(go("shell.menu"));
-      await this.press(go("shell.menu.account"));
-    } else await this.press(go("shell.account"));
+    await this.press(go("shell.account"));
     await this.see(go("connexion.osm"));
     await this.healthy("on the sign-in");
     await this.press(go("connexion.osm"));

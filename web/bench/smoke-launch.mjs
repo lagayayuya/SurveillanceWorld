@@ -183,13 +183,11 @@ const offered = async (page) => {
   return seen;
 };
 
-/** The shell's account (wide: its button, phone: « ⋯ » then its entry): the route it opens,
+/** The shell's account (the bar's button): the route it opens,
  * null when it opens nothing (contributions closed: no account at all). */
 async function accountRoute(page) {
-  if (phone) {
-    await page.locator("[data-go='shell.menu']").tap();
-    await page.locator("[data-go='shell.menu.account']").tap();
-  } else await page.locator("[data-go='shell.account']").click();
+  const button = page.locator("[data-go='shell.account']");
+  await (phone ? button.tap() : button.click());
   await page.waitForTimeout(700);
   return page.evaluate(() => window.__go.current());
 }
@@ -426,9 +424,9 @@ try {
     // drawing by its name asks for the new one. And /favicon.ico, asked for without being named.
     const reviewPage = await (await fetch(`${APP}revue.html`)).text();
     const named = [html, reviewPage].flatMap((page) =>
-      [...page.matchAll(/<link rel="(?:icon|apple-touch-icon|manifest)" href="([^"]+)"/g)].map(
-        (m) => m[1],
-      ),
+      [
+        ...page.matchAll(/(?:<link rel="(?:icon|apple-touch-icon)" href|data-manifest)="([^"]+)"/g),
+      ].map((m) => m[1]),
     );
     const stale = [];
     for (const href of [...named, ...(app?.icons ?? []).map((i) => i.src)]) {
@@ -600,10 +598,10 @@ try {
     await page.waitForSelector("[data-go='pages.section']");
     const c = await legal(page);
     check(
-      "a publisher given: « Éditeur » in the mentions légales, « Responsable du traitement » in the privacy page",
+      "a publisher given: « Éditeur » in the mentions légales, « Qui est responsable » in « Vos données »",
       m.headings[0] === "Éditeur" &&
         m.text.includes("Jo Exemple, 1 rue de l'Exemple") &&
-        c.headings[0] === "Responsable du traitement" &&
+        c.headings.includes("Qui est responsable") &&
         c.text.includes("Jo Exemple"),
       JSON.stringify([m.headings, c.headings]),
     );
@@ -618,7 +616,12 @@ try {
     const l = await legal(page);
     check(
       `closed: « ${l.name} » without a word of an account, the contact address kept`,
-      !/compte|pseudonyme|cookie|classement|session/i.test(l.text.replace(l.name, "")) && l.mailto,
+      // « le site compte » and « pas de compte » are said in every state.
+      !/compte|pseudonyme|cookie|classement|session/i.test(
+        l.text
+          .replace(l.name, "")
+          .replace(/[Ll]e site compte|Il compte|(demande pas de|sans) compte/g, ""),
+      ) && l.mailto,
       JSON.stringify(l.headings),
     );
     await context.close();

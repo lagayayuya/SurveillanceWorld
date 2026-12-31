@@ -49,7 +49,7 @@ test("every kind, answer and status the database holds has its words", () => {
   assert.ok(KINDS.includes("name") && KINDS.length >= 11, String(KINDS));
   assert.ok(STATUSES.includes("undone") && STATUSES.length >= 9, String(STATUSES));
   assert.deepEqual(ANSWERS.get("tilt"), ["horizon", "slight", "steep", "unknown"]);
-  assert.equal(Object.keys(SHAPE_KINDS).length, 5);
+  assert.equal(Object.keys(SHAPE_KINDS).length, 6);
   for (const kind of KINDS) {
     t(`part.mine.kind.${kind}`);
     const answers = kind === "name" ? ["Douanier Zélé"] : (ANSWERS.get(kind) ?? []);

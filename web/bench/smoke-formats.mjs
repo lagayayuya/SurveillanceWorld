@@ -646,6 +646,7 @@ try {
           if (go("shell.mode")?.checkVisibility()) return go("shell.mode").click();
           go("shell.menu").click();
           go("shell.menu.theme").click();
+          go("shell.menu").click();
         });
         await page.waitForFunction(() => document.documentElement.dataset.mode === "dark");
         await idle(page);

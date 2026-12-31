@@ -103,7 +103,7 @@ async function visit(
             uuid: `5eed${String(i).padStart(4, "0")}-0000-4000-8000-000000000000`,
             n: i,
             tries: 0,
-            body: { kind: "verify", camera: "n998633844", answer: "present" },
+            body: { kind: "verify", camera: `n${998633844 + i}`, answer: "present" },
           });
       };
       req.onsuccess = () => req.result.close();
@@ -295,7 +295,7 @@ try {
     await far.context.close();
   }
 
-  // --- the narrowest phones, a send waiting: its counter beside the « légende » button --------
+  // --- the narrowest phones, a send waiting: its counter over the map's two buttons -----------
   if (device === "phone")
     for (const [width, waiting] of [
       [320, 1],
@@ -308,15 +308,8 @@ try {
         waiting,
       });
       await page.waitForFunction(() => document.getElementById("queue-count")?.hidden === false);
-      await page.waitForFunction(
-        (h) => document.querySelector(h)?.dataset.fold === "closed",
-        hook("shell.legend"),
-      );
       const seen = await page.evaluate(() => {
-        const buttons = [
-          ...document.querySelectorAll(".madd > button:not([hidden])"),
-          document.querySelector("[data-go='shell.legend-fold']"),
-        ];
+        const buttons = [...document.querySelectorAll(".madd > button:not([hidden])")];
         return buttons.map((b) => {
           const r = b.getBoundingClientRect();
           const y = r.top + r.height / 2;
@@ -332,14 +325,15 @@ try {
       });
       check(
         `${width} px, ${waiting} waiting to be sent: no button of the map over another`,
-        seen.some((b) => /attente/i.test(b.text)) &&
+        seen.length === 3 &&
+          seen.some((b) => b.text.startsWith(`${waiting} `) && /à publier/i.test(b.text)) &&
           seen.every((b) => !b.covered && b.at[0] >= 0 && b.at[2] <= width),
         JSON.stringify(seen),
       );
       await context.close();
     }
 
-  // --- the map's foot: the credit, the legend -------------------------------------------------
+  // --- the map's foot: the credit, the legend (a wide screen's: a phone's is in its filters) ---
   const foot = () => {
     const at = (n) => document.querySelector(`[data-go='${n}']`).getBoundingClientRect();
     const [attr, legend, madd, panel] = [
@@ -358,6 +352,7 @@ try {
       line: Math.round(attr.height),
       map: Math.round(attr.width),
       fold: document.querySelector("[data-go='shell.legend']").dataset.fold ?? null,
+      shown: legend.width > 0,
       ground: ground.backgroundColor,
       over: !(
         madd.width === 0 ||
@@ -368,7 +363,6 @@ try {
       ),
       inside:
         legend.left >= 0 && legend.right <= Math.max(attr.right, 0) && legend.bottom <= attr.top,
-      below: legend.top >= attr.bottom && legend.bottom <= innerHeight,
       title: middle("[data-go='shell.legend'] .fh > span:first-child"),
       button: middle("[data-go='shell.legend-fold']"),
       panel: Math.round(panel.width),
@@ -394,28 +388,26 @@ try {
       f.line <= 30 &&
         /OpenStreetMap, ODbL/.test(f.credit) &&
         !f.over &&
-        f.inside &&
-        (device === "phone" || f.panel <= w * 0.5 + 1) &&
-        f.fold === (w === 1440 ? null : "closed"),
+        (device === "phone"
+          ? !f.shown
+          : f.inside && f.panel <= w * 0.5 + 1 && f.fold === (w === 1440 ? null : "closed")),
       JSON.stringify(f),
     );
-    if (f.fold) await page.locator(hook("shell.legend-fold")).click();
+    if (f.shown && f.fold) await page.locator(hook("shell.legend-fold")).click();
     const open = await page.evaluate(foot);
-    // On a phone's half sheet it hangs below the map, which it hid for the most part (2026-12-22).
-    check(
-      `${w} × ${h}: the legend's box on an opaque ground, ${device === "phone" ? "below the map, on the screen" : "inside the map"}`,
-      /^rgb\(/.test(open.ground) &&
-        (device === "phone" ? open.below : open.inside) &&
-        open.fold === (w === 1440 ? null : "open"),
-      JSON.stringify(open),
-    );
-    if (open.fold)
+    if (device !== "phone")
+      check(
+        `${w} × ${h}: the legend's box on an opaque ground, inside the map`,
+        /^rgb\(/.test(open.ground) && open.inside && open.fold === (w === 1440 ? null : "open"),
+        JSON.stringify(open),
+      );
+    if (open.shown && open.fold)
       check(
         `${w} × ${h}: the legend unfolded, « [−] » on its title's middle line`,
         Math.abs(open.title - open.button) <= 1,
         `${open.title} ${open.button}`,
       );
-    if (open.fold) await page.locator(hook("shell.legend-fold")).click();
+    if (open.shown && open.fold) await page.locator(hook("shell.legend-fold")).click();
     await page.locator(`${hook("shell.credit-more")} summary`).click();
     const said = await page.locator(`${hook("shell.credit-more")} > div`);
     const box = await said.boundingBox();
@@ -728,13 +720,12 @@ try {
     );
     await context.close();
   }
-  {
+  if (device === "wide") {
     // The legend says what is drawn: an open département shows its communes at every zoom, under a
     // filter too (it said « ses rues… touchez-le », the départements' sentence, below z8).
     const { context, page } = await visit(`?dep=${DEP}&qui=pub&mode=clair`, "clair");
     await page.waitForSelector(hook("area.name"));
     await still(page);
-    if (device === "phone") await page.locator(hook("shell.legend-fold")).click();
     const said = () =>
       page.evaluate(async () => {
         const m = window.__map;
@@ -750,14 +741,13 @@ try {
     );
     await context.close();
   }
-  {
+  if (device === "wide") {
     // « publiques » alone keeps the areas' colours: over an open commune the legend says its own
     // class, not « une commune pour l’ouvrir ».
     const { context, page } = await visit("?insee=92026&qui=pub&mode=clair", "clair");
     await page.waitForSelector(hook("area.name"));
     await still(page);
     await page.evaluate(() => window.__map.jumpTo({ zoom: 10.5 }));
-    if (device === "phone") await page.locator(hook("shell.legend-fold")).click();
     const over = await page
       .waitForSelector(hook("map.legend-open"), { timeout: 5000 })
       .then((e) => e.textContent())
@@ -770,14 +760,12 @@ try {
     );
     await context.close();
   }
-  {
+  if (device === "wide") {
     // A long name there is read whole, on two lines if need be, and its accents with it.
     const { context, page } = await visit("?insee=92035&qui=pub&mode=clair", "clair");
     await page.waitForSelector(hook("area.name"));
     await still(page);
     await page.evaluate(() => window.__map.easeTo({ zoom: 10.5, duration: 200 }));
-    if (device === "phone") await page.setViewportSize({ width: 320, height: 568 });
-    if (device === "phone") await page.locator(hook("shell.legend-fold")).click();
     const said = `:is(${hook("map.legend-open")}, ${hook("map.legend-over")})`;
     await page.waitForSelector(said, { timeout: 5000 });
     const whole = await page.evaluate((sel) => {

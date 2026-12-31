@@ -51,7 +51,8 @@ bots:
 # Where a visit comes from (`from:…`, 2026-12-28): the page reads document.referrer and
 # says one word. A host of `sources` (its subdomains with it) by its name; a host of
 # `search_engines` (« google.* »: google.fr, google.com…) as `search`; no referrer (an
-# address typed, a private link) as `direct`; anything else as `other`: the name of an
+# address typed, a private link) as `direct`; one of `assistants`, by the page before or by the
+# mark it writes in its links (`utm_source`), as `assistant`; anything else as `other`: the name of an
 # unlisted site never leaves the device. The page carries its own copy of both lists
 # (web/src/hit.ts; tests/test_stats.py checks they agree, and that the privacy page names
 # every source). Lower case. [TO ADJUST]
@@ -64,6 +65,13 @@ sources:
   - "linkedin.com"
   - "openstreetmap.org"
   - "github.com"
+assistants:
+  - "chatgpt.com"
+  - "claude.ai"
+  - "perplexity.ai"
+  - "gemini.google.com"
+  - "copilot.microsoft.com"
+  - "chat.mistral.ai"
 search_engines:
   - "google.*"
   - "bing.com"

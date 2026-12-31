@@ -44,6 +44,7 @@ import { MapLegend } from "./go/filtres/legende";
 import { pressedCount } from "./go/filtres/model";
 import { handTilts, steadyPinch } from "./go/flat";
 import { watchFrance } from "./go/france";
+import { iconToMap } from "./go/horsligne/icon";
 import type { LegacyCtx, LegacyHooks } from "./go/legacy/hooks";
 import { scopeLegacy } from "./go/legacy/scope";
 import { attachLive } from "./go/livelayers";
@@ -131,6 +132,7 @@ import {
 } from "./url";
 
 const base = window.location.origin;
+iconToMap();
 // What this device keeps, and whether there is a network (offline/): before any request.
 offline.watchNet();
 callsWithout(offline.api);
@@ -513,6 +515,7 @@ const credit = {
 };
 /** The filters' choices pressed, the bar's « filtres · n » (go/filtres/model.ts). */
 let filtersPressed = 0;
+let estimateSaid = -1;
 const filtersCount = () => filtersPressed;
 // Surveillance Go's shell (go/shell.ts): the top bar, the map's controls and attribution, the
 // legend's frame, the hosts of the screens.
@@ -531,8 +534,12 @@ const shell = new Shell(
   {
     home: () => void router.go({}),
     search: () => void router.go({ q: "" }),
-    filters: () =>
-      void (router.route?.name === "filtres" ? router.close() : router.go({ filtres: "" })),
+    // From a page, the map first: it is what the filters, once closed, give back.
+    filters: async () => {
+      if (router.route?.name === "filtres") return void router.close();
+      if (shell.isOpen("page")) await router.go({});
+      void router.go({ filtres: "" });
+    },
     about: () => void router.go({ projet: "" }),
     account: () => {
       if (account) void router.go({ compte: "" });
@@ -567,6 +574,7 @@ const shell = new Shell(
     searchReady: true,
     filtersOpen: router.route?.name === "filtres",
     filtersCount: filtersCount(),
+    accountOpen: router.route?.name.startsWith("compte") ?? false,
     offline: offline.offline()
       ? {
           waiting: waitingToLeave,
@@ -621,8 +629,10 @@ onHandover(() => mapLegend.draw());
 panel.addSkin({
   render: (v) => {
     const n = pressedCount(v);
-    if (n === filtersPressed) return;
+    // Standard / Prudent is chosen in a phone's filters too: the box over the map follows.
+    if (n === filtersPressed && panel.estimate === estimateSaid) return;
     filtersPressed = n;
+    estimateSaid = panel.estimate;
     shell.update();
   },
 });
@@ -761,7 +771,9 @@ map.once("load", () => {
       hideSheet("add");
       void router.go({ ajouter: "" });
     },
-    // Signed out, a contribution opens the sign-in window (go/connexion/).
+    // What a visitor has sent waits on the device: the window that publishes it.
+    publish: account ? (cam) => void router.go({ compte: "connexion", cam }) : undefined,
+    // Signed out, an opinion and a session ended open the sign-in window (go/connexion/).
     login: account
       ? (then) => {
           if (session().state === "signed") then();
@@ -1464,11 +1476,12 @@ map.on("mouseleave", FOCUS_MARKER_RING, () => {
 // known, the map loading or not (go/connexion/land.ts; the parameters are already gone from
 // the address); then the account's screen, or the window's pseudonym or line.
 // Written in place, not opened: the router's first apply (below) mounts it, once.
-if (account && landingNow()) router.note({ compte: "connexion", cam: null });
+// `?cam=` stays: the camera it was opened to publish.
+if (account && landingNow()) router.note({ compte: "connexion" });
 void land()?.then((l) => {
   if (l.to === "account") void router.go({ compte: "" }, { replace: true });
   else if (l.to !== "nothing" && router.route?.name !== "connexion")
-    void router.go({ compte: "connexion" }, { replace: true });
+    void router.go({ compte: "connexion" }, { replace: true, keep: true });
 });
 // The sheet shows the chosen estimate and the camera's reaches read from its bands.
 // The legend and the framing speak of the chosen estimate: the screens told, the focused

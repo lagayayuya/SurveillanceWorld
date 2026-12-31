@@ -1798,6 +1798,11 @@ try {
   for (const device of ["wide", "phone"]) {
     const p = await open(browsers, device, "clair", "rev");
     await p.page.waitForSelector(hook("suivi.state"));
+    // « chargement… » is said there first.
+    await p.page.waitForFunction(
+      (s) => !document.querySelector(s)?.textContent.includes("chargement"),
+      `${hook("suivi.list")} ${hook("suivi.state")}`,
+    );
     const none = await text(p.page, `${hook("suivi.list")} ${hook("suivi.state")}`);
     const v = await axe(p.page);
     done(

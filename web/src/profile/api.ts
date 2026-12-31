@@ -104,7 +104,7 @@ export const deleteAccount = (confirm: DeleteProof) =>
   call<{ key: KeyOptions } | null>("POST", "/api/me/delete", confirm);
 
 /** The file « Télécharger mes données » saves (the API's Content-Disposition). */
-export const EXPORT_FILE = "surveillance-world-mes-donnees.json";
+export const EXPORT_FILE = "surveillance-go-mes-donnees.json";
 
 /** GET /api/me/export: the account, its contributions, its points and its sessions as the
  * server wrote them (a JSON attachment), kept as bytes rather than read through call(); 401

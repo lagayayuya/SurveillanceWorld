@@ -325,6 +325,6 @@ def test_export_is_the_person_s_own(client, people, pg_dsn, near_wall, build_id)
     own = client.get("/api/me/export", headers=headers("acc-b"))
     r = call(client, "/api/review/account/export", {"id": people["acc-b"]})
     assert r.status_code == 200 and r.headers["cache-control"] == "no-store"
-    assert 'filename="surveillance-world-donnees-acc-b.json"' in r.headers["content-disposition"]
+    assert 'filename="surveillance-go-donnees-acc-b.json"' in r.headers["content-disposition"]
     assert r.json() == own.json()
     assert lines(pg_dsn) == [("rev", "export_account", "acc-b", None, None)]

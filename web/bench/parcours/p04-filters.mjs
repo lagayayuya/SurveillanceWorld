@@ -88,14 +88,14 @@ async function counts(person, cameras, what) {
   );
 }
 
-/** The bar says how many filters are on (0: nothing), on a phone on its « ⋯ ». */
+/** The bar's « filtres » says how many are on (0: nothing), on a phone in a badge. */
 async function bar(person, n, what) {
-  const holder = person.phone ? go("shell.menu") : go("shell.filters");
+  const holder = go("shell.filters");
   const pattern = n
     ? new RegExp(person.phone ? `\\b${n}\\b` : `filtres · ${n}`, "i")
     : person.phone
       ? /^\D*$/
-      : /^\s*filtres\s*$/i;
+      : /^\s*filtres(?! ·)/i;
   await person.reads(holder, pattern, person.patience / 3);
   const said = await person.text(holder);
   person.j.ok(
@@ -106,10 +106,7 @@ async function bar(person, n, what) {
 }
 
 async function openFilters(person) {
-  if (person.phone) {
-    await person.press(go("shell.menu"));
-    await person.press(go("shell.menu.filters"));
-  } else await person.press(go("shell.filters"));
+  await person.press(go("shell.filters"));
   await person.see(go("filters"));
   await person.until(() => document.querySelector("[data-go='filters.count'] b") !== null);
   await person.atRest();

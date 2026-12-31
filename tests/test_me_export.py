@@ -66,7 +66,7 @@ def test_signed_out_it_is_refused(client):
 def test_an_attachment_of_json(client, people):
     r = export(client, "exa")
     assert r.headers["content-disposition"] == (
-        'attachment; filename="surveillance-world-mes-donnees.json"'
+        'attachment; filename="surveillance-go-mes-donnees.json"'
     )
     assert r.headers["content-type"].startswith("application/json")
     assert r.headers["cache-control"] == "no-store"

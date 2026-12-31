@@ -519,15 +519,15 @@ class HitIn(BaseModel):
 
 @app.post("/api/hit", status_code=204)
 def site_hit(body: HitIn, request: Request) -> Response:
-    """The site's counters (migrations 021 and 036): the page says the map was loaded once
-    visible (`map`, with what loaded it and where from), the welcome shown (`welcome`), a
-    camera's sheet or a département's panel opened (`sheet`, `dep`), or « + ajouter »
-    pressed (`add`); `signin` is the API's own (open_session), refused here. Anonymous (no
-    session read), never closed, behind the Origin and JSON guard as every write. One more
-    on each counter, by the hour for `map` and `welcome`, by the Paris day for the others,
-    unless the User-Agent names a robot (rules/stats.yaml bots: read here, never kept nor
-    logged) or the counter reached its cap. Always 204, soon: the page learns nothing and
-    waits for nothing."""
+    """The site's counters (migrations 021, 036 and 041): the page says the map was loaded once
+    visible (`map`, with what loaded it and where from), the welcome shown (`welcome`), a camera's
+    sheet or a département's panel opened (`sheet`, `dep`), « + ajouter » pressed (`add`) or «
+    envoyer » without an account (`send`); `signin` is the API's own (open_session), refused here.
+    Anonymous (no session read), never closed, behind the Origin and JSON guard as every write. One
+    more on each counter, by the hour for `map` and `welcome`, by the Paris day for the others,
+    unless the User-Agent names a robot (rules/stats.yaml bots: read here, never kept nor logged)
+    or the counter reached its cap. Always 204, soon: the page learns nothing and waits for
+    nothing."""
     conf = stats.rules()
     if not stats.is_bot(request.headers.get("user-agent"), conf):
         counters = stats.page_counters(body.event, body.device, body.source, body.dep, conf)
@@ -2359,7 +2359,7 @@ async def delete_me(body: DeleteIn, request: Request, who: Annotated[Account, De
     return response
 
 
-EXPORT_FILE = "surveillance-world-mes-donnees.json"
+EXPORT_FILE = "surveillance-go-mes-donnees.json"
 # What a contribution holds of the person's send, for « Télécharger mes données »: never who
 # decided on it. Its payload without the fields the server drew (bands, old_bands).
 EXPORT_SQL = """
@@ -2633,7 +2633,7 @@ def go(url: str) -> RedirectResponse:
 
 
 def set_signup_cookie(response: Response, key: str) -> None:
-    """The waiting sign-up's key, 10 minutes. SameSite=Lax, not Strict: it is set on the
+    """The waiting sign-up's key, an hour. SameSite=Lax, not Strict: it is set on the
     callback, the end of a navigation that came from openstreetmap.org, and must reach GET
     and POST /api/osm/signup, which our own page sends once it has loaded; Lax reaches
     them as Strict would, and is also kept by a browser that counts the first requests of
@@ -2648,7 +2648,7 @@ def set_signup_cookie(response: Response, key: str) -> None:
 
 
 def set_flow_cookie(response: Response, secret: str) -> None:
-    """The browser that starts a sign-in or a link keeps its flow's secret, 10 minutes.
+    """The browser that starts a sign-in or a link keeps its flow's secret, an hour.
     SameSite=Lax: it must come back on the top-level navigation from openstreetmap.org to
     the callback (Lax is sent on a cross-site top-level GET; Strict is not)."""
     response.set_cookie(
@@ -4123,7 +4123,7 @@ def review_account_export(id: Annotated[str, Query(max_length=36)],  # noqa: A00
         whose = Account(*row)
         data = export_data(conn, whose)
         journal(conn, who, "export_account", account=whose.id, name=whose.pseudonym)
-    return export_response(data, f"surveillance-world-donnees-{whose.pseudonym}.json")
+    return export_response(data, f"surveillance-go-donnees-{whose.pseudonym}.json")
 
 
 # --- hidden cameras, for administrators (lot 2 « Retraits ») -------------------------------

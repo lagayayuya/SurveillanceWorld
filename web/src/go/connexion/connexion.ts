@@ -10,8 +10,12 @@
 // POST /api/me/settings). The other returns land here with their line when signed out. The
 // password form (?compte=motdepasse, an address nothing links to: the team's and the test
 // accounts) is the same window. Signed in, this address opens the account.
+// With a visitor's sends waiting here (publier.ts), it is the window that publishes them (G-Publier,
+// G-Bienvenue): their camera shown, « plus tard » back to it; a first sign-in publishes what it has
+// been shown by « publier ma caméra » alone, an account that exists by the sign-in itself.
 
 import {
+  cameraAddress,
   comeBackTo,
   forgetSync,
   loginHref,
@@ -25,10 +29,13 @@ import { loadSession, login } from "../../account/session";
 import { siteConfig } from "../../config";
 import { DEBUG } from "../../debug";
 import { t } from "../../i18n";
+import type { Kind } from "../../icons.ts";
 import { CONTACT } from "../../legal/contact";
 import { endFirstLoad } from "../../loading";
+import { Queue } from "../../participate/queue.ts";
 import { elsewhere, type Handler, mount as mountView, type Rich, View } from "../dc.ts";
 import type { Params } from "../router.ts";
+import { stickerSvg } from "../stickers.ts";
 import type { Ctx, Mounted } from "../views.ts";
 import template from "./connexion.html?raw";
 import {
@@ -42,6 +49,7 @@ import {
   takePassword,
 } from "./land.ts";
 import { another } from "./landing.ts";
+import { type Pending, pendings, staysKey } from "./publier.ts";
 import "./connexion.css";
 
 /** The privacy page (legal/pages.ts), « vos données → ». */
@@ -72,6 +80,8 @@ type State = {
   typed: string;
   user: string;
   secret: string;
+  /** What waits on the device for somebody to publish it. */
+  cams: Pending[];
 };
 
 class Connexion extends View<Props, State> {
@@ -90,6 +100,7 @@ class Connexion extends View<Props, State> {
       typed: "",
       user: "",
       secret: "",
+      cams: [],
     };
   }
 
@@ -104,8 +115,10 @@ class Connexion extends View<Props, State> {
       };
     const close: Handler = (e) => {
       e.preventDefault();
-      void ctx.close();
+      void ctx.close(this.under);
     };
+    // The window that publishes: a camera's own, or whatever waits here.
+    const { cams } = s;
     const n = s.notice;
     const [before, after] = t("legal.accept", { conditions: "{conditions}" }).split("{conditions}");
     const accept: Rich = [
@@ -117,11 +130,9 @@ class Connexion extends View<Props, State> {
       t: {
         close: t("go.connexion.close"),
         waiting: t("loading.said.account"),
-        osm: t("go.connexion.osm"),
         test: t("account.osm_test"),
         contact: t("account.contact"),
-        without: t("go.connexion.without"),
-        kept: t("go.connexion.kept"),
+        leave: t("go.publier.later"),
         data: t("go.connexion.data"),
         pseudonym: t("go.connexion.pseudonym"),
         another: t("go.connexion.another"),
@@ -130,7 +141,6 @@ class Connexion extends View<Props, State> {
         privateSub: t("go.connexion.private_sub"),
         public: t("go.connexion.public"),
         publicSub: t("go.connexion.public_sub"),
-        go: t("go.connexion.go"),
         later: t("go.connexion.later"),
         user: t("account.form.pseudonym"),
         secret: t("account.form.password"),
@@ -138,7 +148,33 @@ class Connexion extends View<Props, State> {
         forgot: t("account.form.forgot"),
       },
       step: s.step,
-      title: t(s.step === "pseudo" ? "go.connexion.welcome" : "go.connexion.title"),
+      title: t(
+        s.step === "pseudo"
+          ? "go.connexion.welcome"
+          : !cams.length || s.step === "password"
+            ? "go.connexion.title"
+            : cams.some((c) => c.add)
+              ? "go.publier.title.add"
+              : "go.publier.title.edit",
+      ),
+      cams:
+        s.step === "password" || s.step === "waiting"
+          ? []
+          : cams.map((c) => ({ ...c, points: c.points ? `+${c.points}` : null })),
+      osmWords: t(cams.length ? "go.publier.osm" : "go.connexion.osm"),
+      without: t(cams.length ? "go.publier.later" : "go.connexion.without"),
+      kept: t(cams.length ? "go.publier.only" : "go.connexion.kept"),
+      stays: cams.length ? t(staysKey()) : null,
+      goWords: t(
+        !cams.length
+          ? "go.connexion.go"
+          : cams.length > 1
+            ? "go.publier.mine.all"
+            : cams[0].add
+              ? "go.publier.mine.add"
+              : "go.publier.mine.edit",
+      ),
+      later: () => void this.sendPseudo(false),
       // The first sign-in is the end of a way in: no ✕ on its board.
       closable: s.step !== "pseudo",
       busy: s.busy,
@@ -159,14 +195,16 @@ class Connexion extends View<Props, State> {
         !s.osm
           ? "account.lead"
           : siteConfig().signups
-            ? "go.connexion.lead"
+            ? cams.length
+              ? "go.publier.lead"
+              : "go.connexion.lead"
             : "account.osm_lead_closed",
       ),
       osm: s.osm,
       test: s.osm && osmTestServer(),
       contact: !s.osm,
       contactHref: mailto("ask"),
-      osmHref: loginHref(),
+      osmHref: this.keyHref(),
       leave: (e: Parameters<Handler>[0]) => this.leave(e),
       homeHref: ctx.href({}),
       close,
@@ -200,6 +238,31 @@ class Connexion extends View<Props, State> {
     };
   }
 
+  /** The camera this window was opened for: what ✕ and « plus tard » come back to. */
+  camera: string | null = null;
+  private get under(): Record<string, string> {
+    return this.camera ? { cam: this.camera } : {};
+  }
+
+  /** The key's address: back to the camera to publish, or to the page as it is. */
+  private keyHref(): string {
+    const back = this.camera ?? this.state.cams[0]?.camera;
+    if (!back || !this.state.cams.length) return loginHref();
+    const at = new URL(cameraAddress(back), window.location.href);
+    at.searchParams.delete("compte");
+    return loginHref(at.pathname + at.search + at.hash);
+  }
+
+  /** The stickers of the cameras shown, drawn once their boxes are there. */
+  componentDidUpdate(): void {
+    for (const slot of this.props.root.querySelectorAll<HTMLElement>("[data-sticker]")) {
+      const kind = slot.dataset.sticker ?? "";
+      if (slot.dataset.drawn === kind) continue;
+      slot.dataset.drawn = kind;
+      slot.replaceChildren(stickerSvg(kind as Kind, { size: Number(slot.dataset.size) }));
+    }
+  }
+
   private el<T extends HTMLElement>(hook: string): T | null {
     return this.props.root.querySelector<T>(`[data-go='${hook}']`);
   }
@@ -209,7 +272,7 @@ class Connexion extends View<Props, State> {
    * through OpenStreetMap's redirects). Not for a new tab or window. */
   private leave(e: Parameters<Handler>[0]): void {
     const a = e.currentTarget as HTMLAnchorElement;
-    a.href = loginHref();
+    a.href = this.keyHref();
     const m = e.nativeEvent as MouseEvent;
     if (m.button !== 0 || m.ctrlKey || m.metaKey || m.shiftKey || m.altKey) return;
     e.preventDefault();
@@ -236,6 +299,7 @@ class Connexion extends View<Props, State> {
   /** Where to start: a return still read (« Chargement »), a first sign-in's pseudonym, the
    * password form, or the sign-in with its line. */
   async start(params: Params): Promise<void> {
+    this.camera = params.compte === "connexion" ? (params.cam ?? null) : null;
     const reading = landing();
     if (reading) {
       endFirstLoad();
@@ -246,9 +310,10 @@ class Connexion extends View<Props, State> {
     if (!this.live) return;
     const p = pendingPseudonym();
     if (p) {
-      const read = await p.read;
+      const [read, cams] = await Promise.all([p.read, pendings()]);
       if (!this.live) return;
       if (read.ok) {
+        this.setState({ cams });
         this.showPseudo(read, p.typed, p.public);
         return;
       }
@@ -273,9 +338,11 @@ class Connexion extends View<Props, State> {
   live = true;
 
   private async showSignin(notice: Notice | null): Promise<void> {
-    const status = await osmStatus();
+    const [status, all] = await Promise.all([osmStatus(), pendings()]);
     if (!this.live) return;
-    this.setState({ step: "signin", osm: status.login, notice, busy: false });
+    const own = all.filter((c) => c.camera === this.camera);
+    const cams = this.camera ? own : all;
+    this.setState({ step: "signin", osm: status.login, notice, busy: false, cams });
     this.focus("connexion.title");
   }
 
@@ -296,8 +363,10 @@ class Connexion extends View<Props, State> {
 
   /** « c'est parti »: the account made and signed in (POST /api/osm/signup), then public if
    * so chosen (POST /api/me/settings; refused or offline, it stays private, the default),
-   * then the account's page. */
-  async sendPseudo(): Promise<void> {
+   * then the account's page, or the camera it publishes. `publish`: what waits here and is shown
+   * is its own; else it stays on the device, for somebody to publish from its sheet. Set aside
+   * before the account exists, whatever becomes of this page nothing leaves unsaid. */
+  async sendPseudo(publish = true): Promise<void> {
     if (this.state.busy) return;
     const input = this.el<HTMLInputElement>("connexion.pseudonym");
     if (!input) return;
@@ -308,7 +377,15 @@ class Connexion extends View<Props, State> {
       return;
     }
     this.setState({ busy: true });
+    const { cams } = this.state;
+    const aside = await Queue.leaveAside().catch((): string[] => []);
     const result = await sendSignup(value);
+    if (result === "ok" && publish)
+      await Queue.putBack(
+        cams.flatMap((c) => c.uuids),
+        value,
+      ).catch(() => undefined);
+    else if (result !== "ok") await Queue.putBack(aside).catch(() => undefined);
     if (!this.live) return;
     this.setState({ busy: false });
     if (result === "ok") {
@@ -316,11 +393,16 @@ class Connexion extends View<Props, State> {
       endPseudonym();
       if (pub)
         await this.props.ctx
-          // Chosen under its sentence (go.connexion.public_sub): the profile may say where.
-          .call("POST", "/api/me/settings", { public: true, places_said: true })
+          // Chosen under its sentence (go.connexion.public_sub): the profile says where.
+          .call("POST", "/api/me/settings", { public: true })
           .catch(() => undefined);
       forgetSync();
       await loadSession();
+      if (publish && cams.length) {
+        const shown = cams.find((c) => c.camera === this.camera) ?? cams[0];
+        void this.props.ctx.go({ cam: shown.camera }, { replace: true });
+        return;
+      }
       sayNext({ key: "account.signup.done", params: { name: value }, warn: false, why: null });
       void this.props.ctx.go({ compte: "" }, { replace: true });
       return;
@@ -377,7 +459,8 @@ class Connexion extends View<Props, State> {
 export function mount(host: HTMLElement, params: Params, ctx: Ctx): Mounted {
   // Signed in: this address is the account's (a return already read goes there by itself).
   if (ctx.session().state === "signed" && !landing() && !pendingPseudonym()) {
-    if (!landingOnAccount()) queueMicrotask(() => void ctx.go({ compte: "" }, { replace: true }));
+    const to: Record<string, string> = params.cam ? { cam: params.cam } : { compte: "" };
+    if (!landingOnAccount()) queueMicrotask(() => void ctx.go(to, { replace: true }));
     return { unmount() {} };
   }
   ctx.host.label(t("go.connexion.title"));

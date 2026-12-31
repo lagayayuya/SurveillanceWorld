@@ -91,7 +91,7 @@ test("nowhere clear: the least covered", () => {
 });
 
 test("the lines of a send: the sheet's order, the offered ones paid with their shape, a correction said without a figure", () => {
-  const game = (lines: Record<string, number>) => ({ points: 0, lines, pending: true });
+  const game = (lines: Record<string, number>) => ({ points: 0, lines });
   // The API gives a shape's lines as Postgres orders an object's keys: by length.
   assert.deepEqual(
     linesOf(

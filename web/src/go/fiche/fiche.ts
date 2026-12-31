@@ -17,16 +17,23 @@ import { DETAIL_MIN } from "../../layers.ts";
 import { CONTACT } from "../../legal/contact.ts";
 import { ApiError, onTakenBack, takeBack, takeBackAsked } from "../../participate/api.ts";
 import { metresBetween, onSite } from "../../participate/onsite.ts";
-import { type Contribution, type Item, type Queue, today } from "../../participate/queue.ts";
+import {
+  type About,
+  type Contribution,
+  type Item,
+  type Queue,
+  type Sending,
+  today,
+} from "../../participate/queue.ts";
 import type { Refusal } from "../../participate/refusals.ts";
 import { whyAddRefused } from "../ajouter/refus.ts";
+import { askToPublish, staysKey } from "../connexion/publier.ts";
 import { placeSteps } from "../crumbs.ts";
 import { place, tables } from "../data.ts";
 import { mount as mountDc, View } from "../dc.ts";
 import { cameraName } from "../game/names.ts";
 import { communeRarity, ownerClassOfTile } from "../game/rarity.ts";
 import type { Info, Step } from "../game/rules.ts";
-import { RULES } from "../game/rules.ts";
 import { arcs } from "../gauge.ts";
 import type { LegacyCtx } from "../legacy/hooks.ts";
 import { asks } from "../modifier/draft.ts";
@@ -38,8 +45,11 @@ import { gaugeSticker, stickerSvg } from "../stickers.ts";
 import { onScreen } from "../turned.ts";
 import type { Ctx, Mounted } from "../views.ts";
 import {
+  collectSent,
+  earnedHere,
   endSentBut,
   hideSent,
+  isCollected,
   letGo,
   type SentInput,
   setSentReceiver,
@@ -66,7 +76,6 @@ import {
   historyLine,
   ICONS,
   INFOS,
-  justAnswered,
   type LineStatus,
   lineText,
   metres,
@@ -395,11 +404,13 @@ class FicheView extends View<Props, State> {
     return m ? t("go.modifier.map.moved", { street, m }) : street;
   }
 
-  /** Why what waits has not left yet; "": it is on its way. */
-  stuck(): "" | "offline" | "limit" | "login" {
+  /** Why what waits has not left yet (`publish`: nobody has said it is theirs); "": it is on its
+   * way. */
+  stuck(): "" | "offline" | "limit" | "login" | "publish" {
     const q = this.props.cmap.queue();
     const items = this.rest();
     if (!q || !items.length) return "";
+    if (items.some((i) => q.unclaimed(i))) return "publish";
     if (q.needsLogin) return "login";
     if (q.limited) return "limit";
     return q.offline || items.some((i) => i.tries > 0) ? "offline" : "";
@@ -467,7 +478,6 @@ class FicheView extends View<Props, State> {
     const q = ctx.meta.participation?.questions;
     const kind = this.kindShown();
     const pts = this.points(facts);
-    const move = s.answer?.rights?.move ?? null;
     // Contributions closed, or a build that asks no questions: nothing to answer, nothing to earn.
     const closed = !ctx.site.contributions || !q;
     const stuck = this.stuck() || this.refusedAdd();
@@ -486,7 +496,6 @@ class FicheView extends View<Props, State> {
         t,
         s.street ?? (s.looked ? null : undefined),
       );
-      const barred = info === "position" && move?.allowed === false;
       let text = read;
       if (look.value !== undefined)
         text = { value: look.value, small: look.small ?? "", no: false };
@@ -498,14 +507,12 @@ class FicheView extends View<Props, State> {
           small: t(stuck ? "go.fiche.waiting.kept" : "go.fiche.waiting.going"),
           no: false,
         };
-      else if (barred && !closed)
-        text = { ...read, small: t("go.fiche.move_missing", { n: move?.missing ?? 0 }) };
       else if (!closed && !asked && f.status === "empty")
         text = { ...read, small: t("go.fiche.after_shape") };
-      // What the reader may answer now: not a line its shape offers or does not ask, nor a move
-      // her tier does not allow, nor one she has just answered. (Nor before the camera's place
+      // What the reader may answer now: not a line its shape offers or does not ask, nor one she
+      // has just answered. (Nor before the camera's place
       // is known: a line opened then would start from nowhere.)
-      const open = !closed && asked && !barred && !wait && look.cls !== "auto";
+      const open = !closed && asked && !wait && look.cls !== "auto";
       const worth =
         (open || look.cls === "auto") && !closed && !adding ? (look.points ?? pts[info] ?? 0) : 0;
       const verb = t(`go.fiche.verb.${verbOf(info, f)}`);
@@ -552,8 +559,7 @@ class FicheView extends View<Props, State> {
     });
   }
 
-  /** The box over the lines: a send refused, or kept on the device, or its points waiting for a
-   * confirmation (G-Ajoutee); null: none. */
+  /** The box over the lines: a send refused, or kept on the device; null: none. */
   box() {
     const { cmap, id } = this.props;
     const queue = cmap.queue();
@@ -624,7 +630,23 @@ class FicheView extends View<Props, State> {
     }
     const stuck = this.stuck();
     const lines = Object.keys(this.waitingLines()).length;
-    if (queue && stuck && lines) {
+    if (queue && stuck === "publish" && lines) {
+      const add = this.addWaits() !== null;
+      return {
+        hook: "fiche.waiting",
+        role: "status",
+        title: t(add ? "go.publier.title.add" : "go.publier.title.edit"),
+        why: "",
+        note: t(staysKey()),
+        actions: [
+          ...(queue.offline
+            ? []
+            : [act("go.publier.publish", "waiting-publish", () => this.publish(queue))]),
+          act("go.fiche.pending.undo", "waiting-undo", () => void this.takeOut(queue)),
+        ],
+      };
+    }
+    if (queue && stuck && stuck !== "publish" && lines) {
       return {
         hook: "fiche.waiting",
         role: "status",
@@ -647,30 +669,49 @@ class FicheView extends View<Props, State> {
     return null;
   }
 
-  /** « +60 en attente, 7 jours au plus » and « annuler » (G-Ajoutee): her points that wait here. */
-  waitsLine() {
-    const pending = this.state.answer?.pending_points;
-    if (this.state.editing || !pending?.uuids.length) return null;
-    // « toujours là ? » just answered has its own « annuler » in the foot: not this one's.
-    const mine = pending.uuids.filter((u) => u !== this.thanked());
-    const add = this.state.answer?.added && pending.lines?.includes("position");
+  /** « +60 » and « annuler » (G-Ajoutee): what this page's sends have earned here, counted as they
+   * were sent; « annuler » takes them back, the points with them. */
+  earnedLine() {
+    const earned = earnedHere(this.props.id);
+    if (this.state.editing || !earned || !this.state.answer) return null;
+    const { uuids } = earned;
     return {
-      points: t("go.fiche.points", { n: pending.points }),
-      // Contested, only someone else's word counts them: no day is said.
-      words: pending.counts_on
-        ? t("go.fiche.pending.days", { n: RULES.pending.days })
-        : t("go.fiche.pending.waits"),
-      undoLabel: t(add ? "go.fiche.pending.undo_add" : "go.fiche.pending.undo"),
+      points: earned.points ? t("go.fiche.points", { n: earned.points }) : "",
+      undoLabel: t(earned.added ? "go.fiche.pending.undo_add" : "go.fiche.pending.undo"),
       undoWord: t("go.fiche.pending.undo"),
-      failed: mine.some((u) => this.state.kept.includes(u)) ? t("go.fiche.still.undo_failed") : "",
-      undo:
-        pending.undo && mine.length
-          ? (e: Event) => {
-              e.preventDefault();
-              void this.takeBack(mine);
-            }
-          : null,
+      failed: uuids.some((u) => this.state.kept.includes(u)) ? t("go.fiche.still.undo_failed") : "",
+      undo: (e: Event) => {
+        e.preventDefault();
+        void this.takeBack(uuids);
+      },
     };
+  }
+
+  /** « publier »: the window that does it; an account signed in since has nothing to open. */
+  publish(queue: Queue): void {
+    const { ctx, id } = this.props;
+    if (ctx.session().state === "signed") void queue.publish(id);
+    else askToPublish(ctx, id);
+  }
+
+  /** A send of the sheet's own (« toujours là ? », a deletion asked for): queued, and shown to
+   * whoever has to publish it. */
+  async leave(queue: Queue, body: Contribution): Promise<void> {
+    const { ctx, id } = this.props;
+    const alone = ctx.session().state !== "signed";
+    const send: Sending = { uuid: crypto.randomUUID(), body };
+    if (alone) {
+      const town = this.state.answer?.commune?.name;
+      const about: About = {
+        name: this.name(),
+        kind: this.kind(),
+        place: [this.state.street, town && shortPlace(town)].filter(Boolean).join(", "),
+        points: null,
+      };
+      send.about = about;
+    }
+    await queue.addAll([send]);
+    if (alone) askToPublish(ctx, id);
   }
 
   /** « annuler »: what has left undone, what has not taken out of the queue with it. */
@@ -723,8 +764,7 @@ class FicheView extends View<Props, State> {
 
   /** « demander la suppression », under the lines: the link, its two choices, or what she asked
    * and « annuler ». « elle me concerne » is a message of hers to the site's address, of which the
-   * site keeps nothing; « fausse ou en double » a request the team decides on, for any account the
-   * API allows it (rights.request_removal). None while modified, nor of an add still on its way. */
+   * site keeps nothing; « fausse ou en double » a request the team decides on. None while modified, nor of an add still on its way. */
   deletionVals() {
     const { ctx, cmap, id } = this.props;
     const s = this.state;
@@ -745,12 +785,17 @@ class FicheView extends View<Props, State> {
       this.setState({ deletion, deletionHeld: null });
     };
     const undo = act("go.fiche.pending.undo", "undo", () => void this.undelete());
+    const queue = cmap.queue();
+    const publish =
+      queue && !queue.offline && this.stuck() === "publish"
+        ? [act("go.publier.publish", "publish", () => this.publish(queue))]
+        : [];
     const say = (said: string, acts: (typeof undo)[]) => ({ ...none, said, acts });
     if (s.deletionHeld === "stuck") return say(t("go.fiche.still.undo_failed"), [undo]);
     if (this.rest().some((i) => i.body.kind === "remove")) {
       const why = this.stuck();
       return why
-        ? say(t(`go.fiche.still.kept.${why}`), [undo])
+        ? say(t(`go.fiche.still.kept.${why}`), [...publish, undo])
         : say(t("go.fiche.still.going"), []);
     }
     if (this.deletions().length) return say(t("go.fiche.delete.asked"), [undo]);
@@ -761,7 +806,6 @@ class FicheView extends View<Props, State> {
       // The camera's place, not the view she has on the map.
       link.hash = s.at ? `18/${s.at[1].toFixed(6)}/${s.at[0].toFixed(6)}` : "";
       const closed = !ctx.site.contributions || !ctx.meta.participation?.questions;
-      const allowed = s.answer?.rights?.request_removal?.allowed !== false;
       return {
         ...none,
         label,
@@ -774,7 +818,7 @@ class FicheView extends View<Props, State> {
             () => window.setTimeout(() => turn("mail", "-mail")),
             deletionMail(CONTACT, link.href, t),
           ),
-          ...(closed || !allowed
+          ...(closed
             ? []
             : [act("go.fiche.delete.wrong", "wrong", () => void this.askDeletion(cmap.queue()))]),
           close,
@@ -818,11 +862,11 @@ class FicheView extends View<Props, State> {
   }
   private async askDeletion(queue: Queue | null): Promise<void> {
     const { ctx, id } = this.props;
-    if (!queue || this.loginFirst()) return;
+    if (!queue) return;
     this.focusNext = "fiche.delete-said";
     this.setState({ deletion: null });
     // Where she stands is not asked: the team decides on the camera, not on her word.
-    await queue.add({
+    await this.leave(queue, {
       kind: "remove",
       camera: id,
       build_id: ctx.meta.build_id,
@@ -843,9 +887,6 @@ class FicheView extends View<Props, State> {
     this.setState({ deletionHeld: got === "done" ? null : got });
   }
 
-  /** The « toujours là ? » the foot thanks for (mount), or null. */
-  thanked: () => string | null = () => null;
-
   /** « annuler » of what waits on the device: the lines taken out unsent (« toujours là ? » is the
    * foot's to take back). */
   async takeOut(queue: Queue): Promise<void> {
@@ -864,12 +905,12 @@ class FicheView extends View<Props, State> {
   private resumeAdd(queue: Queue, { items }: Refusal): void {
     const { ctx, id } = this.props;
     const me = ctx.session();
-    if (me.state !== "signed") return;
-    if (!this.state.replacing && addUnderWay(me.me.pseudonym)) {
+    const who = me.state === "signed" ? me.me.pseudonym : "";
+    if (!this.state.replacing && addUnderWay(who)) {
       this.setState({ replacing: true });
       return;
     }
-    if (!takeUpAdd(me.me.pseudonym, items)) return;
+    if (!takeUpAdd(who, items)) return;
     queue.forgetRefusal(id);
     void ctx.go({ ajouter: "" }, { replace: true });
   }
@@ -881,22 +922,18 @@ class FicheView extends View<Props, State> {
     this.onUndone?.();
   }
 
-  /** The question put to this reader (the API's word, lacarte.api.asked): « toujours là ? », « vous
-   * la voyez aussi ? » (someone's points wait), or none — it was changed or seen not long ago. The
-   * API out of reach, the tiles say when OpenStreetMap last changed it. */
-  question(): "still" | "also" | null {
+  /** Whether « toujours là ? » is put (the API's word, lacarte.api.asked): not on a camera changed or
+   * seen not long ago. The API out of reach, the tiles say when OpenStreetMap last changed it. */
+  question(): boolean {
     const { answer, failed, props } = this.state;
-    if (answer) return answer.still === undefined ? "still" : answer.still;
-    return failed && props && !freshEdit(props, today()) ? "still" : null;
+    if (answer) return answer.still === undefined || answer.still === "still";
+    return failed && props !== null && !freshEdit(props, today());
   }
 
-  /** The camera she has added, as long as nobody has confirmed it (she can take it back), or one she
-   * has answered about today or whose answer is still on the device: she is not asked whether it is
-   * still there. Another day, she may well be passing by again. */
+  /** The camera whose answer is still on the device, or has just left it: whether it is still there
+   * is not asked. */
   own(): boolean {
-    if (Object.keys(this.waitingLines()).length > 0) return true;
-    const { answer } = this.state;
-    return answer !== null && justAnswered(answer, today());
+    return Object.keys(this.waitingLines()).length > 0 || earnedHere(this.props.id) !== null;
   }
 
   renderVals() {
@@ -937,8 +974,10 @@ class FicheView extends View<Props, State> {
     const origin = s.answer ? originOf(s.answer) : null;
     const me = ctx.session();
     const from = !origin
-      ? adding && me.state === "signed"
-        ? me.me.pseudonym
+      ? adding
+        ? me.state === "signed"
+          ? me.me.pseudonym
+          : t("go.fiche.origin_anonymous")
         : unread
       : origin.osm
         ? t("go.fiche.origin_osm")
@@ -979,8 +1018,8 @@ class FicheView extends View<Props, State> {
     const box = facts || s.gone ? this.box() : null;
     const lost = !facts && box?.hook === "fiche.refused" ? box : null;
     const held = facts ? this.heldBox() : null;
-    const waiting = facts && !box ? this.waitsLine() : null;
-    const noBox = { none: true, hook: null, role: null, title: "", why: "", actions: [] };
+    const earned = facts && !box ? this.earnedLine() : null;
+    const noBox = { none: true, hook: null, role: null, title: "", why: "", note: "", actions: [] };
     return {
       shown: facts !== null,
       gone: s.gone && (s.sure || s.gone !== "unknown") ? t(`go.fiche.${GONE[s.gone]}`) : "",
@@ -1027,12 +1066,11 @@ class FicheView extends View<Props, State> {
       pickMain: () => this.pick("main"),
       pickHistory: () => this.pick("history"),
       historyCount: s.answer ? t("go.fiche.tab_count", { n: history.length }) : "",
-      box: facts && box ? { ...box, none: false } : noBox,
+      box: facts && box ? { note: "", ...box, none: false } : noBox,
       lost,
-      waits: waiting !== null,
-      waiting: waiting ?? {
+      earns: earned !== null,
+      earned: earned ?? {
         points: "",
-        words: "",
         undoLabel: "",
         undoWord: "",
         failed: "",
@@ -1084,7 +1122,6 @@ class FicheView extends View<Props, State> {
   }
 
   edit(info: Info): void {
-    if (this.loginFirst()) return;
     this.withEditor((editor, sheet) => editor.open(sheet, info));
   }
 
@@ -1093,15 +1130,6 @@ class FicheView extends View<Props, State> {
   unserved: ((editor: LineEditor, sheet: FicheSheet) => boolean) | null = null;
   private withEditor(f: NonNullable<typeof this.unserved>): void {
     this.unserved = lineEditor && open && f(lineEditor, open) ? null : f;
-  }
-
-  /** Signed out: the login window, before anything is typed or said to be noted. What was sent
-   * without an account waited on the device for one, with a « merci » (2026-12-22). True when it
-   * opened; unknown (the API out of reach) goes on: the device keeps the send. */
-  loginFirst(): boolean {
-    if (this.props.ctx.session().state !== "visitor") return false;
-    void this.props.ctx.go({ compte: "connexion" });
-    return true;
   }
 
   /** Take the sends back, published on receipt or still waiting for the team (« non », a
@@ -1267,7 +1295,7 @@ class FootView extends View<FootProps, FootState> {
     const pts = facts ? v.points(facts) : {};
     const p = pts.still_there ?? 0;
     const said = this.said();
-    const also = v.question() === "also";
+    const queue = v.props.cmap.queue();
     const run = (f: () => void) => (e: Event) => {
       e.preventDefault();
       f();
@@ -1279,6 +1307,10 @@ class FootView extends View<FootProps, FootState> {
       points: p > 0 ? t("go.fiche.points", { n: p }) : "",
       yes: run(() => void this.send("present")),
       no: run(() => void this.send("not_found")),
+      publish:
+        queue && !queue.offline && this.waits() && v.stuck() === "publish"
+          ? run(() => v.publish(queue))
+          : null,
       undo: said?.act === "undo" ? run(() => void this.cancel()) : null,
       close:
         said?.act === "close"
@@ -1288,8 +1320,9 @@ class FootView extends View<FootProps, FootState> {
             })
           : null,
       t: {
-        group: t(also ? "go.fiche.still.also" : "go.fiche.still.group"),
-        title: t(also ? "go.fiche.still.also" : "go.fiche.still.title"),
+        group: t("go.fiche.still.group"),
+        title: t("go.fiche.still.title"),
+        publish: t("go.publier.publish"),
         yes: t("go.fiche.still.yes"),
         no: t("go.fiche.still.no"),
         undo: t("go.fiche.pending.undo"),
@@ -1303,7 +1336,7 @@ class FootView extends View<FootProps, FootState> {
     const { ctx, cmap, id } = v.props;
     const queue = cmap.queue();
     const at = v.state.at;
-    if (!queue || !at || this.state.busy || v.loginFirst()) return;
+    if (!queue || !at || this.state.busy) return;
     this.setState({ busy: true, took: null, late: false });
     const body: Contribution = {
       kind: "verify",
@@ -1313,7 +1346,7 @@ class FootView extends View<FootProps, FootState> {
       on_site: await onSite(at, ctx.meta.participation),
       answer,
     };
-    await queue.add(body);
+    await v.leave(queue, body);
     this.setState({ busy: false });
   }
 
@@ -1520,7 +1553,6 @@ export function mount(host: HTMLElement, params: Params, ctx: Ctx): Mounted {
   const foot = ctx.host.foot;
   const footBox = document.createElement("div");
   const fm = mountDc(footBox, FootView, { sheet: view }, footTemplate);
-  view.thanked = () => (footEl ? null : (fm.view.state.took?.uuid ?? null));
   let footEl: HTMLElement | null = null;
   // While the camera is modified the map keeps its other buttons (fiche.css: « + ajouter »).
   offs.push(() => document.body.classList.remove("go-editing"));
@@ -1532,7 +1564,7 @@ export function mount(host: HTMLElement, params: Params, ctx: Ctx): Mounted {
       view.state.at !== null &&
       view.state.answer?.removed !== true &&
       !view.state.gone &&
-      ((view.question() !== null && !view.own()) || fm.view.said() !== null);
+      ((view.question() && !view.own()) || fm.view.said() !== null);
     const el = footEl ?? footBox;
     if (foot.firstElementChild !== el || foot.childElementCount !== 1) foot.replaceChildren(el);
     foot.hidden = !(footEl || ok);
@@ -1674,6 +1706,21 @@ export function mount(host: HTMLElement, params: Params, ctx: Ctx): Mounted {
     heard = true;
     let asked = 0;
     let told: string | null = null;
+    // What a page before left on the device, leaving now: its points are played as it goes. Asked
+    // again of each piece gone: the queue may not have been read yet when the sheet opened.
+    const collectLeft = () => {
+      const left = [
+        ...[...queue.taken(id)].map(([uuid, body]) => ({ uuid, body })),
+        ...queue.waiting(id),
+      ].filter((i) => !APART.includes(i.body.kind) && !isCollected(i.uuid));
+      if (left.length)
+        collectSent(
+          queue,
+          [...new Set(left.map((i) => i.uuid))],
+          id,
+          left.some((i) => i.body.kind === "add"),
+        );
+    };
     // Once for the pieces of a send, a moment after the last.
     const read = () => {
       clearTimeout(asked);
@@ -1719,6 +1766,7 @@ export function mount(host: HTMLElement, params: Params, ctx: Ctx): Mounted {
       }),
       queue.onSent((uuid, body) => {
         if (!queue.taken(id).has(uuid)) return;
+        collectLeft();
         if (body.kind === "verify" && (body.answer === "present" || body.answer === "not_found"))
           fm.view.taken(uuid, body.answer);
         view.followQueue(queue);
@@ -1739,6 +1787,7 @@ export function mount(host: HTMLElement, params: Params, ctx: Ctx): Mounted {
       }),
     );
     follow();
+    collectLeft();
   };
   hear();
 

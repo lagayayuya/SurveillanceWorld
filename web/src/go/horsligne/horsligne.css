@@ -13,7 +13,11 @@
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 12px 16px 4px;
+  padding: 12px 16px 0;
+}
+:where(.go) .go-horsligne .lead {
+  margin: 0;
+  padding: 10px 16px 0;
 }
 :where(.go) .go-horsligne h1 {
   flex: 1;
@@ -35,14 +39,14 @@
   font: inherit;
 }
 :where(.go) .go-horsligne section {
-  padding: 0 16px;
+  margin: 20px 16px 0;
 }
 :where(.go) .go-horsligne h2 {
   display: flex;
   justify-content: space-between;
   align-items: baseline;
-  margin: 22px 0 0;
-  padding-bottom: 8px;
+  margin: 0;
+  padding-bottom: 10px;
   border-bottom: 1px solid var(--line);
   font: 400 20px / 1 var(--font-display);
   letter-spacing: 0.06em;
@@ -58,10 +62,10 @@
 }
 :where(.go) .go-horsligne .rw {
   display: grid;
-  grid-template-columns: 44px minmax(0, 1fr) auto;
+  grid-template-columns: 40px minmax(0, 1fr) auto;
   align-items: center;
   gap: 12px;
-  min-height: 60px;
+  min-height: 62px;
   border-bottom: 1px solid var(--line);
 }
 :where(.go) .go-horsligne .im {
@@ -100,11 +104,14 @@
 }
 :where(.go) .go-horsligne .pt {
   font: 400 20px / 1 var(--font-display);
-  color: var(--text-2);
+  color: var(--cam);
+}
+:where(.go) .go-horsligne .two {
+  display: flex;
 }
 :where(.go) .go-horsligne .lk {
   min-height: 44px;
-  padding: 0 0 0 12px;
+  padding: 0 6px;
   background: none;
   border: 0;
   color: var(--action);
@@ -125,7 +132,12 @@
   letter-spacing: 0.06em;
   text-transform: uppercase;
 }
+:where(.go) .go-horsligne .gk.p {
+  background: var(--action);
+  color: var(--on-action);
+}
 :where(.go) .go-horsligne .gk[aria-disabled="true"] {
+  background: var(--field);
   border-color: var(--line);
   color: var(--text-2);
 }
@@ -167,9 +179,18 @@
   outline-offset: 2px;
 }
 :where(.go) .go-horsligne .nt {
-  margin: 10px 0 0;
+  margin: 10px 16px 0;
   font-size: 12px;
   color: var(--text-2);
+}
+:where(.go) .go-horsligne .ip {
+  margin: 10px 0 0;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--text-2);
+}
+:where(.go) .go-horsligne .ip svg {
+  vertical-align: -3px;
 }
 :where(.go) .go-horsligne .nt:empty {
   display: none;
@@ -181,8 +202,8 @@
   align-items: center;
   gap: 8px 16px;
   min-height: 64px;
-  margin-top: 14px;
   padding-bottom: 9px;
+  border-top: 1px solid var(--line);
   border-bottom: 1px solid var(--line);
 }
 :where(.go) .go-horsligne .sl > div:first-child {

@@ -163,39 +163,87 @@ body:is(.adding, .moving) #go.go-shell :is(.madd, .mctl, .legb, .attr, .mlost) {
   display: none;
 }
 
-/* « ⋯ » on a phone only (the boards' desktop bar has none). */
-.go-shell .mn9 {
+/* « ⋯ » on a phone only (the boards' desktop bar has none), and what « filtres » is called there. */
+.go-shell :is(.mn9, .ib .said, .ib b) {
   display: none;
 }
-/* The filters' choices, on the one button a phone's closed panel leaves (the bar's « filtres · n »
-   is a wide screen's). */
-.go-shell .mn9 b {
-  position: absolute;
-  top: 5px;
-  right: 1px;
-  min-width: 16px;
-  padding: 0 3px;
-  background: var(--action);
-  color: var(--on-action);
-  font: 400 15px / 16px var(--font-display);
-}
 
-/* The phone's menu (« ⋯ »): no board draws it open; the kit's frame (.feed, its corners) and
-   its buttons (.bk), one per line, under the bar at the right. */
+/* The phone's menu (board G-Menu-tel .mn31): one line a place or a switch, under the bar at the
+   right. */
 .go-shell .go-menu {
-  top: calc(var(--go-bar-h) + 8px);
+  position: absolute;
+  top: calc(var(--go-bar-h) + 4px);
   right: 8px;
   z-index: 70;
-  width: min(320px, calc(100% - 16px));
-  padding: 12px;
+  width: 252px;
+  background: var(--field);
+  border: 1px solid var(--action);
 }
-.go-shell .go-menu .tl {
-  display: grid;
-  gap: 8px;
+.go-shell .go-menu ul {
+  list-style: none;
   margin: 0;
+  padding: 0;
 }
-.go-shell .go-menu .bk {
+.go-shell .go-menu li + li {
+  border-top: 1px solid var(--line);
+}
+.go-shell .go-menu :is(a, button) {
+  position: relative;
+  display: flex;
+  align-items: center;
   width: 100%;
+  min-height: 48px;
+  padding: 0 14px;
+  background: none;
+  border: 0;
+  color: var(--action);
+  font: 400 20px / 1 var(--font-display);
+  letter-spacing: 0.05em;
+  text-align: left;
+  text-decoration: none;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+.go-shell .go-menu button:has(small) {
+  min-height: 56px;
+  padding-bottom: 14px;
+}
+.go-shell .go-menu small {
+  position: absolute;
+  left: 14px;
+  top: 31px;
+  color: var(--text-2);
+  font: 400 12px / 1 var(--font-text);
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+/* A switch (board G-Menu-tel .it): full when on, its square at the right. */
+.go-shell .it {
+  position: absolute;
+  right: 14px;
+  top: 50%;
+  translate: 0 -50%;
+  width: 44px;
+  height: 24px;
+  border: 1px solid var(--action);
+}
+.go-shell .it::after {
+  content: "";
+  position: absolute;
+  left: 3px;
+  top: 3px;
+  width: 16px;
+  height: 16px;
+  background: var(--action);
+}
+.go-shell [aria-checked="true"] > .it {
+  background: var(--action);
+}
+.go-shell [aria-checked="true"] > .it::after {
+  left: auto;
+  right: 3px;
+  background: var(--on-action);
 }
 
 /* The map's vignette (G-Fiche's .map::after), over the map, under every part of the shell. */
@@ -650,9 +698,13 @@ body:is(.adding, .moving) #go.go-shell :is(.madd, .mctl, .legb, .attr, .mlost) {
 .go-shell .go-window > * {
   pointer-events: auto;
 }
+/* Its ground goes to the bottom of the screen, its content alone stands above the keyboard: iOS 26's
+   lets what is behind it through, and its edge is not where it is measured. */
 .go-shell .go-page {
   position: absolute;
-  inset: var(--go-bar-h) 0 var(--kb-cover, 0px);
+  inset: var(--go-bar-h) 0 0;
+  padding-bottom: var(--kb-cover, 0px);
+  scroll-padding-bottom: var(--kb-cover, 0px);
   z-index: 55;
   overflow: auto;
   overscroll-behavior: contain;
@@ -713,19 +765,117 @@ body:is(.adding, .moving) #go.go-shell :is(.madd, .mctl, .legb, .attr, .mlost) {
   body[data-sheet] #go.go-shell.go .madd {
     display: none;
   }
+  /* What waits to be sent, over a sheet or a page: three buttons leave the bar no room for it. A line
+     of its own under the bar, as « hors ligne » has (board G-Sansreseau-tel .bn). */
+  #go.go-shell.go:is([data-panel], [data-host~="page"]):has(.madd > #queue-count:not([hidden])) {
+    --go-bar-h: 92px;
+  }
+  #go.go-shell.go:is([data-panel], [data-host~="page"]) .madd:has(> #queue-count:not([hidden])) {
+    display: flex;
+    top: 48px;
+    right: 0;
+    bottom: auto;
+    left: 0;
+    z-index: 59;
+    height: 44px;
+    max-width: none;
+  }
+  #go.go-shell.go:is([data-panel], [data-host~="page"]) .madd > :not(#queue-count) {
+    display: none;
+  }
+  #go.go-shell.go:is([data-panel], [data-host~="page"]) .madd > #queue-count {
+    flex: 1;
+    justify-content: flex-start;
+    padding: 0 16px;
+    border-width: 0 0 1px;
+    font-size: 15px;
+  }
+  /* Both at once (a send refused, then the network gone): one under the other. */
+  #go.go-shell.go:is([data-panel], [data-host~="page"]):has(> .bn:not([hidden])):not(
+    [data-route="horsligne"]
+  ):has(.madd > #queue-count[aria-live]:not([hidden])) {
+    --go-bar-h: 136px;
+  }
+  #go.go-shell.go:is([data-panel], [data-host~="page"]):has(> .bn:not([hidden])):not(
+      [data-route="horsligne"]
+    )
+    .madd:has(> #queue-count:not([hidden])) {
+    top: 92px;
+  }
   body[data-sheet] .go-shell.go .attr {
     right: 0;
     bottom: var(--legacy-sheet-h, 0px);
   }
-  .go-shell.go .mn9 {
+  /* Three buttons of 44 px (board G-Menu-tel .b31): « filtres » and its count, the account, « ⋯ »;
+     a line under the one whose screen is open. */
+  .go-shell.go .osd3 {
+    gap: 0;
+  }
+  .go-shell.go .r3 {
+    gap: 0;
+  }
+  /* The same bar over the account's pages too (go/compte/bar.css takes it off a wide screen's). */
+  #go.go-shell.go .r3 > #fab-filters {
+    display: grid;
+  }
+  .go-shell.go .r3 > :is(#fab-filters, .mn9, [data-go="shell.account"]) {
     position: relative;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--action);
+  }
+  .go-shell.go .r3 .ib svg {
+    width: 24px;
+    height: 24px;
+    stroke: var(--action);
+    stroke-width: 1.8;
+  }
+  .go-shell.go #fab-filters circle {
+    fill: var(--bg);
+  }
+  .go-shell.go .ib .wide {
+    display: none;
+  }
+  .go-shell.go .ib .said {
+    display: block;
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .go-shell.go .ib b {
+    display: block;
+    position: absolute;
+    right: 1px;
+    top: 3px;
+    min-width: 16px;
+    height: 16px;
+    padding: 0 3px;
+    background: var(--action);
+    color: var(--on-action);
+    font: 400 15px / 16px var(--font-display);
+    text-align: center;
+  }
+  .go-shell.go .r3 > :is([aria-expanded="true"], [aria-current="true"]) {
+    box-shadow: inset 0 -3px 0 var(--action);
   }
   .go-shell.go .brand {
     min-height: 44px !important;
     display: inline-flex !important;
+    font-size: 17px;
+    white-space: nowrap;
+  }
+  @media (max-width: 339px) {
+    .go-shell.go .brand {
+      font-size: 15px;
+    }
   }
   .go-shell.go .ib,
   .go-shell.go .mctl button,
@@ -765,11 +915,35 @@ body:is(.adding, .moving) #go.go-shell :is(.madd, .mctl, .legb, .attr, .mlost) {
   .go-shell.go .mctl > :not(.nd9) {
     display: none;
   }
+  /* One row at the foot of the map (board G-Menu-tel .t9b): « + ajouter » at the left, « me
+     localiser » at the right, each in its place whatever the other does; what waits to be sent over
+     them. A sheet covers it. */
   #go.go-shell.go .madd,
   #go.go-shell.go[data-panel] .madd {
-    right: auto;
-    left: 12px;
+    left: 16px;
+    right: 16px;
     bottom: calc(var(--attr-h, 0px) + 12px);
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    max-width: none;
+    /* The row is as wide as the screen: around its buttons, the finger is the map's. */
+    pointer-events: none;
+  }
+  #go.go-shell.go .madd > * {
+    pointer-events: auto;
+  }
+  #go.go-shell.go .madd > button {
+    padding: 6px;
+    white-space: normal;
+  }
+  #go.go-shell.go .madd > #fab-add {
+    grid-area: 2 / 1;
+  }
+  #go.go-shell.go .madd > #fab-locate {
+    grid-area: 2 / 2;
+  }
+  #go.go-shell.go .madd > #queue-count {
+    grid-area: 1 / 1 / 2 / 3;
   }
   #go.go-shell.go[data-panel] .madd {
     display: none;
@@ -787,57 +961,9 @@ body:is(.adding, .moving) #go.go-shell :is(.madd, .mctl, .legb, .attr, .mlost) {
     align-items: center;
     min-height: 44px;
   }
-  /* The boards' phone draws no legend at all: the button stands at the right, across from « me
-     localiser », over the credit (and over the sheet, which leaves the strip to the map). */
-  .go-shell.go .legb[data-fold] {
-    left: auto;
-    right: 12px;
-    bottom: calc(var(--attr-h, 0px) + 12px);
-    width: calc(100% - 24px);
-  }
-  /* Never over the bar: a full sheet put down, the button is back at once and the sheet still
-     high (0.3 s to come down), it waits under it. */
-  body[data-sheet] .go-shell.go .legb[data-fold] {
-    bottom: min(
-      calc(var(--legacy-sheet-h, 0px) + var(--attr-h, 0px) + 12px),
-      calc(100% - var(--go-bar-h) - 56px)
-    );
-  }
-  body[data-sheet="full"] .go-shell.go .legb {
+  /* The legend heads the filters there (go/filtres/, board C-Filtres-tel). */
+  .go-shell.go .legb {
     display: none;
-  }
-  /* The narrowest phones: « me localiser », as wide as « zoomez pour ajouter » over it, went 24 px
-     under the folded legend beside it; its own width there. */
-  @media (max-width: 359px) {
-    #go.go-shell.go .madd > #fab-locate {
-      align-self: flex-start;
-    }
-  }
-  /* « 1 en attente d'envoi » under the bare map: no room beside it for the « légende » button, which
-     took its last 32 px at 320 and its taps. Across from « me localiser », over it. */
-  @media (max-width: 374px) {
-    body:not([data-sheet])
-      #go.go-shell.go:not([data-panel]):has(.madd > #queue-count:not([hidden]))
-      .legb[data-fold="closed"] {
-      bottom: calc(var(--attr-h, 0px) + 64px);
-    }
-  }
-  /* Over a half sheet it unfolds below the map, over the sheet: in the strip left to the map it hid
-     half of it to four fifths, the open area or camera with it. */
-  body[data-sheet="half"] .go-shell.go .legb[data-fold="open"] {
-    z-index: 51;
-    top: calc(100% - var(--legacy-sheet-h, 0px) + 8px);
-    bottom: auto;
-  }
-  /* The switch 36 px high in its row, 44 to touch. */
-  .go-shell.go .legb .seg button {
-    position: relative;
-    min-height: 36px !important;
-  }
-  .go-shell.go .legb .seg button::after {
-    content: "";
-    position: absolute;
-    inset: -4px 0;
   }
   /* The legal pages are in the « ⋯ » menu: no 16 px link to touch in the credit. */
   .go-shell.go .attr-legal {
@@ -861,6 +987,16 @@ body:is(.adding, .moving) #go.go-shell :is(.madd, .mctl, .legb, .attr, .mlost) {
   }
   .go-shell.go .go-panel.dragging {
     transition: none;
+  }
+  /* Under a keyboard no map shows round a dialog, nor between the sheet and the keyboard. */
+  :root[data-keyboard="open"] .go-shell.go .go-dim:not([hidden]) {
+    display: block;
+    background-image: linear-gradient(var(--bg) 0 0);
+  }
+  :root[data-keyboard="open"] .go-shell.go .go-panel {
+    box-shadow:
+      0 calc(var(--kb-cover, 0px) / 2) 0 0 var(--bg),
+      0 var(--kb-cover, 0px) 0 0 var(--bg);
   }
   .go-shell.go .go-panel > .ph2 {
     display: none;

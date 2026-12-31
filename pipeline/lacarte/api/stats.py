@@ -1,15 +1,15 @@
 """The site's counters (migration 021) and /revue's « Statistiques » (lot 4, plan-revue
 §6 bis, and the « go » of 17/10): rules/stats.yaml.
 
-A counter is a time, a name and a number, nothing else: POST /api/hit adds one to each
-counter the page's event names (`map` or `welcome`; with a map load `phone` or `computer`
-and `from:…`; `sheet`, `add`, `dep:…`: migration 036) unless the request's User-Agent names
-a robot (read for that test, never kept nor logged) or the cap is reached; the API adds one
-to `signin` when it opens a session of someone outside the team (app.open_session). Only
-`map` and `welcome` are kept by the hour: every other counter by the Paris day alone, never
-the hour (« le jour, jamais l'heure », DECISIONS 2026-10-16), for an hour's would give back
-that of its author's contribution. No counter is crossed with another. Older hours are
-folded into Paris days, older days into months (lacarte_retention(), migration 023)."""
+A counter is a time, a name and a number, nothing else: POST /api/hit adds one to each counter the
+page's event names (`map` or `welcome`; with a map load `phone` or `computer` and `from:…`;
+`sheet`, `add`, `send`, `dep:…`: migrations 036 and 041) unless the request's User-Agent names a
+robot (read for that test, never kept nor logged) or the cap is reached; the API adds one to
+`signin` when it opens a session of someone outside the team (app.open_session). Only `map` and
+`welcome` are kept by the hour: every other counter by the Paris day alone, never the hour (« le
+jour, jamais l'heure », DECISIONS 2026-10-16), for an hour's would give back that of its author's
+contribution. No counter is crossed with another. Older hours are folded into Paris days, older
+days into months (lacarte_retention(), migration 023)."""
 
 from __future__ import annotations
 
@@ -29,10 +29,10 @@ log = logging.getLogger("lacarte.api")
 PARIS = ZoneInfo("Europe/Paris")
 COUNTERS = ("map", "welcome", "signin")  # migration 021's three, the blocks of 17/10
 HOURLY = ("map", "welcome")  # the only two kept by the hour
-# Migration 036's, plus the two families `from:…` and `dep:…`.
-ADDED = ("phone", "computer", "sheet", "add")
+# Migration 036's and 041's (`send`), plus the two families `from:…` and `dep:…`.
+ADDED = ("phone", "computer", "sheet", "add", "send")
 # What POST /api/hit accepts: never `signin`.
-PAGE_EVENTS = ("map", "welcome", "sheet", "add", "dep")
+PAGE_EVENTS = ("map", "welcome", "sheet", "add", "send", "dep")
 # The départements' codes (INSEE): 01 to 19, 2A, 2B, 21 to 95, and overseas.
 DEPARTEMENT = re.compile(r"0[1-9]|1[0-9]|2[AB1-9]|[3-8][0-9]|9[0-5]|97[12346]")
 # A hit waits no longer than this for a connection or a row: a count lost is better than
@@ -104,7 +104,7 @@ def page_counters(
         if device:
             out.append(device)
         if source:
-            known = ("direct", "search", *conf["sources"])
+            known = ("direct", "search", "assistant", *conf["sources"])
             out.append(f"from:{source if source in known else 'other'}")
     return out
 
@@ -462,7 +462,7 @@ KNOWN = "(counter = ANY(%(known)s) OR counter LIKE 'from:%%' OR counter LIKE 'de
 CLAIMED = "(password_hash IS NOT NULL OR osm_id IS NOT NULL)"
 # A visitor's or a contributor's: not the team's, not a test account's.
 OUTSIDE_TEAM = f"coalesce(a.role, 'contributor') = 'contributor' AND {NOT_TEST}"
-SPLIT = ("opened", "phone", "computer", "sheet", "add", "received")
+SPLIT = ("opened", "phone", "computer", "sheet", "add", "send", "received")
 
 
 def every_day(conn, first: date, last: date) -> dict[date, dict[str, int]]:

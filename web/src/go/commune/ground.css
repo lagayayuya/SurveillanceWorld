@@ -2,9 +2,9 @@
    (G-Loin-tel .t9n), over the buttons at the foot of the bare map. */
 .go-shell.go > .t9n {
   position: absolute;
-  left: 12px;
-  right: 12px;
-  bottom: calc(var(--attr-h, 0px) + 116px);
+  left: 16px;
+  right: 16px;
+  bottom: calc(var(--attr-h, 0px) + 72px);
   display: flex;
   align-items: center;
   gap: 8px;
@@ -14,6 +14,10 @@
   border: 1px solid var(--line);
   color: var(--text-caption);
   pointer-events: auto;
+}
+/* What waits to be sent has a line of its own over the buttons (go/shell.css .madd). */
+.go-shell.go:has(.madd > #queue-count:not([hidden])) > .t9n {
+  bottom: calc(var(--attr-h, 0px) + 124px);
 }
 /* A long name goes on to a second line. */
 .go-shell.go > .t9n p {
@@ -44,8 +48,6 @@
   font: inherit;
   cursor: pointer;
 }
-/* The legend unfolded names it in its own line. */
-.go-shell.go:has(> .legb[data-fold="open"]) > .t9n,
 body[data-sheet] .go-shell.go > .t9n,
 body:is(.adding, .moving) .go-shell.go > .t9n {
   display: none;

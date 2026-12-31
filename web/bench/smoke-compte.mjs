@@ -46,7 +46,7 @@ const SYNC = {
   last_error: null,
   history: [],
 };
-const EXPORT_FILE = "surveillance-world-mes-donnees.json";
+const EXPORT_FILE = "surveillance-go-mes-donnees.json";
 const CONFIG = { contributions: true, signups: true, publish: true, sync: true };
 
 const ME = {

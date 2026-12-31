@@ -1,4 +1,8 @@
 <div class="go-filtres" id="go-filtres" data-go="filters">
+<section class="lg" aria-labelledby="go-filtres-legend" data-go="filters.legend">
+<div class="lgh"><h3 id="go-filtres-legend" data-dc-keep="" data-go="filters.legend-title"></h3><span class="seg" role="group" aria-label="{{t.hypothesis}}"><sc-for list="{{estimates}}" as="e"><button class="{{e.cls}}" type="button" aria-pressed="{{e.on}}" onclick="{{e.pick}}" data-go="filters.estimate">{{e.label}}</button></sc-for></span></div>
+<div data-dc-keep="" data-go="filters.legend-body"></div>
+</section>
 <h2 class="t3">{{t.title}}</h2>
 <p class="o3c" data-go="filters.count" aria-busy="{{waiting}}"><sc-if value="{{shown}}"><b>{{shown}}</b></sc-if><span>{{t.onScreen}}</span><sc-if value="{{failed}}"><a href="#" data-go="filters.retry" onclick="{{retry}}">{{t.retry}}</a></sc-if><sc-if value="{{hidden}}"><a href="#" data-go="filters.reshow" onclick="{{reset}}">{{hidden}}</a></sc-if></p>
 <p class="nt9 say" data-go="filters.note" data-room="{{noteRoom}}"><sc-if value="{{note}}"><span>{{note}}</span></sc-if></p>

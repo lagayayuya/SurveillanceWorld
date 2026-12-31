@@ -112,3 +112,37 @@ export function toMiddle(at: Point, free: Box, obstacles: Box[]): [number, numbe
   const to = clearOf(middle, FRAME, room, obstacles);
   return [at.x - to.x, at.y - to.y];
 }
+
+/** Kept between the target and its bearing's tag, and half the camera's own frame (carte.css .mk7). */
+const BESIDE = 22;
+const CAMERA = 31;
+
+/** Where the bearing's tag stands (its top left corner): beside the target, on the side away from
+ * the camera; where the map leaves no room there, over or under both; never on the camera. */
+export function tagSpot(
+  target: Point,
+  camera: Point | null,
+  { w, h }: { w: number; h: number },
+  free: Box,
+): Point & { side: "left" | "right" | "over" | "under" } {
+  const middle = target.y - h / 2;
+  const right = { x: target.x + BESIDE, y: middle, side: "right" } as const;
+  const left = { x: target.x - BESIDE - w, y: middle, side: "left" } as const;
+  const x = Math.max(free.left, Math.min(free.right - w, target.x - w / 2));
+  const c = camera ?? target;
+  const past = camera ? CAMERA + 4 : 0;
+  const under = { x, y: Math.max(target.y + BESIDE, c.y + past), side: "under" } as const;
+  const over = { x, y: Math.min(target.y - BESIDE, c.y - past) - h, side: "over" } as const;
+  const beside = c.x <= target.x ? [right, left] : [left, right];
+  const along = c.y <= target.y ? [under, over] : [over, under];
+  const clear = (s: Point) =>
+    s.x >= free.left && s.x + w <= free.right && s.y >= free.top && s.y + h <= free.bottom;
+  const covers = (s: Point) =>
+    camera !== null &&
+    s.x < camera.x + CAMERA &&
+    s.x + w > camera.x - CAMERA &&
+    s.y < camera.y + CAMERA &&
+    s.y + h > camera.y - CAMERA;
+  const all = [beside[0], ...along, beside[1]];
+  return all.find((s) => clear(s) && !covers(s)) ?? all.find((s) => !covers(s)) ?? beside[0];
+}

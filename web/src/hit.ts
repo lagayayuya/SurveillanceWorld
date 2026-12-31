@@ -1,8 +1,8 @@
-// The site's counters (migrations 021 and 036): POST /api/hit, one anonymous event at a time.
+// The site's counters (migrations 021, 036 and 041): POST /api/hit, one anonymous event at a time.
 // `map` once per load of the map page once it is shown, with what loaded it (`phone` or
 // `computer`, the layout's own test) and one word for where it comes from; `welcome` each
-// time the welcome panel shows; a camera's sheet, a département's panel, « + ajouter »:
-// once per page load each. The server adds one to each counter named and keeps nothing
+// time the welcome panel shows; a camera's sheet, a département's panel, « + ajouter »,
+// « envoyer » without an account: once per page load each. The server adds one to each counter named and keeps nothing
 // else; the page sends nothing more (no cookie: `credentials: "omit"`). A browser driven by
 // a script (navigator.webdriver: the benches, a crawler that says so) sends nothing, nor
 // does the team or a test account (skipHitsIf). Whether that is so is the API's to say, and
@@ -14,7 +14,7 @@
 // web/tests/hit.test.ts runs it in Node.
 import { PHONE_QUERY } from "./layout.ts";
 
-export type HitEvent = "map" | "welcome" | "sheet" | "add" | "dep";
+export type HitEvent = "map" | "welcome" | "sheet" | "add" | "send" | "dep";
 
 // Where a visit comes from: rules/stats.yaml's two lists (tests/test_stats.py checks that
 // they agree). A host of SOURCES (its subdomains with it) is said by its name, one of
@@ -28,6 +28,15 @@ export const SOURCES = [
   "linkedin.com",
   "openstreetmap.org",
   "github.com",
+];
+/** AI assistants, one word for all: by the page before, or by the mark in their links. */
+export const ASSISTANTS = [
+  "chatgpt.com",
+  "claude.ai",
+  "perplexity.ai",
+  "gemini.google.com",
+  "copilot.microsoft.com",
+  "chat.mistral.ai",
 ];
 export const SEARCH_ENGINES = [
   "google.*",
@@ -49,9 +58,15 @@ function searches(host: string, engine: string): boolean {
   return new RegExp(`^(www\\.)?${name}\\.((com?\\.)?[a-z]{2}|com)$`).test(host);
 }
 
-/** One word for the address the visit comes from: `direct` (none), `search`, a listed site,
- * `other`; null within the site itself. */
-export function sourceOf(referrer: string, origin: string): string | null {
+const isOf = (host: string, sites: string[]) =>
+  sites.find((d) => host === d || host.endsWith(`.${d}`));
+
+/** One word for the address the visit comes from: `assistant` (its page, or its mark in
+ * `search`, the address's own query), `direct` (none), `search`, a listed site, `other`; null within
+ * the site itself. */
+export function sourceOf(referrer: string, origin: string, search = ""): string | null {
+  if (isOf((new URLSearchParams(search).get("utm_source") ?? "").toLowerCase(), ASSISTANTS))
+    return "assistant";
   if (!referrer) return "direct";
   let url: URL;
   try {
@@ -61,7 +76,8 @@ export function sourceOf(referrer: string, origin: string): string | null {
   }
   if (url.origin === origin) return null;
   const host = url.hostname.toLowerCase();
-  const site = SOURCES.find((d) => host === d || host.endsWith(`.${d}`));
+  if (isOf(host, ASSISTANTS)) return "assistant";
+  const site = isOf(host, SOURCES);
   if (site) return site;
   return SEARCH_ENGINES.some((e) => searches(host, e)) ? "search" : "other";
 }
@@ -85,6 +101,8 @@ export type HitEnv = {
   referrer: string;
   /** location.origin. */
   origin: string;
+  /** location.search, for an assistant's mark: read here, never sent. */
+  search: string;
 };
 
 function browserEnv(): HitEnv {
@@ -99,6 +117,7 @@ function browserEnv(): HitEnv {
     phone: () => window.matchMedia(PHONE_QUERY).matches,
     referrer: doc.referrer,
     origin: location.origin,
+    search: location.search,
   };
 }
 
@@ -149,7 +168,7 @@ export function hit(event: HitEvent, env?: HitEnv, dep?: string): void {
         ? {
             event,
             device: e.phone() ? "phone" : "computer",
-            source: sourceOf(e.referrer, e.origin) ?? undefined,
+            source: sourceOf(e.referrer, e.origin, e.search) ?? undefined,
           }
         : { event, dep };
     const post = () => {
@@ -174,7 +193,7 @@ export function hit(event: HitEvent, env?: HitEnv, dep?: string): void {
 const said = new Set<string>();
 
 /** A hit the first time only of this page load (kept in memory, nothing on the device). */
-export function hitOnce(event: "sheet" | "add" | "dep", dep?: string, env?: HitEnv): void {
+export function hitOnce(event: "sheet" | "add" | "send" | "dep", dep?: string, env?: HitEnv): void {
   const key = dep ? `${event}:${dep}` : event;
   if (said.has(key)) return;
   said.add(key);

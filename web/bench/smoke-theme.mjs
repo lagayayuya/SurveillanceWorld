@@ -293,7 +293,9 @@ try {
     await idle(page);
     const press = async (target) => (wide ? target.click() : target.tap());
     const openMenu = async () => {
-      if (!wide) await press(page.locator(hook("shell.menu")));
+      // A switch leaves the menu open.
+      if (wide || (await page.locator(hook("shell.menu.theme")).isVisible())) return;
+      await press(page.locator(hook("shell.menu")));
     };
     const state = async () => {
       await openMenu();
@@ -303,7 +305,7 @@ try {
           const r = b?.getBoundingClientRect();
           return {
             mode: document.documentElement.dataset.mode,
-            name: b?.getAttribute("aria-label"),
+            name: b?.getAttribute("aria-label") ?? b?.getAttribute("aria-checked"),
             size: r ? [Math.round(r.width), Math.round(r.height)] : null,
             stored: localStorage.getItem("lacarte.mode"),
           };
@@ -322,16 +324,16 @@ try {
     await idle(page);
     const reloaded = await state();
     check(
-      `the mode button${wide ? "" : " (« ⋯ »'s menu)"}: the phone's dark first, a tap keeps light, named for the other mode`,
+      `the mode button${wide ? "" : " (« ⋯ »'s switch)"}: the phone's dark first, a tap keeps light, ${wide ? "named for the other mode" : "« thème sombre » off"}`,
       first.mode === "dark" &&
-        first.name === FR["go.shell.to_light"] &&
+        first.name === (wide ? FR["go.shell.to_light"] : "true") &&
         first.stored === null &&
         (wide || first.size?.every((v) => v >= 44)) &&
         after.mode === "light" &&
-        after.name === FR["go.shell.to_dark"] &&
+        after.name === (wide ? FR["go.shell.to_dark"] : "false") &&
         after.stored === "clair" &&
         reloaded.mode === "light" &&
-        reloaded.name === FR["go.shell.to_dark"] &&
+        reloaded.name === (wide ? FR["go.shell.to_dark"] : "false") &&
         errors.length === 0,
       JSON.stringify({ first, after, reloaded, errors }),
     );

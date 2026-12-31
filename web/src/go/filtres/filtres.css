@@ -44,6 +44,11 @@
   line-height: 1.3;
   color: var(--action);
 }
+/* The legend, at the head of a phone's filters (board C-Filtres-tel .lgd31): a wide screen has it over
+   its map. */
+:where(.go) .go-filtres > .lg {
+  display: none;
+}
 /* The panel's own action (« voir les n caméras ») is the only full button: the board has no
    « + ajouter » beside it. */
 #go.go-shell[data-route="filtres"] .madd > #fab-add {
@@ -341,6 +346,74 @@
   .go .go-filtres {
     padding: 0 16px;
   }
+  .go .go-filtres > .lg {
+    display: block;
+    margin: 0 0 18px;
+    padding: 12px 0 16px;
+    border-bottom: 1px solid var(--line);
+  }
+  /* One height whatever its title: « caméras choisies » goes to two lines beside the switch. */
+  .go .go-filtres .lgh {
+    display: flex;
+    min-height: 44px;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 12px;
+  }
+  .go .go-filtres .lgh .seg {
+    flex: none;
+  }
+  .go .go-filtres .lgh h3 {
+    min-width: 0;
+    margin: 0;
+    font: 400 var(--size-control) / 1 var(--font-display);
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--text);
+  }
+  .go .go-filtres .lgh .seg button {
+    font-size: 17px;
+  }
+  .go .go-filtres .lg .go-area-legend :is(.leg, .win) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px 16px;
+    margin: 12px 0 0;
+    font-size: 13px;
+  }
+  .go .go-filtres .lg .go-area-legend .win:not(:has(span)) {
+    display: block;
+  }
+  /* Under a filter, a row each: with the room of two rows kept, a choice moves nothing below. */
+  .go .go-filtres [data-go="filters.legend-body"] {
+    min-height: 48px;
+  }
+  .go .go-filtres .lg .go-area-legend .leg.kept {
+    grid-template-columns: minmax(0, 1fr);
+    font-size: min(13px, 3.9vw);
+  }
+  .go .go-filtres .lg .go-area-legend :is(.ls, .wl) {
+    flex: none;
+    width: 26px;
+    height: 6px;
+  }
+  .go .go-filtres .lg .go-area-legend :is(li, .win > span) {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  /* What to touch on the map: it is not under the finger here. */
+  .go .go-filtres .lg .selp2 {
+    display: none;
+  }
+  /* Under the bar's button, a line and not its fill (board C-Filtres-tel). */
+  #go.go-shell.go[data-route="filtres"] #fab-filters {
+    background: none;
+    color: var(--action);
+  }
+  #go.go-shell.go[data-route="filtres"] #fab-filters svg {
+    stroke: var(--action);
+  }
   .go .go-filtres-foot {
     padding-left: 16px;
     padding-right: 16px;
@@ -367,5 +440,15 @@
   /* An iPhone zooms the page on a field under 16 px (shared.md 1.2, « No zoom of the page »). */
   .go .go-filtres .o3in input {
     font-size: 16px;
+  }
+}
+@media (max-width: 359px) {
+  /* No room for the title beside the switch. */
+  .go .go-filtres .lgh {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .go .go-filtres .lgh .seg button {
+    flex: 1;
   }
 }
