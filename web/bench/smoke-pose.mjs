@@ -103,7 +103,7 @@ async function visit(
             uuid: `5eed${String(i).padStart(4, "0")}-0000-4000-8000-000000000000`,
             n: i,
             tries: 0,
-            body: { kind: "verify", camera: "n998633844", answer: "present" },
+            body: { kind: "verify", camera: `n${998633844 + i}`, answer: "present" },
           });
       };
       req.onsuccess = () => req.result.close();
@@ -332,7 +332,7 @@ try {
       });
       check(
         `${width} px, ${waiting} waiting to be sent: no button of the map over another`,
-        seen.some((b) => /attente/i.test(b.text)) &&
+        seen.some((b) => b.text.startsWith(`${waiting} `) && /à publier/i.test(b.text)) &&
           seen.every((b) => !b.covered && b.at[0] >= 0 && b.at[2] <= width),
         JSON.stringify(seen),
       );
