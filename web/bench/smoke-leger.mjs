@@ -301,6 +301,10 @@ async function light(browser) {
     (await page.locator(hook("horsligne.lite")).count()) === (device === "phone" ? 0 : 3) &&
       (await page.locator(hook("shell.menu")).isVisible()) === (device === "phone"),
   );
+  if (device !== "phone") {
+    const row = await page.locator(".go-horsligne .sl").boundingBox();
+    check("its words and its three choices are on one row", row.height < 90, JSON.stringify(row));
+  }
   await axe(page, "« hors ligne »");
   await shot(page, "page");
   await pick(page, YES);
