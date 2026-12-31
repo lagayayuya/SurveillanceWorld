@@ -14,10 +14,9 @@
 <sc-if value="{{towns}}"><div class="gl tw9"><ul role="listbox" aria-label="{{t.group}}" onkeydown="{{keys}}" data-go="compte.plan-towns"><sc-for list="{{towns}}" as="r"><li role="option" tabindex="-1" aria-selected="{{r.on}}" onclick="{{r.pick}}" data-go="compte.plan-town"><b>{{r.name}}</b><span>{{r.count}}</span></li></sc-for></ul></div></sc-if>
 <sc-if value="{{list}}"><div class="gl" role="group" aria-label="{{list.title}}" data-go="compte.plan-list"><div class="gh"><h3 tabindex="-1">{{list.title}}</h3><button type="button" class="x" aria-label="{{t.close}}" onclick="{{list.close}}" data-go="compte.plan-list-close" data-from="compte.plan-group" data-cam="{{list.id}}">✕</button></div>
 <ul><sc-for list="{{list.rows}}" as="r"><li><a href="{{r.href}}" onclick="{{r.open}}" data-go="compte.plan-list-row" data-from="compte.plan-group" data-cam="{{list.id}}"><span class="gs" data-kind="{{r.kind}}" data-size="26" data-framed="" data-dc-keep=""></span><span>{{r.name}}</span></a></li></sc-for></ul></div></sc-if>
-<sc-if value="{{zoom}}"><div class="zo9" role="group" aria-label="{{t.zoom}}"><button type="button" aria-label="{{t.in}}" aria-disabled="{{zoom.closest}}" onclick="{{zoom.in}}" data-go="compte.plan-in">+</button><button type="button" aria-label="{{t.out}}" aria-disabled="{{zoom.whole}}" onclick="{{zoom.out}}" data-go="compte.plan-out">−</button></div></sc-if>
+<div class="zo9" role="group" aria-label="{{t.zoom}}"><button type="button" aria-label="{{t.in}}" aria-disabled="{{zoom.closest}}" onclick="{{zoom.in}}" data-go="compte.plan-in">+</button><button type="button" aria-label="{{t.out}}" aria-disabled="{{zoom.whole}}" onclick="{{zoom.out}}" data-go="compte.plan-out">−</button></div>
 </sc-if>
 <sc-if value="{{none}}"><p class="pn" role="status" data-go="compte.plan-none">{{none}}</p></sc-if>
 <div class="mb">
-<sc-if value="{{has}}"><div class="rot"><button type="button" aria-pressed="{{rot.pressed}}" disabled="{{rot.disabled}}" onclick="{{rot.toggle}}" data-go="compte.plan-rot"><span aria-hidden="true">↻</span> {{t.rot}}</button></div></sc-if>
 <div class="ma"><sc-if value="{{map}}"><a class="bk" href="{{map.href}}" onclick="{{map.open}}" data-go="compte.plan-map">{{t.map}}</a></sc-if><sc-if value="{{add}}"><a class="bk pri" href="{{add.href}}" onclick="{{add.open}}" data-go="compte.add">{{t.add}}</a></sc-if></div>
 </div>

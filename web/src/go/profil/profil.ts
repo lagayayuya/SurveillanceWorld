@@ -1,8 +1,8 @@
 // A public profile (board G-Profil) at ?profil=<pseudonym>, in the shell's page host: since
 // when, this month's rank and points, the cameras, the towns; the badges earned; the towns with
 // their coats of arms (go/data.ts blason) and counts, each a link to its commune; the cameras
-// (the account page's inventory and filter), and on the account page's plan: where they stand when
-// the account chose « public » having been told so, else how many in each town. GET /api/profile
+// (the account page's inventory and filter), and on the account page's plan, where they
+// stand. GET /api/profile
 // answers 404 for a private, an unknown or a closed account alike: one « introuvable » state.
 // Anyone may open it. Its owner may make it private at any time: nothing of it is kept, neither
 // while the tab is away nor for Back, and it is asked again.
@@ -49,10 +49,6 @@ export type Profile = {
   towns: Place[];
   communes: Place[];
   inventory?: Inventory;
-  /** Its cameras say where they stand (`inventory.cameras[].at`): its account chose « public »
-   * having been told. Else the plan says how many per town; the list opens each at its place
-   * either way. */
-  places?: true;
 };
 
 type State = {
@@ -306,12 +302,10 @@ export async function mount(host: HTMLElement, params: Params, ctx: Ctx): Promis
     kept.again();
     missed(root);
   };
-  // Whose places the plan mounted shows.
-  let placed = false;
   const feed = () => {
     const d = m.view.state.d;
     if (!d) return;
-    const cameras = (placed && d.inventory?.cameras) || NO_CAMERA;
+    const cameras = d.inventory?.cameras ?? NO_CAMERA;
     plan?.feed({ towns: d.towns, cameras, near: NO_ROW });
   };
   const m = mountView(host, Profil, { ctx, pseudonym, back: kept.back, onGone }, template, {
@@ -329,17 +323,13 @@ export async function mount(host: HTMLElement, params: Params, ctx: Ctx): Promis
       }
       const box = root.querySelector<HTMLElement>("[data-go='profil.plan']");
       if (!box) return; // the first render, before the figures
-      const own = m.view.state.d?.places === true;
-      if (plan && (plan.box !== box || placed !== own)) {
-        // A phone turned: the plan's other place, the same town. Or its account has chosen
-        // since: the other plan.
+      if (plan && plan.box !== box) {
+        // A phone turned: the plan's other place, the same town.
         place = plan.kept();
         plan.unmount();
         plan = null;
       }
-      placed = own;
-      const words = own ? "go.profil.places" : "go.profil.plan";
-      plan ??= mountPlan(box, ctx, { words, own }, drawn, place);
+      plan ??= mountPlan(box, ctx, { words: "go.profil.places" }, drawn, place);
       feed();
     },
   });

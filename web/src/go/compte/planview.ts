@@ -1,12 +1,13 @@
 // The account page's town « in 3D » (boards G-Compte and G-Compte-zoom, the middle column): the
-// town on its tilted ground, turning by itself, and closer, down to the street; a switcher above,
-// whose name opens the list of the towns; « + » « − », the rotation's button and « ouvrir sur la
-// carte → », which opens the map at the place looked at. planmap.ts draws, this file feeds it: the
+// town on its tilted ground, turning by itself from its opening to the first gesture and again when
+// the town changes, and closer, down to the street; a switcher above, whose name opens the list of
+// the towns; « + » « − » and « ouvrir sur la carte → », which opens the map at the place looked at.
+// No button turns it: the space bar stops it and sets it off again. planmap.ts draws, this file
+// feeds it: the
 // page gives it its lists (feed()), the outlines are a file of the département's (go/data.ts),
 // asked once the plan is on screen; without it, the town's bounds as a frame.
-// A public profile has the same plan (go/profil/profil.ts), with nothing to add nor to do: « sa
-// caméra » on each pin when its account chose « public » having been told it shows where (DECISIONS
-// 2026-12-28); of another, no camera on it nor any zoom, a sign with their number in the town.
+// A public profile has the same plan (go/profil/profil.ts), with nothing to add nor to do, « sa
+// caméra » on each pin.
 import { t } from "../../i18n";
 import { PHONE_QUERY } from "../../layout";
 import { still } from "../../motion";
@@ -47,12 +48,9 @@ export type Feed = {
   near: Todo[];
 };
 
-/** Whose plan it is: « vos caméras » or « ses caméras », its cameras standing on it or their
- * number alone, « + ajouter une caméra » or not. */
+/** Whose plan it is: « vos caméras » or « ses caméras », « + ajouter une caméra » or not. */
 export type PlanOf = {
-  words: "go.compte.plan" | "go.profil.places" | "go.profil.plan";
-  /** The cameras' places are shown: their pins, and the zoom down to them. */
-  own: boolean;
+  words: "go.compte.plan" | "go.profil.places";
   add?: { href: string; open: (e: { preventDefault(): void }) => void };
 };
 
@@ -62,7 +60,7 @@ export type PlanKept = { town: string; look: Look | null };
 type State = {
   feed: Feed | null;
   idx: number;
-  /** The visitor's switch (« tourne seule »); her own hand on the plan turns it off. */
+  /** Set turning: from the opening and at each change of town, until her hand takes the plan. */
   rot: boolean;
   /** The tab shows, the plan is in the viewport, the visitor asks for less motion. */
   tab: boolean;
@@ -76,13 +74,13 @@ type State = {
   list: string | null;
   /** A pin has the keyboard's focus: the plan waits. */
   keyed: boolean;
-  /** The town was changed here: said aloud. */
-  changed: boolean;
+  /** What was done here, said aloud: the town changed, the turn set off or stopped by a key. */
+  said: "town" | "turns" | "stopped" | null;
   look: Look | null;
 };
 type Props = { ctx: Ctx; of: PlanOf };
 
-/** A public profile's sign's height. */
+/** A town's sign's height. */
 const SIGN = 34;
 /** What stands over the ground without moving with it. */
 const OVER = ".sw3, .zo9, .mb :is(a, button), .gl, .of9";
@@ -109,7 +107,7 @@ class Plan extends View<Props, State> {
       choosing: false,
       list: null,
       keyed: false,
-      changed: false,
+      said: null,
       look: null,
     };
   }
@@ -132,7 +130,14 @@ class Plan extends View<Props, State> {
     const n = this.places().length;
     if (!n) return;
     const to = (idx + n) % n;
-    this.setState({ idx: to, list: null, choosing: false, changed: to !== this.state.idx });
+    const other = to !== this.state.idx;
+    this.setState({
+      idx: to,
+      list: null,
+      choosing: false,
+      said: other ? "town" : null,
+      rot: other || this.state.rot,
+    });
   }
 
   /** Whether it turns now. */
@@ -147,18 +152,17 @@ class Plan extends View<Props, State> {
     return this.state.rot && !this.state.reduced;
   }
 
-  /** What the turn's button says: not only that it is set, but that nothing holds it. */
+  /** Whether the space bar would stop it: not only that it is set, but that nothing holds it. */
   pressed(): boolean {
     const s = this.state;
     return s.rot && !s.reduced && !s.keyed && s.list === null && !s.choosing;
   }
-  /** What the button said as a finger or the mouse came down: coming down is enough to close a list
-   * or to take the focus from a pin, and the press means what one saw. */
-  saw: boolean | null = null;
-  /** Said still, it turns, and what held it is closed; said turning, it stops. */
-  private toggle(e: MouseEvent): void {
-    const on = !(e.detail ? (this.saw ?? this.pressed()) : this.pressed());
-    this.setState(on ? { rot: true, list: null, choosing: false } : { rot: false });
+  /** The space bar on the ground: turning, it stops; still, it turns, and what held it is closed.
+   * Less motion asked for, it stays still. */
+  toggle(): void {
+    if (this.state.reduced) return;
+    if (this.pressed()) this.setState({ rot: false, said: "stopped" });
+    else this.setState({ rot: true, list: null, choosing: false, said: "turns" });
     this.restand?.();
   }
 
@@ -236,7 +240,6 @@ class Plan extends View<Props, State> {
       group: t("go.compte.plan.group"),
       prev: t("go.compte.plan.prev"),
       next: t("go.compte.plan.next"),
-      rot: t("go.compte.plan.rot"),
       map: t("go.compte.plan.map"),
       add: t("go.compte.add"),
       close: t("go.compte.close"),
@@ -250,7 +253,7 @@ class Plan extends View<Props, State> {
     const nth = { name: place.name, n: at + 1, of: all.length };
     const listed = s.list ? this.stands.find((x) => x.foot.id === s.list) : null;
     // The pins are the listed cameras' (the newest): a town pinned in part, or not at all, says it.
-    const pinned = of.own ? cameraPins(place).length : place.cameras;
+    const pinned = cameraPins(place).length;
     const short = pinned < place.cameras;
     const counts = { name: place.name, n: pinned, m: place.cameras };
     const alone = all.length < 2;
@@ -266,7 +269,12 @@ class Plan extends View<Props, State> {
           : word(this.turns() && !s.keyed ? "label" : "label_still", { name: place.name }),
       of: short && pinned ? t("go.compte.plan.of", counts) : null,
       name: place.name,
-      said: s.changed ? t("go.compte.plan.said", nth) : "",
+      said:
+        s.said === "town"
+          ? t("go.compte.plan.said", nth)
+          : s.said
+            ? t(`go.compte.plan.${s.said}`)
+            : "",
       alone,
       choose: alone
         ? null
@@ -302,25 +310,18 @@ class Plan extends View<Props, State> {
             })),
           }
         : null,
-      zoom: of.own
-        ? {
-            closest: String(s.look !== null && this.map?.closest(s.look) === true),
-            whole: String(!near),
-            in: () => this.map?.zoomBy(STEP),
-            out: () => this.map?.zoomBy(-STEP),
-          }
-        : null,
+      zoom: {
+        closest: String(s.look !== null && this.map?.closest(s.look) === true),
+        whole: String(!near),
+        in: () => this.map?.zoomBy(STEP),
+        out: () => this.map?.zoomBy(-STEP),
+      },
       // The tiles are OpenStreetMap's: said where they are shown (ODbL).
       credit: near,
       prev: () => this.pick(at - 1),
       next: () => this.pick(at + 1),
       map: this.toMap(place),
       add,
-      rot: {
-        pressed: String(this.pressed()),
-        disabled: s.reduced,
-        toggle: (e: MouseEvent) => this.toggle(e),
-      },
     };
   }
 }
@@ -459,10 +460,6 @@ export function mountPlan(
         town,
         put("sign", `${place.code} ${place.cameras}`, () => signOf(place)),
       );
-    if (!of.own) {
-      v.map.stand([sign()]);
-      return;
-    }
     const seat = v.map.seat();
     const pins = [...cameraPins(place), ...todoPins(v.state.feed?.near ?? [], town.bounds)];
     v.stands = gather(pins, v.set() ? around(seat) : [seat], v.map.closest(v.map.look()));
@@ -505,9 +502,9 @@ export function mountPlan(
     }
     v.map ??= new PlanMap({
       ctx,
-      own: of.own,
       label: t("go.compte.plan.ground"),
       taken: () => v.setState({ rot: false }),
+      paused: () => v.toggle(),
       keyed: (keyed) => v.setState({ keyed }),
       settled: (look) => v.setState({ look }),
       regather: stand,
@@ -565,7 +562,6 @@ export function mountPlan(
   // The towns' list closes on a press beside it.
   const beside = (e: PointerEvent) => {
     const el = e.target as Element | null;
-    v.saw = v.pressed();
     if (v.state.choosing && !el?.closest?.(".tw9, .nm3")) v.setState({ choosing: false });
   };
   window.addEventListener("pointerdown", beside, true);
