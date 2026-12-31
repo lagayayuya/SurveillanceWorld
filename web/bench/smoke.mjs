@@ -337,6 +337,7 @@ try {
   // legende.ts; the filters' panel closed, the legend is the map's).
   const levels = await page.evaluate(() =>
     [...document.querySelectorAll("[data-go='map.legend'] .ls")]
+      .filter((i) => i.checkVisibility())
       .map((i) => i.parentElement.textContent.trim())
       .join(),
   );
@@ -1234,9 +1235,11 @@ try {
   );
 
   // Punk (product owner, 2026-10-15): the basemap's roads, paths, piers, ramps and bridges
-  // drawn again above the fields from the street level (z15, layers.ts DETAIL_MIN), fill and
-  // outline, after the buildings, in the flavour's order and its paint, under our streets and
-  // every label; the flavour's own stop there; tunnels and railways stay below.
+  // drawn again above the fields from where our streets are drawn (z14, layers.ts STREETS_FROM),
+  // fill and outline, after the buildings, in the flavour's order and its paint, under what is
+  // filmed of our streets and every label; the flavour's own stop there; railways stay below.
+  // DECISIONS 2026-12-31: a tunnel is our street's line dashed, over our full line (its tiles do
+  // not tell it) on a band of the ground's colour, and under the open roads.
   const roads = await page.evaluate(() => {
     const layers = window.__map.getStyle().layers;
     const at = (id) => layers.findIndex((l) => l.id === id);
@@ -1244,7 +1247,10 @@ try {
     const ground = layers.filter(
       (l) => l.source === "protomaps" && l["source-layer"] === "roads" && l.type === "line",
     );
-    const lifted = layers.filter((l) => l.id.endsWith("-lifted"));
+    const tunnel = (l) => l.id.startsWith("roads_tunnels_");
+    const lifted = layers.filter((l) => l.id.endsWith("-lifted") && !tunnel(l));
+    const dashed = where((l) => l.id.endsWith("-lifted") && tunnel(l));
+    const bands = where((l) => l.id.endsWith("-ground") && tunnel(l));
     const own = (l) => ground.find((g) => `${g.id}-lifted` === l.id);
     // Where a copy shows: its opacity's step (it is in the two parent zooms' tiles too,
     // invisible there, lot P), else its minzoom.
@@ -1254,9 +1260,16 @@ try {
     };
     const rest = (paint) => JSON.stringify({ ...paint, "line-opacity": undefined });
     const fields = where((l) => /^(field-|focus-zone-|bands-fan$|focus-field$)/.test(l.id));
-    const up = where((l) => l.id.endsWith("-lifted"));
+    const up = where((l) => l.id.endsWith("-lifted") && !tunnel(l));
     return {
       lifted: lifted.length,
+      tunnels:
+        dashed.length > 0 &&
+        dashed.length === bands.length &&
+        dashed.every((i) => Array.isArray(layers[i].paint["line-dasharray"])) &&
+        Math.min(...bands) > at("streets") &&
+        Math.max(...bands) < Math.min(...dashed) &&
+        Math.max(...dashed) < Math.min(...up),
       ids: lifted.map((l) => l.id.replace(/-lifted$/, "")),
       flavourOrder: lifted.every(
         (l, i) => i === 0 || ground.indexOf(own(l)) > ground.indexOf(own(lifted[i - 1])),
@@ -1268,7 +1281,7 @@ try {
           JSON.stringify(l.paint["line-opacity"]) ===
             JSON.stringify(["step", ["zoom"], 0, shows(l), own(l).paint["line-opacity"] ?? 1]),
       ),
-      fromStreetLevel: lifted.every((l) => shows(l) >= 15 && !(l.maxzoom <= 15)),
+      fromOurStreets: lifted.every((l) => shows(l) >= 14 && !(l.maxzoom <= 14)),
       // In the tiles of the two zooms below (a loading zoom draws its parent's tiles).
       inParents: lifted.every((l) => l.minzoom === shows(l) - 2),
       // The paths' lines (the flavour's `other`) from z16, where their portions start.
@@ -1282,27 +1295,28 @@ try {
       // The others keep the flavour's own stop (its `_casing_early`, z12) or none.
       othersKept: ground
         .filter((g) => !lifted.some((l) => own(l) === g))
-        .every((g) => g.maxzoom !== 15 && g.maxzoom !== 16),
+        .every((g) => ![14, 15, 16].includes(g.maxzoom)),
       aboveFields: up.length > 0 && Math.min(...up) > Math.max(...fields, at("buildings")),
-      underStreets: Math.max(...up) < Math.min(at("streets"), at("portions"), at("focus-streets")),
+      underFilmed: Math.max(...up) < Math.min(at("portions"), at("focus-streets")),
       underLabels:
         Math.max(...up) < layers.findIndex((l) => l.source === "protomaps" && l.type === "symbol"),
     };
   });
   const LIFTS = ["roads_other", "roads_pier", "roads_link", "roads_minor", "roads_bridges_other"];
   check(
-    "punk: the basemap's roads, paths and piers drawn again above the fields (fill and outline) and the buildings from z15 (the paths' lines from z16, with their portions), in their own style, under our streets and the labels",
+    "punk: the basemap's roads, paths and piers drawn again above the fields (fill and outline) and the buildings from z14 (the paths' lines from z16, with their portions), in their own style, under the filmed streets and the labels; the tunnels dashed over our streets, under the open roads",
     LIFTS.every((id) => roads.ids.includes(id)) &&
-      !roads.ids.some((id) => /^roads_(tunnels_|rail)/.test(id)) &&
+      !roads.ids.some((id) => /^roads_rail/.test(id)) &&
+      roads.tunnels &&
       roads.flavourOrder &&
       roads.samePaint &&
-      roads.fromStreetLevel &&
+      roads.fromOurStreets &&
       roads.inParents &&
       roads.pathsFrom16 &&
       roads.groundStops &&
       roads.othersKept &&
       roads.aboveFields &&
-      roads.underStreets &&
+      roads.underFilmed &&
       roads.underLabels,
     JSON.stringify(roads),
   );

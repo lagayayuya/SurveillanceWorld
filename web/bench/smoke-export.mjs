@@ -152,10 +152,12 @@ async function exportFlow(who, other) {
     `${kind}: its sessions as a count and dates, its points; no secret (no hash, no token)`,
     got.sessions?.count >= 1 &&
       got.sessions.expires_on.every((d) => /^\d{4}-\d{2}-\d{2}$/.test(d)) &&
-      typeof got.points?.pending === "number" &&
+      Array.isArray(got.points?.by_month) &&
+      got.points.by_month.every((m) => /^\d{4}-\d{2}$/.test(m.month) && m.total >= 0) &&
+      !("pending" in got.points) &&
       !text.includes(token) &&
       !/[0-9a-f]{64}|\$argon2|"(password_hash|token|token_sha256|hash)"\s*:/i.test(text),
-    JSON.stringify(got.sessions),
+    JSON.stringify([got.sessions, got.points]),
   );
   check(
     `${kind}: nothing of the other account (${other}: pseudonym, contribution, session)`,
