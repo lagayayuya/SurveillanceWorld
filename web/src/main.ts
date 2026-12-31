@@ -49,7 +49,7 @@ import type { LegacyCtx, LegacyHooks } from "./go/legacy/hooks";
 import { scopeLegacy } from "./go/legacy/scope";
 import { attachLive } from "./go/livelayers";
 import { mountMissing } from "./go/pages/missing";
-import { learn, outside, turn } from "./go/paths";
+import { inside, learn, outside, turn } from "./go/paths";
 import type { Params } from "./go/router";
 import { type Arrival, browserEnv, type Mounted, type RouteMatch, Router } from "./go/router";
 import { Shell } from "./go/shell";
@@ -1700,6 +1700,7 @@ declare global {
     __go: {
       routes(): { name: string; example: string }[];
       current(): string | null;
+      search(): string;
       open(change: Record<string, string>): Promise<void>;
     };
   }
@@ -1710,6 +1711,7 @@ window.__go = {
   routes: () =>
     ROUTES.flatMap((r) => (r.example && r.load ? [{ name: r.name, example: r.example }] : [])),
   current: () => router.route?.name ?? null,
+  search: () => inside(window.location).search,
   open: (change) => router.go(change),
 };
 void (resumed() ? router.resume() : router.apply());

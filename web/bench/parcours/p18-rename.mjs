@@ -149,7 +149,9 @@ export default async function (j) {
   );
   await me.press(go("ajouter.send"));
   j.ok(
-    await me.until(() => new URLSearchParams(location.search).get("cam")?.startsWith("c")),
+    await me.until(() =>
+      new URLSearchParams(window.__go?.search() ?? location.search).get("cam")?.startsWith("c"),
+    ),
     "sent: the new camera's sheet",
     me.page.url(),
   );

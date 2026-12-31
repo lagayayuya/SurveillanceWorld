@@ -112,7 +112,10 @@ build_web() {
   [ -f "$w/package.json" ] && [ -f "$w/index.html" ] || return 1
   link_public "$w"
   (cd "$w" && VITE_SITE_INDEX="$2" npm run --silent build -- --logLevel warn) || return 1
-  put_data "$w/dist"
+  put_data "$w/dist" || return 1
+  # A commune's page, a département's, the texts': as a deploy writes them (deploy/deploy.sh).
+  (cd "$ROOT" && uv run --quiet lacarte-pages ecrire --region ci --site https://surveillance.example \
+    --dist "$w/dist" --work "$GATE/$1/pages") || return 1
 }
 # The public site's build (no index), every step's but the register's.
 build_current() { build_web current off; }

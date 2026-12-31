@@ -108,7 +108,11 @@ export default async function (j) {
     await app.page.goto("about:blank");
     await app.open(link);
     j.ok(
-      await app.until(() => window.__map && !new URLSearchParams(location.search).has("horsligne")),
+      await app.until(
+        () =>
+          window.__map &&
+          !new URLSearchParams(window.__go?.search() ?? location.search).has("horsligne"),
+      ),
       "from then on the icon opens the map",
       app.page.url(),
     );

@@ -67,7 +67,8 @@ export default async function (j) {
   await me.back(
     "from the levels",
     () =>
-      !document.querySelector("[data-go='compte.droits']") && location.search.includes("compte"),
+      !document.querySelector("[data-go='compte.droits']") &&
+      (window.__go?.search() ?? location.search).includes("compte"),
   );
 
   j.step("the leaderboard");

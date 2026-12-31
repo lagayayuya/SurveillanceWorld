@@ -129,7 +129,9 @@ export default async function (j) {
 
   await me.back(
     "from the camera's sheet",
-    () => !new URLSearchParams(location.search).has("cam") && window.__map !== undefined,
+    () =>
+      !new URLSearchParams(window.__go?.search() ?? location.search).has("cam") &&
+      window.__map !== undefined,
   );
   await me.healthy("after Back");
 

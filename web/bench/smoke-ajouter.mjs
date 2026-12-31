@@ -12,9 +12,11 @@
 // phone, Chromium wide, Firefox on a phone's size (clicks).
 //   node bench/smoke-ajouter.mjs [--browser webkit|chromium|firefox] [--port 4681]
 // Exits non-zero if a check failed.
+
 import { spawn } from "node:child_process";
 import { createRequire } from "node:module";
 import { chromium, devices, firefox, webkit } from "playwright";
+import { asked } from "./address.mjs";
 import { DASH } from "./compte-mock.mjs";
 import { preview, requireTiles, served, WEB } from "./dist.mjs";
 import { launchOptions, outWithTextDoubled, pageErrors } from "./ui.mjs";
@@ -221,7 +223,10 @@ const text = async (page, selector) =>
   (await page.textContent(selector).catch(() => null))?.replace(/\s+/g, " ").trim() ?? null;
 const dashed = (page) => page.locator(`${hook("ajouter.gauge")} path.pd`).count();
 const state = (page) =>
-  page.evaluate(() => ({ q: location.search, sheet: document.body.dataset.sheet }));
+  page.evaluate(() => ({
+    q: window.__go?.search() ?? location.search,
+    sheet: document.body.dataset.sheet,
+  }));
 
 /** The add is over: the shell no longer says « adding ». */
 const addEnded = (page) =>
@@ -1282,7 +1287,8 @@ try {
     await tap(page, hook("ajouter.send"));
     check("« envoyer » asks nothing", (await page.locator(hook("noms.dialog")).count()) === 0);
     await page.waitForFunction(
-      () => new URLSearchParams(location.search).get("cam")?.startsWith("c"),
+      () =>
+        new URLSearchParams(window.__go?.search() ?? location.search).get("cam")?.startsWith("c"),
       null,
       { timeout: 15000 },
     );
@@ -1433,8 +1439,8 @@ try {
     check(
       "closing the new camera's sheet does not bring the add back",
       (await page.locator(hook("ajouter")).count()) === 0 &&
-        !(await page.evaluate(() => location.search)).includes("ajouter"),
-      await page.evaluate(() => location.search),
+        !(await page.evaluate(() => window.__go?.search() ?? location.search)).includes("ajouter"),
+      await page.evaluate(() => window.__go?.search() ?? location.search),
     );
     check("no page error", errors.length === 0, errors.slice(0, 2).join("; "));
     await context.close();
@@ -1710,7 +1716,7 @@ try {
     const living = (n) =>
       page.route("**/api/live?**", async (r) => {
         const at = posts.filter((p) => p.body?.kind === "add").at(-1)?.body;
-        const id = new URL(page.url()).searchParams.get("cam");
+        const id = asked(page.url()).get("cam");
         const ring = (m) =>
           [-1, -1, 1, -1, 1, 1, -1, 1, -1, -1]
             .map((s, i) => (i % 2 ? at.lat + (s * m) / 111320 : at.lon + (s * m) / 73000))
@@ -2467,9 +2473,13 @@ try {
     );
     // A pick opens its sheet and sends nothing.
     await tap(page, `${hook("ajouter.near-camera")}[data-camera='${CAM}']`);
-    await page.waitForFunction((c) => new URLSearchParams(location.search).get("cam") === c, CAM, {
-      timeout: 10000,
-    });
+    await page.waitForFunction(
+      (c) => new URLSearchParams(window.__go?.search() ?? location.search).get("cam") === c,
+      CAM,
+      {
+        timeout: 10000,
+      },
+    );
     check(
       "a row opens its camera's sheet and posts nothing",
       (await page.locator(hook("ajouter.near")).count()) === 0 &&
@@ -2557,7 +2567,11 @@ try {
     await page.keyboard.press("Escape");
     await settle(page);
     await tap(page, hook("ajouter.abandon"));
-    await page.waitForFunction(() => !location.search.includes("ajouter"), null, { timeout: 5000 });
+    await page.waitForFunction(
+      () => !(window.__go?.search() ?? location.search).includes("ajouter"),
+      null,
+      { timeout: 5000 },
+    );
     check(
       "« abandonner »: back to the map, nothing posted, the add's button back",
       posts.filter((p) => p.path === "/api/contributions").length === 0 &&
@@ -2607,7 +2621,8 @@ try {
     );
     await tap(page, hook("ajouter.send"));
     await page.waitForFunction(
-      () => new URLSearchParams(location.search).get("cam")?.startsWith("c"),
+      () =>
+        new URLSearchParams(window.__go?.search() ?? location.search).get("cam")?.startsWith("c"),
       null,
       { timeout: 15000 },
     );
@@ -2791,7 +2806,7 @@ try {
       "a name the API refuses: the foot says which rule, the add is still there, no sheet opened",
       /lien/.test((await text(page, hook("ajouter.said"))) ?? "") &&
         (await page.locator(hook("ajouter.lines")).count()) === 1 &&
-        !(await page.evaluate(() => location.search)).includes("cam="),
+        !(await page.evaluate(() => window.__go?.search() ?? location.search)).includes("cam="),
       String(await text(page, hook("ajouter.said"))),
     );
     const adds = () => posts.filter((p) => p.body?.kind === "add");

@@ -15,9 +15,11 @@
 // Selects by data-go hooks only. WebKit on a phone, Chromium wide.
 //   node bench/smoke-modifier.mjs [--browser webkit|chromium] [--port 4671]
 // Exits non-zero if a check failed.
+
 import { spawn } from "node:child_process";
 import { createRequire } from "node:module";
 import { chromium, devices, webkit } from "playwright";
+import { asked } from "./address.mjs";
 import { preview, requireTiles, served, WEB } from "./dist.mjs";
 import { launchOptions, outWithTextDoubled, pageErrors } from "./ui.mjs";
 
@@ -397,7 +399,7 @@ try {
     await tap(page, pencil("height"));
     await page.waitForSelector(hook("modifier.line"), { timeout: 5000 }).catch(async () => {
       const state = await page.evaluate(() => ({
-        q: location.search,
+        q: window.__go?.search() ?? location.search,
         modifying: document.body.classList.contains("modifying"),
         lines: document.querySelectorAll("[data-go='fiche.line']").length,
         active: document.activeElement?.outerHTML.slice(0, 80),
@@ -971,7 +973,7 @@ try {
       "a tap or a click on the map while aiming keeps the line, the sheet and the camera",
       (await page.locator(mapLine("direction")).count()) === 1 &&
         (await page.locator(hook("fiche")).count()) === 1 &&
-        page.url().includes(`cam=${CAM}`),
+        asked(page.url()).get("cam") === CAM,
       page.url(),
     );
     let deg = Number.parseInt(
@@ -1664,7 +1666,9 @@ try {
       .catch(() => false);
     check(
       "then « valider » keeps the move, « abandonner » and « ✕ » answer",
-      kept && closed && !(await page.evaluate(() => location.search.includes("cam="))),
+      kept &&
+        closed &&
+        !(await page.evaluate(() => (window.__go?.search() ?? location.search).includes("cam="))),
       JSON.stringify([kept, closed]),
     );
     check("no page error", errors.length === 0, errors.slice(0, 2).join("; "));

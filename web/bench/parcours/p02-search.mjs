@@ -1,6 +1,7 @@
 // 2. A commune searched, with the keyboard on a wide screen and the finger on a phone; its panel
 // opened, read down to a camera of its list, that camera opened, then back: the same panel, read
 // as far down.
+import { asked } from "../address.mjs";
 import { go } from "./toolbox.mjs";
 
 export const fault = {
@@ -12,7 +13,7 @@ export const fault = {
 };
 
 /** The camera a row of the list opens: its address also carries where the map stands. */
-const camOf = (href) => new URL(href, "http://here/").searchParams.get("cam");
+const camOf = (href) => asked(href).get("cam");
 
 /** The panel's list: how many rows it holds and how far its scroller has gone. Not by the row
  * itself: the list is sorted by the last change, which the other journeys make as they run. */
@@ -89,7 +90,9 @@ export default async function (j) {
     j.step(`${what}: open a camera of the list`);
     await me.press(target);
     j.ok(
-      await me.until(() => new URLSearchParams(location.search).has("cam")),
+      await me.until(() =>
+        new URLSearchParams(window.__go?.search() ?? location.search).has("cam"),
+      ),
       `${what}: the camera's sheet opens`,
     );
     await me.see(go("fiche.name"));
@@ -100,7 +103,8 @@ export default async function (j) {
 
     await me.back(
       "from the camera",
-      ([insee]) => new URLSearchParams(location.search).get("insee") === insee,
+      ([insee]) =>
+        new URLSearchParams(window.__go?.search() ?? location.search).get("insee") === insee,
       [city.insee],
     );
     j.ok(await me.reads(go("area.name"), new RegExp(city.name)), `${what}: the same panel`);

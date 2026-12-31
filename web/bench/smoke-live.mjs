@@ -172,9 +172,13 @@ async function tap(page, format, id, lonLat) {
   if (format === "phone") await page.touchscreen.tap(x, y);
   else await page.mouse.click(x, y);
   return page
-    .waitForFunction((cam) => new URLSearchParams(location.search).get("cam") === cam, id, {
-      timeout: 8000,
-    })
+    .waitForFunction(
+      (cam) => new URLSearchParams(window.__go?.search() ?? location.search).get("cam") === cam,
+      id,
+      {
+        timeout: 8000,
+      },
+    )
     .then(() => true)
     .catch(() => false);
 }

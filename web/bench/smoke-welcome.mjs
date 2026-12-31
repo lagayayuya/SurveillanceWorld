@@ -10,9 +10,11 @@
 // person's name in it; axe-core WCAG 2.2 A/AA in the dialog. Selectors: data-go hooks only.
 // Exits non-zero if a check failed.
 //   node bench/smoke-welcome.mjs [--browser webkit|chromium] [--port N]
+
 import { spawn } from "node:child_process";
 import { createRequire } from "node:module";
 import { chromium, devices, webkit } from "playwright";
+import { asked } from "./address.mjs";
 import { preview, requireTiles, served, WEB } from "./dist.mjs";
 import { launchOptions, pageErrors } from "./ui.mjs";
 
@@ -69,7 +71,7 @@ async function visit(
 }
 
 const shown = (page) => page.evaluate((sel) => Boolean(document.querySelector(sel)), DIALOG);
-const search = (page) => new URL(page.url()).searchParams;
+const search = (page) => asked(page.url());
 
 const server = spawn("npx", preview(PORT), { cwd: WEB, stdio: "ignore" });
 await served(APP);
@@ -328,7 +330,7 @@ try {
       kept: Object.keys(localStorage)
         .filter((k) => k.startsWith("lacarte.welcome"))
         .map((k) => [k, localStorage[k]]),
-      route: new URLSearchParams(location.search).has("accueil"),
+      route: new URLSearchParams(window.__go?.search() ?? location.search).has("accueil"),
     }));
     check(
       `${how}: a click inside keeps it; it closes, the visit kept under one key`,

@@ -105,7 +105,8 @@ export default async function (j) {
   await me.healthy("on the settings");
   await me.back(
     "from the settings",
-    () => new URLSearchParams(location.search).get("compte") !== "reglages",
+    () =>
+      new URLSearchParams(window.__go?.search() ?? location.search).get("compte") !== "reglages",
   );
 
   j.step("another visitor reads her profile");

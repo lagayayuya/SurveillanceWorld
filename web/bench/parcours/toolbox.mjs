@@ -2,9 +2,11 @@
 // acts on the screen with a mouse or a finger, and what every step must hold (no page error, no
 // broken text, nothing sticking out sideways). Waits are for a state, never for a fixed time; the
 // only pauses are inside a gesture (a finger resting before it lifts, so that nothing flings).
+
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { devices } from "playwright";
+import { asked } from "../address.mjs";
 
 export const FORMATS = {
   ordi: { engine: "chromium", context: { viewport: { width: 1440, height: 900 } } },
@@ -255,13 +257,13 @@ export class Person {
   }
 
   query(name) {
-    return new URL(this.page.url()).searchParams.get(name);
+    return asked(this.page.url()).get(name);
   }
 
   /** True once the address holds `name`=`value` (null: does not hold `name`). */
   async address(name, value, ms = this.patience) {
     return this.until(
-      ([k, v]) => new URLSearchParams(location.search).get(k) === v,
+      ([k, v]) => new URLSearchParams(window.__go?.search() ?? location.search).get(k) === v,
       [name, value],
       ms,
     );

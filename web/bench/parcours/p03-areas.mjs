@@ -203,7 +203,7 @@ export default async function (j) {
   await climb("carte");
   j.ok(
     await me.until(() => {
-      const q = new URLSearchParams(location.search);
+      const q = new URLSearchParams(window.__go?.search() ?? location.search);
       return !q.has("dep") && !q.has("insee") && !q.has("cam");
     }),
     "the breadcrumb goes back to the map",
@@ -214,7 +214,7 @@ export default async function (j) {
 
   await me.back(
     "from the map",
-    ([code]) => new URLSearchParams(location.search).get("dep") === code,
+    ([code]) => new URLSearchParams(window.__go?.search() ?? location.search).get("dep") === code,
     [dep.code],
   );
   await outlined(me, dep.code, DEP, "after Back");

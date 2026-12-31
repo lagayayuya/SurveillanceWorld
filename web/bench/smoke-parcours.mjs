@@ -41,6 +41,7 @@ const FILES = {
   21: "p21-correct-visitor",
   22: "p22-bar",
   23: "p23-icon",
+  24: "p24-address",
 };
 const AFTER = { 10: 9 };
 /** A journey that hangs does not hang the run. */
@@ -79,6 +80,8 @@ let APP = site;
 if (h) {
   const { requireIndex } = await import("./dist.mjs");
   requireIndex(false);
+  // Journey 24 opens a commune as it is served, its text in the page.
+  (await import("./written.mjs")).writePages();
   h.setDefaultAccount(null);
   const taken = await h.takenPorts();
   if (taken.length) {

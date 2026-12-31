@@ -153,7 +153,9 @@ export async function play(j, first, second) {
   await me.press(go("modifier.map-ok"));
   await me.press(go("ajouter.send"));
   j.need(
-    await me.until(() => new URLSearchParams(location.search).get("cam")?.startsWith("c")),
+    await me.until(() =>
+      new URLSearchParams(window.__go?.search() ?? location.search).get("cam")?.startsWith("c"),
+    ),
     "its sheet opens",
     me.page.url(),
   );

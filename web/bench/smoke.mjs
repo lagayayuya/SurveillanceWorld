@@ -775,7 +775,7 @@ try {
   await idle(page);
   const opening = await page.evaluate(() => ({
     bands: JSON.stringify(window.__map.getFilter("bands")),
-    url: window.location.search,
+    url: window.__go?.search() ?? location.search,
     pressed: document.querySelector("[data-go='shell.estimate'][aria-pressed=true]")?.textContent,
   }));
   check(
@@ -790,7 +790,7 @@ try {
   const est = await page.evaluate(() => ({
     bands: JSON.stringify(window.__map.getFilter("bands")),
     streets: JSON.stringify(window.__map.getFilter("portions")),
-    url: window.location.search,
+    url: window.__go?.search() ?? location.search,
   }));
   check("estimate filters the bands", est.bands.includes('["get","b"],2'), est.bands);
   check("hypothesis picks its filmed portions", est.streets.includes('["get","b"],2'), est.streets);
@@ -831,7 +831,7 @@ try {
   await idle(page);
   check(
     "back to Standard: no est= in the URL",
-    !(await page.evaluate(() => window.location.search)).includes("est="),
+    !(await page.evaluate(() => window.__go?.search() ?? location.search)).includes("est="),
   );
 
   // « que reste-t-il à savoir ? »: a chip restricts cameras and bands, its state in the URL
@@ -844,7 +844,7 @@ try {
   await dirRow.click();
   await idle(page);
   const camsAfter = await count();
-  const advUrl = await page.evaluate(() => window.location.search);
+  const advUrl = await page.evaluate(() => window.__go?.search() ?? location.search);
   check(
     "direction-unknown filter keeps only those",
     camsAfter <= camsBefore && advUrl.includes("f=direction_unknown"),
@@ -1097,7 +1097,7 @@ try {
     figures: [...document.querySelectorAll("[data-go='area.figures'] > div > b")].map((b) =>
       b.textContent.trim(),
     ),
-    address: window.location.search,
+    address: window.__go?.search() ?? location.search,
     selected: JSON.stringify(window.__map.getFilter("communes-selected")),
   }));
   check(
@@ -1587,7 +1587,7 @@ try {
           )
           .catch(async () => {
             bad.push(
-              `${spec.name} (${est || "standard"}): streets not marked ${await page.evaluate(() => `${window.location.search} ${JSON.stringify(window.__map.getPaintProperty("portions", "line-opacity")).slice(0, 80)}`)}`,
+              `${spec.name} (${est || "standard"}): streets not marked ${await page.evaluate(() => `${window.__go?.search() ?? location.search} ${JSON.stringify(window.__map.getPaintProperty("portions", "line-opacity")).slice(0, 80)}`)}`,
             );
           });
         // The streets are drawn from z11.5 (layers.CITY_FADE).
@@ -1663,7 +1663,7 @@ try {
     await openPanel(page);
     await page.locator("[data-go='filters.clear']").click();
     await idle(page);
-    const search = await page.evaluate(() => window.location.search);
+    const search = await page.evaluate(() => window.__go?.search() ?? location.search);
     const cleared = await bar();
     check(
       "an old link's ?f= row counted on « filtres · 1 »; « tout effacer » clears it",
@@ -1742,7 +1742,9 @@ try {
     const opened = () =>
       document.querySelector("[data-go='shell.panel']:not([hidden]) [data-go='fiche']") !== null;
     await ghost.waitForFunction(opened, null, { timeout: 5000 }).catch(() => {});
-    const commune = await ghost.evaluate(() => /[?&]insee=/.test(location.search));
+    const commune = await ghost.evaluate(() =>
+      /[?&]insee=/.test(window.__go?.search() ?? location.search),
+    );
     answers.push({ z, dx, cursor, sheet: await ghost.evaluate(opened), commune });
   }
   await ghost.close();

@@ -118,7 +118,9 @@ export default async function (j) {
   await me.healthy("on the sheet");
   await me.back(
     "from the sheet",
-    () => !new URLSearchParams(location.search).has("cam") && window.__map.getZoom() > 15,
+    () =>
+      !new URLSearchParams(window.__go?.search() ?? location.search).has("cam") &&
+      window.__map.getZoom() > 15,
   );
   await me.healthy("after Back");
 }

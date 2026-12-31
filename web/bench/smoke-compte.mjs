@@ -8,10 +8,12 @@
 // the dashboard refused (401) too; unreachable, a line and « réessayer ». axe-core, targets
 // 44 px on a phone, no page error. Exits non-zero if a check failed.
 //   node bench/smoke-compte.mjs [--browser webkit|chromium] [--port N] [--url http://…/]
+
 import { spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { chromium, devices, webkit } from "playwright";
+import { asked } from "./address.mjs";
 import { preview, requireTiles, WEB } from "./dist.mjs";
 import { launchOptions, pageErrors } from "./ui.mjs";
 
@@ -468,7 +470,7 @@ async function visit(path, opts = {}) {
 
 const hook = (name) => `[data-go='${name}']`;
 const current = (page) => page.evaluate(() => window.__go.current());
-const search = (page) => page.evaluate(() => window.location.search);
+const search = (page) => page.evaluate(() => window.__go?.search() ?? location.search);
 /** Another address: the map's tiles in first (WebKit says a fetch cancelled by the navigation
  * is an « access control » error). */
 const leaveFor = async (page, url) => {
@@ -2952,7 +2954,7 @@ try {
     const from = pin && (await does(stroke(...pin, -40, 30)));
     await goes(
       "approached, one finger from a pin moves the plan and opens nothing",
-      (g) => g && plans(g) && !/cam=/.test(page.url()),
+      (g) => g && plans(g) && !asked(page.url()).has("cam"),
       from,
     );
     // Around the plan the page scrolls as before.
@@ -4115,9 +4117,13 @@ try {
       JSON.stringify({ said, saved: saved.length, name: file.suggestedFilename() }),
     );
     await press(page.locator(hook("reglages.signout")));
-    await page.waitForFunction(() => !new URLSearchParams(location.search).has("compte"), null, {
-      timeout: 10000,
-    });
+    await page.waitForFunction(
+      () => !new URLSearchParams(window.__go?.search() ?? location.search).has("compte"),
+      null,
+      {
+        timeout: 10000,
+      },
+    );
     check(
       "« se déconnecter »: DELETE /api/session, the page leaves",
       api.posted.at(-1) === "signout",

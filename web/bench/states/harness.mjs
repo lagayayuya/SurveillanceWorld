@@ -13,6 +13,7 @@ import { DIST, preview, WEB } from "../dist.mjs";
 import { forward as passOn } from "../forward.mjs";
 import { COOKIE, forgetSessions, sessionCookie, sessionOf } from "../session.mjs";
 import { showStderr } from "../stderr.mjs";
+import { writePages } from "../written.mjs";
 
 export const ROOT = resolve(WEB, "..");
 // Ports of their own: other scripts and the local gate keep theirs. Every server listens on
@@ -147,7 +148,8 @@ export async function startServers() {
      // STATES_VALIDATION=live: the API as the site runs it (bench/smoke-suivi.mjs); else the
      // rows of the review before publishing, for the classic interface's states
      ...(process.env.STATES_VALIDATION === "live" ? [] : ["--old-review"])],
-    { cwd: ROOT },
+    // A camera's page and its picture are the release's (lacarte.api.camera_page).
+    { cwd: ROOT, env: { ...process.env, SITE_ROOT: DIST } },
   ); // biome-ignore format: argv
   // Ready once it answers HTTP: tests/apiserver.py says "api ready" before uvicorn binds.
   await waitFor("the API", async () => existsSync(dsnFile) && (await up(API_PROBE)), api);
@@ -164,6 +166,7 @@ export async function startServers() {
 
 /** Caddy on APP_PORT, serving DIST and the API by the file a deploy writes. */
 async function startCaddy() {
+  writePages();
   const hash = execFileSync("caddy", ["hash-password", "--plaintext", GATE.password]);
   const file = execFileSync("uv", ["run", "python", "deploy/site.py", "render"], {
     cwd: ROOT,
@@ -247,7 +250,7 @@ async function forward(req, res) {
   delete headers["x-author"];
   let port = STATIC_PORT;
   let path = req.url;
-  if (!page) port = API_PORT;
+  if (!page || url.pathname.startsWith("/camera/")) port = API_PORT;
   else if (url.pathname === "/revue" || url.pathname === "/revue.html")
     path = `/revue.html${url.search}`;
   passOn(req, res, { port, path, headers });
