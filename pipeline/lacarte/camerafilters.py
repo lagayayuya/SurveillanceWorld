@@ -11,6 +11,7 @@ import pandas as pd
 import yaml
 
 from lacarte import aggregate, normalize, optics, regions
+from lacarte_jeu.names import person_operator
 
 OP_CODE = {"public": "pub", "private_outdoor": "pro", "private_indoor": "pri", "unknown": "unk"}
 SHOWN = optics.shown_estimates()
@@ -51,6 +52,13 @@ SEGMENT_BITS = {
 }
 
 
+def shown_operator(name) -> str | None:
+    """An operator's name as the map's files may hold it: none when it reads as a private
+    person's (rules/names.yaml operator_persons), the camera keeping its class. The screens
+    did not show it already; the files served beside them did."""
+    return name if isinstance(name, str) and not person_operator(name) else None
+
+
 def camera_filters(
     cams: gpd.GeoDataFrame, views: pd.DataFrame, today: date | None = None
 ) -> tuple[dict, dict]:
@@ -65,13 +73,14 @@ def camera_filters(
     # be real (rules/reliability.yaml position_check).
     in_building = (snapped.snapped | snapped.inside_building | position_check(snapped)).to_dict()
     table = {e["name"] for e in normalize.rules("operators")["names"]}
-    counts = cams.operator_norm.value_counts()
+    named = cams.operator_norm.map(shown_operator)
+    counts = named.value_counts()
     operators = sorted(counts.index, key=lambda n: (n not in table, -counts[n], n))
     op_index = {n: i for i, n in enumerate(operators)}
     far = normalize.rules("capabilities")["identify_beyond_m"]
     ppm = optics.rules()["levels"]["identification"]
     out = {}
-    for c in cams.itertuples(index=False):
+    for c, name in zip(cams.itertuples(index=False), named, strict=True):
         samples = optics.samples(c.kind)
         bits = {
             "maybe_gone": "fixme_maybe_gone" in c.stale_flags,
@@ -90,8 +99,8 @@ def camera_filters(
         fl = aggregate.freshness_bucket(aggregate.last_check(c), today)
         fl += sum(1 << FLAG_BITS[k] for k, on in bits.items() if on)
         props = {"fl": fl}
-        if isinstance(c.operator_norm, str):
-            props["op"] = op_index[c.operator_norm]
+        if isinstance(name, str):
+            props["op"] = op_index[name]
         out[c.camera_id] = props
     lists = {
         "operators": operators,

@@ -8,12 +8,14 @@ and the deploy check fails when the two differ.
 from __future__ import annotations
 
 import hashlib
+import json
 from datetime import datetime
 from pathlib import Path
 
 import pyarrow.parquet as pq
 
 from lacarte import regions
+from lacarte_jeu import rules as jeu
 
 # Inputs of the cameras snapshot and of the live field: a change in any of them changes the id.
 # The validated contributions and their rules enter it too, when there is one (contributions),
@@ -88,6 +90,11 @@ def digest(build_dir: Path, extra: Path | None = None, hidden_file: Path | None 
         paths += [extra, regions.ROOT / "rules" / "contributions.yaml"]
     if hidden_file is not None:
         paths.append(hidden_file)
+    # Of rules/names.yaml, what says an operator reads as a person (camerafilters
+    # .shown_operator); the rest of it names cameras, on the phone and in the API alone.
+    names = jeu.names()
+    persons = [names["operator_persons"]["civilities"], names["first_names"]["values"]]
+    h.update(json.dumps(persons).encode())
     for label, path in [(p.name, p) for p in paths] + code_files():
         h.update(label.encode())
         with path.open("rb") as stream:
