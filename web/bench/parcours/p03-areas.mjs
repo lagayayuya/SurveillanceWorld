@@ -91,9 +91,10 @@ const crumbs = (person) =>
     .allTextContents()
     .then((all) => all.map((s) => s.trim()));
 
-/** The breadcrumb reads `wanted` (its steps after « carte »). */
+/** The breadcrumb reads `wanted` (its steps after « carte », which a phone's camera sheet leaves out,
+ * « partager » beside it: G-Fiche-tel). */
 async function trail(person, wanted, what) {
-  const expected = ["carte", ...wanted];
+  const expected = person.phone && wanted.at(-1) === "caméra" ? wanted : ["carte", ...wanted];
   await person.until(
     ([s, n]) => document.querySelectorAll(s).length === n,
     [`${go("shell.crumbs")} > :is(a, b)`, expected.length],

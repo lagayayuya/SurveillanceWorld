@@ -1339,7 +1339,7 @@ try {
     await settle(page, 600);
     check(
       "a pin opens its camera's sheet",
-      /\/camera\/n3\b/.test(await search(page)),
+      /[?&]cam=n3\b/.test(await search(page)),
       await search(page),
     );
     check("no page error", errors.length === 0, errors.join(" | "));
@@ -2149,7 +2149,7 @@ try {
     const row = await leftAndBack(page.locator(hook("profil.camera")).nth(4));
     check(
       "a profile's tab come back to: the keyboard is on the row it was left on",
-      row[0].startsWith("profil.camera /?cam=") && row[1] === row[0],
+      row[0].startsWith("profil.camera /camera/") && row[1] === row[0],
       JSON.stringify(row),
     );
     const pin = await leftAndBack(page.locator(hook("compte.plan-pin")).first());
