@@ -1,0 +1,20 @@
+{
+  "about": "A place's name in its address: one rule in pipeline/lacarte_pages/places.py and in web/src/go/paths.ts",
+  "cases": [
+    ["69266", "Villeurbanne", "/commune/villeurbanne-69266"],
+    ["76351", "Le Havre", "/commune/le-havre-76351"],
+    ["42218", "Saint-Étienne", "/commune/saint-etienne-42218"],
+    ["75109", "Paris 9e Arrondissement", "/commune/paris-9e-75109"],
+    ["75056", "Paris", "/commune/paris-75056"],
+    ["2A004", "Ajaccio", "/commune/ajaccio-2A004"],
+    ["68165", "Kœtzingue", "/commune/koetzingue-68165"],
+    ["94033", "Fontenay-sous-Bois", "/commune/fontenay-sous-bois-94033"],
+    ["94038", "L'Haÿ-les-Roses", "/commune/l-hay-les-roses-94038"],
+    ["94038", "L’Haÿ-les-Roses", "/commune/l-hay-les-roses-94038"],
+    ["80829", "Y", "/commune/y-80829"],
+    ["69", "Rhône", "/departement/rhone-69"],
+    ["21", "Côte-d'Or", "/departement/cote-d-or-21"],
+    ["2B", "Haute-Corse", "/departement/haute-corse-2B"],
+    ["69266", "", "/commune/69266"]
+  ]
+}
