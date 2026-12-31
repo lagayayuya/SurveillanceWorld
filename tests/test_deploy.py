@@ -1344,6 +1344,7 @@ def site_env(*argv, env: dict, path: str | None = None) -> subprocess.CompletedP
     ({"PUBLISHER_IDENTITY": "x" * 201}, "PUBLISHER_IDENTITY is longer than 200"),
     ({"PREVIEW_HOST": "https://example.org"}, "PREVIEW_HOST is a bare host name"),
     ({"PREVIEW_HOST": "example.org\nSESSION_COOKIE=local"}, "PREVIEW_HOST is a bare host name"),
+    ({"DEPLOY_PATH": "/srv/x\nSESSION_COOKIE=local"}, "DEPLOY_PATH is an absolute path"),
 ])  # fmt: skip
 def test_the_site_settings_are_refused_when_unsafe(changes, message):
     """A newline would write a second setting; deploy.sh stops on them before anything is
@@ -1367,7 +1368,10 @@ def test_the_site_env_is_written_600_quoted_for_systemd_and_never_shown(tmp_path
     origin = "ALLOWED_ORIGIN=https://example.org\n"
     r = site_env("write", str(dest), env=env, path=path)
     assert (r.returncode, r.stdout) == (0, "site.env written (values not shown)\n"), r.stderr
-    assert dest.read_text() == origin + 'PUBLISHER_IDENTITY=""\nSITE_INDEX=off\n' and not r.stderr
+    # Where the served release is: a camera's page is that release's (lacarte.api.camera_page).
+    root = "SITE_ROOT=/srv/preview/current\n"
+    assert dest.read_text() == origin + 'PUBLISHER_IDENTITY=""\nSITE_INDEX=off\n' + root
+    assert not r.stderr
     assert stat.S_IMODE(dest.stat().st_mode) == 0o600
     env |= {"CONTRIBUTIONS_OPEN": "no", "PUBLISHER_IDENTITY": IDENTITY, "SITE_INDEX": "on"}
     r = site_env("write", str(dest), env=env, path=path)
@@ -1375,11 +1379,11 @@ def test_the_site_env_is_written_600_quoted_for_systemd_and_never_shown(tmp_path
     assert "CONTRIBUTIONS_OPEN is ignored" in r.stderr
     assert dest.read_text() == origin + (
         """PUBLISHER_IDENTITY="Jeanne d'Exemple \\"J.\\" \\$HOME \\`id\\` \\\\ 12 rue de l'Essai,"""
-        ' 75000 Ville"\nSITE_INDEX=on\n'
+        ' 75000 Ville"\nSITE_INDEX=on\n' + root
     )
     # The index: `on`, or `off` for anything else (a value written as is never reaches it).
     r = site_env("write", str(dest), env=env | {"SITE_INDEX": "yes\nX=1"}, path=path)
-    assert r.returncode == 0 and dest.read_text().endswith("\nSITE_INDEX=off\n"), r.stderr
+    assert r.returncode == 0 and "\nSITE_INDEX=off\n" in dest.read_text(), r.stderr
     assert IDENTITY not in argv.read_text() and "Jeanne" not in r.stdout + r.stderr
     # What a POSIX shell's double quotes give back is the identity, unchanged.
     value = dest.read_text().splitlines()[1].removeprefix("PUBLISHER_IDENTITY=")

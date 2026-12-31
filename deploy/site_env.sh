@@ -5,7 +5,9 @@
 # /etc/preview-api.env, read before), the identity the site shows when one is
 # given, and whether the site holds the index (SITE_INDEX: `on`, or `off` for anything else
 # or nothing, the public value; the API installs the register's routes only when on, as the
-# deploy builds and ships the register only then). Never prints a value. Whether
+# deploy builds and ships the register only then), and where the served release is (SITE_ROOT, from
+# DEPLOY_PATH: a camera's page is the release's own with that camera's words, its picture shows
+# the release's streets; read only). Never prints a value. Whether
 # contributions and sign-ups are open is no longer the deploy's (lot 2): the database's
 # (migration 020), changed in /revue's « Réglages »; CONTRIBUTIONS_OPEN, still set in a
 # deploy's environment, is said to be ignored.
@@ -21,6 +23,7 @@ set -euo pipefail
 
 PUBLISHER_IDENTITY="${PUBLISHER_IDENTITY:-}"
 SITE_INDEX="$([ "${SITE_INDEX:-}" = on ] && echo on || echo off)"
+DEPLOY_PATH="${DEPLOY_PATH:-/srv/preview}"
 
 check() {
   if [ -n "${CONTRIBUTIONS_OPEN+set}" ]; then
@@ -29,6 +32,11 @@ check() {
   # Written as is, between https:// and the end of the line: a bare host name, nothing else.
   if ! [[ "${PREVIEW_HOST:?set PREVIEW_HOST}" =~ ^[a-z0-9-]+(\.[a-z0-9-]+)+$ ]]; then
     echo "refused: PREVIEW_HOST is a bare host name (no scheme, no path)" >&2
+    exit 1
+  fi
+  # SITE_ROOT: an absolute path, of plain signs.
+  if ! [[ "$DEPLOY_PATH" =~ ^/[A-Za-z0-9._/-]+$ ]]; then
+    echo "refused: DEPLOY_PATH is an absolute path of plain signs" >&2
     exit 1
   fi
   # Free text on one line: no control character (a newline would start another setting).
@@ -55,6 +63,7 @@ lines() { # printf is a builtin: the values never reach a command line
   printf 'ALLOWED_ORIGIN=https://%s\n' "$PREVIEW_HOST"
   printf 'PUBLISHER_IDENTITY=%s\n' "$(quoted "$PUBLISHER_IDENTITY")"
   printf 'SITE_INDEX=%s\n' "$SITE_INDEX"
+  printf 'SITE_ROOT=%s/current\n' "$DEPLOY_PATH"
 }
 
 case "${1:-}" in

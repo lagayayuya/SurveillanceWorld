@@ -67,6 +67,7 @@ from lacarte import buildings, direction, participation
 from lacarte.api import (
     areas,
     auth,
+    camera_page,
     changes,
     confirm,
     exports,
@@ -317,6 +318,9 @@ async def lifespan(_app: FastAPI):
         keep = retention.Job(retention_once, 60.0 * pace["check_minutes"],
                              float(pace["first_pass_s"]))  # fmt: skip
         keep.start()
+    # A camera's picture: the drawing's code and fonts, beside the first requests.
+    if os.environ.get("SITE_ROOT"):
+        threading.Thread(target=camera_page.warm, daemon=True, name="pictures").start()
     try:
         yield
     finally:
@@ -4270,5 +4274,7 @@ tranche.install(sys.modules[__name__])
 areas.install(sys.modules[__name__])
 kept.install(sys.modules[__name__])
 exports.install(sys.modules[__name__])
+# A camera's page and its picture, for a link shown in a message.
+camera_page.install(sys.modules[__name__])
 # The team's access keys (migration 032).
 team_keys.install(sys.modules[__name__])
