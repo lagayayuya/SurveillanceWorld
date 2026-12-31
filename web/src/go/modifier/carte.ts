@@ -852,6 +852,7 @@ export class MapMode {
     this.tellSoon();
     // The device's own field on its way, the server's once it rests.
     if (this.away() >= SAME_M || this.host.draft.adding) this.field.show(at);
+    else this.field.unshow();
     clearTimeout(this.timer);
     this.timer = window.setTimeout(() => void this.askPlace(at), DEBOUNCE_MS);
   }

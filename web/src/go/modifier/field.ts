@@ -340,6 +340,11 @@ export class DraftField {
     });
   }
 
+  /** The camera on its own place again before the next frame: nothing of elsewhere is drawn. */
+  unshow(): void {
+    this.next = null;
+  }
+
   /** The buildings of a place read, what is wanted since then drawn. */
   private async come(at: [number, number]): Promise<void> {
     const around = await buildingsAround(this.map, ...at);

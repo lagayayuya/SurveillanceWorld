@@ -1696,7 +1696,8 @@ try {
     // (true), far from it (false), or that it cannot tell (null: « Me localiser » off, above).
     const lonOf = (c, m) => c.at[0] + m / (111320 * Math.cos((c.at[1] * Math.PI) / 180));
     for (const [label, target, offset, want] of [
-      ["near the camera", fx.complete.three, 0, true],
+      // (Not the camera completed above: nobody is asked about one changed today.)
+      ["near the camera", fx.complete.household, 0, true],
       ["far from the camera", fx.complete.household, 1000, false],
     ]) {
       const pos = [lonOf(target, offset), target.at[1]];
