@@ -64,6 +64,19 @@ async function phone(j, me) {
   await whole("the map");
   j.ok(!(await me.page.locator(go("shell.legend-fold")).isVisible()), "no « légende » on the map");
   const rest = await bottom(me);
+  const [add, locate] = rest.map((r) => r.split(",").map(Number));
+  j.ok(
+    add[1] === locate[1] && add[0] === 390 - locate[0] - locate[2],
+    "« + ajouter » at the left, « me localiser » at the right, on one line",
+    rest.join(" "),
+  );
+  j.ok(
+    await me.page.evaluate(
+      ([x, y]) => document.elementFromPoint(x, y)?.classList.contains("maplibregl-canvas"),
+      [(add[0] + add[2] + locate[0]) / 2, add[1] + 20],
+    ),
+    "between them, the finger is the map's",
+  );
   await me.healthy("the map");
 
   for (const [name, address] of PAGES) {
@@ -136,7 +149,12 @@ async function wide(j, me) {
   await me.mapReady();
   j.ok(await me.shows(go("shell.legend")), "the legend is on the map");
   await me.press("#fab-filters");
-  await me.see(go("shell.side"));
+  j.need(
+    await me.until(() => new URLSearchParams(location.search).has("filtres")),
+    "the filters are open",
+    me.page.url(),
+  );
+  await me.see(go("shell.panel"));
   j.ok(!(await me.page.locator(LEGEND).isVisible()), "and not said twice in the filters");
   await me.healthy("the filters");
   j.step("« filtres » from a page");

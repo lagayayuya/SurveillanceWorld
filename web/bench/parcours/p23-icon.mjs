@@ -114,6 +114,9 @@ export default async function (j) {
     );
     await app.healthy("the map from the icon");
   } finally {
-    for (const f of folders) rmSync(f, { recursive: true, force: true });
+    // Closed first: a browser still writes in its folder.
+    if (j.failures.length && !j.env.fault) await j.leaveShots();
+    await j.close();
+    for (const f of folders) rmSync(f, { recursive: true, force: true, maxRetries: 5 });
   }
 }

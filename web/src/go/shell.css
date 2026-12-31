@@ -926,6 +926,11 @@ body:is(.adding, .moving) #go.go-shell :is(.madd, .mctl, .legb, .attr, .mlost) {
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     max-width: none;
+    /* The row is as wide as the screen: around its buttons, the finger is the map's. */
+    pointer-events: none;
+  }
+  #go.go-shell.go .madd > * {
+    pointer-events: auto;
   }
   #go.go-shell.go .madd > button {
     padding: 6px;

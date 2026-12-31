@@ -381,7 +381,7 @@ try {
       JSON.stringify(bars),
     );
     check(
-      "phone: « + ajouter » at the left, « me localiser » at the right, on one line",
+      "phone: « me localiser » at the right of the foot, « + ajouter » (not on this server) at its left",
       Object.entries(bars).every(
         ([
           w,
@@ -389,9 +389,8 @@ try {
             foot: [add, locate],
           },
         ]) =>
-          add[0] === 16 &&
+          (add[2] === 0 || (add[0] === 16 && add[1] === locate[1])) &&
           locate[2] === Number(w) - 16 &&
-          add[1] === locate[1] &&
           add[2] < locate[0],
       ),
       JSON.stringify(bars),
@@ -640,7 +639,7 @@ try {
         [0.5, 0.95],
         [0.1, 0.2],
         [0.9, 0.2],
-        [0.62, 0.9],
+        [0.62, 0.87],
         [0.5, 0.5],
         [0.3, 0.6],
         [0.6, 0.85],
