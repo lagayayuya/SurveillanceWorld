@@ -36,6 +36,10 @@
   gap: 4px 18px;
   margin: 16px 0 0;
   font-size: 13px;
+  text-transform: lowercase;
+}
+:where(.go) .go-pages .crb b {
+  text-transform: lowercase;
 }
 :where(.go) .go-pages .pgs a[aria-current="page"] {
   color: var(--text);
@@ -59,6 +63,82 @@
 }
 :where(.go) .go-pages .lab {
   margin: 18px 0 8px;
+}
+/* « Vos données » (board G-Donnees): its sum framed, its questions, the rest folded. */
+:where(.go) .go-pages :is(.bref, .sec, .tou) {
+  max-width: 78ch;
+}
+:where(.go) .go-pages .bref {
+  padding: 16px;
+  border: 1px solid var(--line);
+  background: var(--sunken);
+}
+:where(.go) .go-pages .bref ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+:where(.go) .go-pages :is(.bref, .sec) .h2 {
+  font-size: 20px;
+  line-height: 1.1;
+}
+:where(.go) .go-pages .bref .tx {
+  position: relative;
+  margin-top: 12px;
+  padding-left: 20px;
+  line-height: 1.6;
+  color: var(--text);
+}
+:where(.go) .go-pages .bref .tx::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 7px;
+  width: 8px;
+  height: 8px;
+  background: var(--cam);
+}
+:where(.go) .go-pages .sec {
+  margin-top: 28px;
+}
+:where(.go) .go-pages .sec .tx {
+  margin-top: 10px;
+}
+:where(.go) .go-pages .tou {
+  margin: 28px 0 32px;
+  border-top: 1px solid var(--line);
+}
+:where(.go) .go-pages .tou summary {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  min-height: 56px;
+  font: 400 20px / 1 var(--font-display);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--action);
+  cursor: pointer;
+  list-style: none;
+}
+:where(.go) .go-pages .tou summary::-webkit-details-marker {
+  display: none;
+}
+:where(.go) .go-pages .tou summary span::before {
+  content: "[+]";
+}
+:where(.go) .go-pages .tou[open] summary span::before {
+  content: "[−]";
+}
+:where(.go) .go-pages .tou .h3 {
+  margin: 14px 0 0;
+  font: 400 17px / 1.15 var(--font-display);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+:where(.go) .go-pages .tou .tx {
+  margin-top: 6px;
+  font-size: 12.5px;
+  line-height: 1.6;
 }
 /* The coats of arms' credits: searched (the search panel's « > » field), then one line each,
    the file's name in full. */
@@ -138,6 +218,7 @@
   .go .go-pages .pgs a {
     display: inline-flex;
     align-items: center;
+    min-height: 44px;
   }
   .go .go-pages .cd3 > header,
   .go .go-pages .cd3 > .bd {

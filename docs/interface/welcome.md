@@ -66,13 +66,17 @@ The welcome, « Chargement », « le projet », the legal pages, and what the si
 - **Publishing offered or hidden**: the settings' « publier sur OSM » row shows only when `sync` is on
   and GET /api/osm/sync says `offered` (accounts.md).
 - **The legal pages** (`?page=<slug>`, `go/pages/legal.ts`, texts in `legal/pages.ts`, strings
-  `legal.*`): « Mentions légales », « Confidentialité et traceurs », « Conditions d'utilisation et de
+  `legal.*`): « Mentions légales », « Vos données », « Conditions d'utilisation et de
   contribution », « Sources et licences » (`mentions-legales`, `confidentialite`, `conditions`,
   `sources`), indexable text. A section shows only when its condition holds: contributions open or
   closed, the publisher given (`publisher`), publishing offered (`publish`), a build with the index
   (`index`); the contact address comes from `VITE_CONTACT_EMAIL` (a `mailto:` link), never the
   repository. « Sources et licences » names the basemap's sources and licences, read from Protomaps'
-  own files, and the coats of arms' credits (above); `legal.test.ts` holds the texts. Benches
+  own files, and the coats of arms' credits (above); `legal.test.ts` holds the texts.
+  « Vos données » (2026-12-31, board G-Donnees-tel) says the whole in five short sections, then
+  « tout le détail », folded, one title per subject. What concerns the team alone is told on /revue,
+  « réglages » (« ce que le site garde de l’équipe »). A counter added to the site's statistics
+  (`rules/stats.yaml`) is named there: `tests/test_stats.py` reads both. Benches
   `smoke-launch.mjs`, `shots-legal.mjs`.
 - **« exporter ↓ »** (the settings, `GET /api/me/export` fetched as bytes and saved by the browser)
   and account deletion: accounts.md; benches `smoke-export.mjs`, `smoke-delete.mjs`.
@@ -109,20 +113,22 @@ out by `public/carte-chargement.js` from the boards' measures (held by `tests/lo
 |---|---|---|
 | The dark and light boards differ in four sentences of 02–03 (« rues filmées », the add's and the detail's lines) and the light ones add « le code ↗ · nous écrire » under the title | the dark boards' sentences in both modes, no « le code ↗ · nous écrire » | one catalogue for both modes; the light sentence names a town (sample data on the boards is never text, the common brief); the owner chooses afterwards |
 | The signature at the end of section 01 | none | no person's name or handle in the product or the repository (CLAUDE.md); the owner decides |
+| The palest range (« détecter ») in the light mode, its colour alone | the same colour within the first range's edge | 2:1 alone on the card, 3:1 needed (WCAG 1.4.11) |
 | « La France »: a map of the departments coloured by count | the map's five ramp swatches (the kit's `.sw`) | no department outlines nor counts are served to the page; sample data on the boards is never drawn as data |
 | « 21 % » over the gauge; « 6 m · 12 m · 56 m » beside the ranges | the gauge and the ranges without figures, as pictograms | no national share of filmed streets nor a camera's ranges are served to the page; figures never hard-coded |
 | « +100 » for an add (dark board) | « +20 », an empty line's points from the game's rules (`rules.json`), as the light board; the detail's « +5 » a surveyed line's | figures from the rules, never written in the catalogue |
 | « Le code public → », « licence ODbL » | links to « Sources et licences » (`?page=sources`), which names the code's and the data's licences | the code's public address names a person's account; the → of the board is an inside destination |
-| The palest range (« détecter ») in the light mode, its colour alone | the same colour within the first range's edge | 2:1 alone on the card, 3:1 needed (WCAG 1.4.11) |
 | « mail » always a link | a link to the build's contact address, the bare word in a build without one | the address comes from the deploy (`VITE_CONTACT_EMAIL`), never the repository |
 
 ### Legal pages, « introuvable », the first load's failure, the icons (lot E, no board)
 
-No board draws them: « le projet »'s vocabulary (V-Projet-carte), tokens only.
+G-Donnees-tel draws « Vos données »; no board draws the others: « le projet »'s vocabulary
+(V-Projet-carte), tokens only.
 
 | Mockup | Code | Reason |
 |---|---|---|
-| — (no board for the legal pages) | « le projet »'s breadcrumb, title and section frames; the four pages' links under the title | meet a rule with the mockup's own vocabulary before inventing a component (CLAUDE.md) |
+| G-Donnees-tel: a phone's board, no wide one | the same sections in one column on a wide screen | a text to read, not a table |
+| — (no board for the three other legal pages) | « le projet »'s breadcrumb, title and section frames; the four pages' links under the title | meet a rule with the mockup's own vocabulary before inventing a component (CLAUDE.md) |
 | — | the coats of arms' credits searched (the search panel's « > » field), a hundred at a time, « afficher la suite » | several thousand rows in one page would be slow on a phone, and unreadable without a search |
 | — (no board for not found) | « introuvable »: one sentence per kind, « la carte → » | the brief: one screen, one sentence each, a way back to the map |
 | — | a screen whose code did not come (`missing.ts`, kind `offline`): « pas de réponse », « réessayer » (the lost files asked for again; the page loaded again only once they answer) | a tap that did nothing, for as long as the page lived; without a network a reload would lose the page |

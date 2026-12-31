@@ -1,5 +1,6 @@
 // The legal pages (`?page=<slug>`: mentions légales, confidentialité, conditions, sources et
-// licences) as full pages in the shell's page host. No board draws them: they take « le
+// licences) as full pages in the shell's page host. « Vos données » is board G-Donnees'. No board draws
+// the three others: they take « le
 // projet »'s vocabulary (V-Projet-carte: the breadcrumb and the page's title, its numbered
 // sections' frames, its legal links) and the kit's tokens. Their texts are legal/pages.ts's
 // (which part shows when: contributions open, the publisher given, publishing offered, the
@@ -12,7 +13,15 @@ import { t } from "../../i18n.ts";
 import { SITE_INDEX } from "../../index-flag.ts";
 import { CONTACT } from "../../legal/contact.ts";
 import { pageHref, template } from "../../legal/index.ts";
-import { isSlug, page, type Shown, SLUGS, type Slug, shownSections } from "../../legal/pages.ts";
+import {
+  isSlug,
+  type Look,
+  page,
+  type Shown,
+  SLUGS,
+  type Slug,
+  shownSections,
+} from "../../legal/pages.ts";
 import { type BlasonCredits, credits } from "../data.ts";
 import { mount as dcMount, type Handler, View } from "../dc.ts";
 import type { Params } from "../router.ts";
@@ -77,6 +86,16 @@ class Legal extends View<Props, State> {
     const found = searchCredits(rows, q);
     const p = page(slug);
     const e = env();
+    const sections = shownSections(p, shown(rows.some((r) => r.credit.source === "armorial"))).map(
+      (s) => ({
+        look: s.look,
+        id: `go-pages-${s.key.split(".").slice(1).join("-")}`,
+        h: t(`${s.key}.h`),
+        ps: s.paragraphs.map((x) => legalRich(template(x.key), e)),
+        credits: s.key === "legal.sources.blasons",
+      }),
+    );
+    const of = (look: Look | undefined) => sections.filter((s) => s.look === look);
     const words = {
       commons: t("go.pages.commons"),
       modified: t("go.pages.modified"),
@@ -88,6 +107,7 @@ class Legal extends View<Props, State> {
       t: {
         home: t("go.pages.home"),
         nav: t("legal.nav"),
+        detail: t("go.pages.detail"),
         credits: t("go.pages.credits"),
         more: t("go.pages.more"),
         search: t("go.pages.search"),
@@ -99,14 +119,12 @@ class Legal extends View<Props, State> {
         text: t(`${page(s).key}.nav`),
         current: s === slug ? "page" : null,
       })),
-      sections: shownSections(p, shown(rows.some((r) => r.credit.source === "armorial"))).map(
-        (s) => ({
-          id: `go-pages-${s.key.split(".").slice(1).join("-")}`,
-          h: t(`${s.key}.h`),
-          ps: s.paragraphs.map((x) => legalRich(template(x.key), e)),
-          credits: s.key === "legal.sources.blasons",
-        }),
-      ),
+      here: t(`${p.key}.nav`),
+      brief: of("brief"),
+      plain: of("plain"),
+      detail: of("detail"),
+      hasDetail: of("detail").length > 0,
+      cards: of(undefined),
       hasCredits: rows.length > 0,
       lost,
       q,
