@@ -26,7 +26,8 @@ page is its zone's file (README).
   on nothing, light and dark by the system's mode), the Apple icon and the manifest's icons, all made by
   `web/scripts/icons.mjs`, with a `/favicon.ico` for what names no icon. Their addresses, and the
   manifest's, carry the print of what they hold (`?v=`, `vite.config.ts`): a browser keeps an icon by
-  its address for months. Checked by `web/bench/smoke-launch.mjs`.
+  its address for months. The manifest is named by `public/carte-prepaint.js`, and not on an iPhone,
+  where an icon opens the page it was made from (map.md 1.11). Checked by `web/bench/smoke-launch.mjs`.
 
 ### 1.2 What every screen keeps
 
