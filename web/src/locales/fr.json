@@ -591,7 +591,7 @@
   "door.registre_lieu": "Voir dans le registre →",
   "share.title": "{app} — la carte des caméras en France",
   "share.description": "Toutes les caméras de vidéosurveillance de France métropolitaine recensées dans OpenStreetMap, et ce que chacune peut filmer, rue par rue. Gratuit, sans pistage.",
-  "share.image_alt": "Le titre {app} en lettres de rançon, une caméra suspendue à son bras, sur la carte de Paris autour de Châtelet : les rues filmées et les champs des caméras en rose.",
+  "share.image_alt": "Le logo du site, une caméra ronde suspendue au bord de l’image, et le nom {app} en lettres de pixels, sur fond noir.",
   "legal.nav": "Pages légales",
   "legal.contact.fallback": "l'adresse de contact du site",
   "legal.link.cnil": "cnil.fr",

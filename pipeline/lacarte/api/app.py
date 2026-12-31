@@ -2359,7 +2359,7 @@ async def delete_me(body: DeleteIn, request: Request, who: Annotated[Account, De
     return response
 
 
-EXPORT_FILE = "surveillance-world-mes-donnees.json"
+EXPORT_FILE = "surveillance-go-mes-donnees.json"
 # What a contribution holds of the person's send, for « Télécharger mes données »: never who
 # decided on it. Its payload without the fields the server drew (bands, old_bands).
 EXPORT_SQL = """
@@ -4119,7 +4119,7 @@ def review_account_export(id: Annotated[str, Query(max_length=36)],  # noqa: A00
         whose = Account(*row)
         data = export_data(conn, whose)
         journal(conn, who, "export_account", account=whose.id, name=whose.pseudonym)
-    return export_response(data, f"surveillance-world-donnees-{whose.pseudonym}.json")
+    return export_response(data, f"surveillance-go-donnees-{whose.pseudonym}.json")
 
 
 # --- hidden cameras, for administrators (lot 2 « Retraits ») -------------------------------

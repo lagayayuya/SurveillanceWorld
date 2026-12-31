@@ -29,7 +29,7 @@ const API = `http://127.0.0.1:${API_PORT}`;
 const ROOT = resolve(WEB, "..");
 const STREET = [2.2377, 48.8977];
 const BUILD = JSON.parse(readFileSync(join(DIST, "tiles/meta.json"), "utf8")).build_id;
-const FILE = "surveillance-world-mes-donnees.json";
+const FILE = "surveillance-go-mes-donnees.json";
 const TODAY = new Date().toISOString().slice(0, 10);
 const hook = (name) => `[data-go='${name}']`;
 const DEVICE =
