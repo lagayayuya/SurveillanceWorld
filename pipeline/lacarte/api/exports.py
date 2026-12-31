@@ -228,9 +228,11 @@ def statistics(conn, today: date, decidable: str) -> tuple[tuple[str, ...], list
         ("computer", "computer"),
         ("sheet_opened", "sheet"),
         ("add_pressed", "add"),
+        ("send_pressed", "send"),
         ("add_received", None),  # read in the contributions (stats.adds_received)
     ]
-    new += [(f"from_{s}", f"from:{s}") for s in ("direct", "search", *conf["sources"], "other")]
+    words = ("direct", "search", "assistant", *conf["sources"], "other")
+    new += [(f"from_{s}", f"from:{s}") for s in words]
     received, decided = stats.activity(conn, first, today, decidable)
     signups = {r["month"]: r["signups"] for r in stats.months(
         conn, today, conf["blocks"]["months"])["rows"]}  # fmt: skip
