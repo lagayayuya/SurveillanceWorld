@@ -7,6 +7,7 @@ what waits for the team (a deletion asked for, a name held) is said to its autho
 the API's own role (production's grants). Fictitious accounts and names."""
 
 import json
+import re
 import uuid
 from datetime import date
 
@@ -71,9 +72,8 @@ def world(pg_dsn, pg_loaded, tmp_path_factory):
 
 
 @pytest.fixture(autouse=True)
-def fresh(world, monkeypatch):
+def fresh(world, small_board):
     _, owner, _, _ = world
-    monkeypatch.setattr(game, "allows", lambda conn, account_id, right: True)
     for who in ("lea", "pixel", "joe"):
         sessions.account_id(who)
     with psycopg.connect(owner, autocommit=True) as conn:
@@ -927,6 +927,12 @@ def asked(go, cam, who="lea"):
     return [(a["what"], a["uuid"]) for a in sheet_of(go, cam, who)["asked"]]
 
 
+def but_the_points(answers: dict[str, str]) -> dict[str, str]:
+    """A public account's total counts what it asks for as soon as it is sent (2026-12-31), as
+    anything else it sends: it says neither what nor of which camera."""
+    return {k: re.sub(r'"points": (\{[^}]*\}|\d+)', '"points": …', v) for k, v in answers.items()}
+
+
 def test_what_waits_for_the_team_is_said_to_its_author_alone(go):
     """Every public answer is the same, to a visitor and to another account, before a deletion
     is asked for or a name held, while they wait, and once they are taken back."""
@@ -940,7 +946,9 @@ def test_what_waits_for_the_team_is_said_to_its_author_alone(go):
     assert asked(go, cam) == [("name", name), ("removal", uid)]
     assert sheet_of(go, cam)["asked"][0]["name"] == NAME
     for who in readers:
-        assert public_answers(go, cam, who) == before[who], who
+        now = public_answers(go, cam, who)
+        assert but_the_points(now) == but_the_points(before[who]), who
+        assert all(NAME not in body for body in now.values())
     assert ok(go.c.get("/api/camera", params={"camera": cam.camera_id}))["asked"] == []
     assert asked(go, cam, "joe") == []
     # Another account asks for it too: each reads her own request.
@@ -954,19 +962,6 @@ def test_what_waits_for_the_team_is_said_to_its_author_alone(go):
     assert asked(go, cam) == [] and go.watched() == [] and go.watched("removal") == []
     for who in readers:
         assert public_answers(go, cam, who) == before[who], who
-
-
-def test_a_deletion_asked_for_is_not_a_point_that_waits_for_a_confirmation(go):
-    """« en attente de confirmation (i) … ou au bout de 7 jours » was said of it: the team
-    decides, on no day. The box keeps what a confirmation counts."""
-    cam = go.cams[0]
-    uid = not_found(go, cam)
-    got = sheet_of(go, cam)
-    assert got["pending_points"] is None and [a["uuid"] for a in got["asked"]] == [uid]
-    shape, _ = go.send(kind="shape", camera=cam.camera_id, answer="ptz")
-    got = sheet_of(go, cam)
-    assert got["pending_points"]["uuids"] == [shape]
-    assert got["pending_points"]["waits"] == ["confirmation"]
 
 
 @pytest.mark.parametrize("grant", [True, False], ids=["granted", "refused"])

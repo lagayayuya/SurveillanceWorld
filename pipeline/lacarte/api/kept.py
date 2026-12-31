@@ -66,7 +66,6 @@ def sheets(conn, tabs, area: areas.Area) -> dict[str, dict]:
             "commune": game.place_answer(tabs, where[cam]),
             "points": points.sheet_points(lines, step or game.COMMON),
             "paid": [], "rights": None, "pending_points": None, "asked": [],
-            # « vous la voyez aussi ? » depends on the day and on who reads: with the network.
             "still": None if cam in recent else "still",
             "history": history,
             "participants": {"signed": [], "profiles": [], "anonymous": 0, "osm": cam in osm},

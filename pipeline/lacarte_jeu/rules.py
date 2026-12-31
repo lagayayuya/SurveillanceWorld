@@ -15,7 +15,7 @@ RULES_DIR = ROOT / "rules"
 BROWSER_JSON = ROOT / "web" / "src" / "go" / "game" / "rules.json"
 INFOS = ("position", "shape", "owner", "height", "direction", "tilt")
 STEPS = ("common", "uncommon", "rare", "very_rare", "unique")
-REASONS = ("link", "number", "characters", "too_short", "too_long")
+REASONS = ("link", "number", "characters", "too_short", "too_long", "word")
 
 
 class RulesError(ValueError):
@@ -43,8 +43,8 @@ def check_game(g: dict) -> dict:
     for key in ("empty", "surveyed", "offered", "still_there", "own_add"):
         _check(isinstance(g["points"][key]["value"], int), f"points.{key}")
     _check(g["points"]["rounding"]["value"] == "half_up", "points.rounding")
-    _check(g["pending"]["days"] > 0 and g["pending"]["confirmations"] > 0, "pending")
-    _check(g["asked_again"]["days"] > g["pending"]["days"], "asked_again")
+    _check(g["asked_again"]["days"] > 0, "asked_again")
+    _check(g["leaderboard"]["from_accounts"] > 0, "leaderboard")
     asks = g["removal_requests"]
     _check(0 < asks["alert_over"] < asks["per_day"], "removal_requests")
     tiers = g["tiers"]
@@ -71,8 +71,11 @@ def check_game(g: dict) -> dict:
 def check_names(n: dict, kinds: list[str]) -> dict:
     """Raise RulesError unless rules/names.yaml holds what the functions need."""
     by_kind = n["creatures"]["by_kind"]
-    _check(set(by_kind) == set(kinds), "a creature for every kind, no other")
-    _check(all(c["gender"] in ("m", "f") for c in by_kind.values()), "creature genders")
+    _check(set(by_kind) == set(kinds), "creatures for every kind, no other")
+    figures = [c for three in by_kind.values() for c in three]
+    _check(all(len(three) == 3 for three in by_kind.values()), "three creatures a kind")
+    _check(all(c["gender"] in ("m", "f") for c in figures), "creature genders")
+    _check(len({c["word"] for c in figures}) == len(figures), "creatures unique")
     adjectives = n["adjectives"]["values"]
     _check(len(adjectives) >= 2, "at least two adjectives")
     _check(all(len(a) == 2 for a in adjectives), "adjectives: [masculine, feminine]")
@@ -147,12 +150,8 @@ def browser_rules(g: dict | None = None, n: dict | None = None) -> dict[str, Any
         "points": {
             k: g["points"][k]["value"] for k in ("empty", "surveyed", "offered", "still_there")
         },
-        "pending": {"days": g["pending"]["days"], "confirmations": g["pending"]["confirmations"]},
         "asked_again": {"days": g["asked_again"]["days"]},
-        "tiers": [
-            {"tier": t["tier"], "points": t["points"], "rights": list(t["rights"])}
-            for t in g["tiers"]
-        ],
+        "tiers": [{"tier": t["tier"], "points": t["points"]} for t in g["tiers"]],
         "rarity": {
             "kinds": list(r["kinds"]["values"]),
             "owner_classes": list(r["owner_classes"]["values"]),
@@ -181,8 +180,8 @@ def browser_rules(g: dict | None = None, n: dict | None = None) -> dict[str, Any
         ),
         "names": {
             "creatures": {
-                k: {"word": c["word"], "gender": c["gender"]}
-                for k, c in n["creatures"]["by_kind"].items()
+                k: [{"word": c["word"], "gender": c["gender"]} for c in three]
+                for k, three in n["creatures"]["by_kind"].items()
             },
             "adjectives": [list(a) for a in n["adjectives"]["values"]],
             "min_signs": n["validation"]["min_signs"],
@@ -190,6 +189,8 @@ def browser_rules(g: dict | None = None, n: dict | None = None) -> dict[str, Any
             "letters": [list(x) for x in n["validation"]["letters"]],
             "others": list(n["validation"]["others"]),
             "whitespace": [list(x) for x in n["validation"]["whitespace"]],
+            "refused_words": list(n["refused_words"]["values"]),
+            "refused_alone": list(n["refused_words"]["alone"]),
             "first_names": list(n["first_names"]["values"]),
             "civilities": list(n["operator_persons"]["civilities"]),
         },

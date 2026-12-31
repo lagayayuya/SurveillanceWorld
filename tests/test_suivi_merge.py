@@ -22,7 +22,7 @@ from test_names_withdrawn import fresh, go, world  # noqa: F401 — fixtures
 from test_suivi import around, log, ok
 
 from lacarte import participation
-from lacarte.api import game, live, score, state
+from lacarte.api import live, score, state
 
 TODAY = date.today()
 WHO = ("lea", "pixel", "joe")
@@ -60,10 +60,8 @@ def rows(go, sql, *args):  # noqa: F811
 
 
 def points(go, who):  # noqa: F811
-    """What an account has: (counted, waiting to count)."""
     with psycopg.connect(go.dsn) as conn:
-        items = score.earned(conn, TODAY, sessions.account_id(who))
-        return tuple(sum(e.points for e in items if e.counted is c) for c in (True, False))
+        return score.score(conn, sessions.account_id(who))
 
 
 def lines(go, cam):  # noqa: F811
@@ -127,7 +125,7 @@ def test_what_the_camera_kept_lacks_is_taken_in_its_authors_name(go, pair):  # n
                     [got[k] for k in ("add", "shape", "height", "direction")]))  # fmt: skip
     assert points(go, "joe") == before["joe"]
     assert points(go, "pixel") == before["pixel"]
-    assert points(go, "lea") == (before["lea"][0] - pts["add"], before["lea"][1] - pts["height"])
+    assert points(go, "lea") == before["lea"] - pts["add"] - pts["height"]
 
 
 def test_both_histories_stay_true(go, pair):  # noqa: F811
@@ -285,12 +283,12 @@ def test_put_back_between_two_merges_goes_home_with_the_second_undone(go, pair):
 def test_a_line_sent_again_then_put_back_pays_once(go, pair):  # noqa: F811
     a, _, _ = pair
     first = sent(go, a, "height", "lea", answer="upper")
-    once = sum(points(go, "lea"))
+    once = points(go, "lea")
     go.author("undo", first, "lea")
     sent(go, a, "height", "lea", answer="upper")
-    assert sum(points(go, "lea")) == once
+    assert points(go, "lea") == once
     go.author("restore", first, "lea")
-    assert sum(points(go, "lea")) == once
+    assert points(go, "lea") == once
 
 
 # --- what someone takes back, one place, two gestures at once -----------------------------------
@@ -357,7 +355,7 @@ def test_an_account_deleted_since_leaves_no_name_on_either_camera(go, pair, take
         assert published(go, got["height"]) == ([] if taken else [b])
         assert "lea" not in json.dumps([history(go, a), history(go, b)])
         with psycopg.connect(go.dsn) as conn:
-            assert not [e for e in score.earned(conn, TODAY) if e.account in (lea, None)]
+            assert not [e for e in score.earned(conn) if e.account in (lea, None)]
     finally:
         sessions.forget()
 
@@ -392,7 +390,7 @@ def test_one_information_put_back_from_two_places_is_in_one(go, pair):  # noqa: 
     a, b, got = pair
     _, c = added(go, 44, 40, "pixel")
     uid = got["height"]
-    total = sum(points(go, "lea"))
+    total = points(go, "lea")
 
     def copy(cam):
         [(u,)] = rows(go, "SELECT uuid::text FROM contributions WHERE merged_from = %s"
@@ -407,11 +405,11 @@ def test_one_information_put_back_from_two_places_is_in_one(go, pair):  # noqa: 
     go.team("undo", {"uuids": [copy(c)]})
     go.reverse("revert")
     assert published(go, uid) == [c]
-    assert sum(points(go, "lea")) <= total
+    assert points(go, "lea") <= total
     go.team("undo", {"uuids": [copy(c)]})
     go.team("restore", {"uuids": [copy(a), copy(c)]})
     assert published(go, uid) == [c]
-    assert sum(points(go, "lea")) <= total
+    assert points(go, "lea") <= total
 
 
 def test_the_base_refuses_one_information_in_two_places(go, pair):  # noqa: F811
@@ -653,7 +651,7 @@ def one_place(go):  # noqa: F811
         " GROUP BY 1, 2")}  # fmt: skip
     with psycopg.connect(go.dsn) as conn:
         got = Counter()
-        for e in score.earned(conn, TODAY):
+        for e in score.earned(conn):
             got[(e.account, e.camera)] += e.points
     assert all(n <= best[k] for k, n in got.items()), (got, best)
 
@@ -684,11 +682,11 @@ def play(go, rnd, steps):  # noqa: F811
         if what == "merge" and len(there) > 1:
             keep, drop = rnd.sample(there, 2)
             if drop != cams[0]:
-                before = {w: sum(points(go, w)) for w in WHO}
+                before = {w: points(go, w) for w in WHO}
                 r = merge(go, keep, drop, answers=rnd.random() < 0.8)
                 told.append((what, keep, drop, r["taken"]))
                 merges.append(log(go.dsn, "merge")[-1][0])
-                assert all(sum(points(go, w)) <= before[w] for w in WHO), told
+                assert all(points(go, w) <= before[w] for w in WHO), told
         elif what == "reverse" and merges:
             reverse(merges.pop(rnd.randrange(len(merges))))
         elif what == "touch" and there:
@@ -732,8 +730,7 @@ def play(go, rnd, steps):  # noqa: F811
 
 
 @pytest.mark.parametrize("n", range(int(os.environ.get("LACARTE_SESSIONS", "12"))))
-def test_merges_at_random_come_back_to_the_same_base(go, n, monkeypatch):  # noqa: F811
-    monkeypatch.setattr(game, "allows", lambda conn, account_id, right: True)
+def test_merges_at_random_come_back_to_the_same_base(go, n):  # noqa: F811
     rnd = random.Random(31_000 + n)
     start, end, told = play(go, rnd, 14)
     assert end == start, "\n".join(map(str, told))

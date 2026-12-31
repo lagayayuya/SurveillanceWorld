@@ -23,8 +23,8 @@ def client(pg_loaded, pg_dsn):
 
 
 @pytest.fixture(autouse=True)
-def frozen_month(monkeypatch):
-    """The current month, whatever today is."""
+def frozen_month(monkeypatch, small_board):
+    """The current month, whatever today is, and a leaderboard however few are in it."""
     monkeypatch.setattr(leaderboard, "this_month", lambda: "2026-11")
 
 

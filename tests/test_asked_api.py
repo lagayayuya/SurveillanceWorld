@@ -1,6 +1,6 @@
 """« toujours là ? » put or not (rules/game.yaml `asked_again`, lacarte.api.asked): to nobody for
-180 days after an add, a change or a confirmation, OpenStreetMap's edit included; « vous la voyez
-aussi ? » to the others while points wait; never a hint of whose change it is."""
+180 days after an add, a change or a confirmation, OpenStreetMap's edit included (« vous la
+voyez aussi ? » is asked no more, 2026-12-31); never a hint of whose change it is."""
 # The fixtures of test_game_api, taken by their names.
 # ruff: noqa: F811
 
@@ -57,6 +57,12 @@ def added(client, pg_dsn, near, build_id, who="ana"):
     return uid, type(cam)(**{**cam.__dict__, "camera_id": "c" + uid.replace("-", "")[:12]})
 
 
+def uid_of(pg_dsn, cam):
+    with psycopg.connect(pg_dsn) as conn:
+        return conn.execute("SELECT uuid::text FROM contributions WHERE camera_id = %s"
+                            " AND kind = 'add'", (cam.camera_id,)).fetchone()[0]  # fmt: skip
+
+
 def test_the_rule_is_180_days():
     assert DAYS == 180
 
@@ -72,40 +78,25 @@ def test_a_camera_nobody_touched_is_asked_to_all(client, domes, pg_dsn):
         assert still(client, cam, None, "ana") == ["still", "still"]
 
 
-def test_after_an_add_the_others_are_asked_to_confirm_it_and_its_author_nothing(
-    client, domes, build_id, pg_dsn
-):
+def test_after_an_add_nobody_is_asked_until_the_rule_s_days(client, domes, build_id, pg_dsn):
+    """Neither its author nor the others, confirmed or not."""
     uid, cam = added(client, pg_dsn, domes[0], build_id)
-    assert still(client, cam.camera_id, "ana", "bob", None) == [None, "also", "also"]
-    # Bob confirms: nothing waits any more, nobody is asked, and Ana's points count.
-    seen, r = send(client, cam, build_id, "verify", who="bob", answer="present")
+    assert still(client, cam.camera_id, "ana", "bob", None) == [None] * 3
+    _, r = send(client, cam, build_id, "verify", who="bob", answer="present")
     assert ok(r)["game"]["points"] == 5
-    assert sheet(client, cam.camera_id, "ana")["pending_points"] is None
     assert still(client, cam.camera_id, "ana", "bob", "cara", None) == [None] * 4
-    # Taken back, it is as if he had not said it.
-    ok(client.post("/api/contributions/undo", json={"uuid": seen}, headers=headers("bob")))
-    assert still(client, cam.camera_id, "ana", "bob") == [None, "also"]
+    _, other = added(client, pg_dsn, domes[1], build_id)
+    age(pg_dsn, uid_of(pg_dsn, other), DAYS - 1)
+    assert still(client, other.camera_id, "ana", "bob", None) == [None] * 3
+    age(pg_dsn, uid_of(pg_dsn, other), 1)
+    assert still(client, other.camera_id, "ana", "bob", None) == ["still"] * 3
 
 
-def test_the_points_counted_the_question_is_put_to_nobody_until_the_rule_s_days(
-    client, domes, build_id, pg_dsn
-):
-    uid, cam = added(client, pg_dsn, domes[0], build_id)
-    age(pg_dsn, uid, 6)
-    assert still(client, cam.camera_id, "ana", "bob") == [None, "also"]
-    age(pg_dsn, uid, 1)
-    assert still(client, cam.camera_id, "ana", "bob") == [None, None]
-    age(pg_dsn, uid, DAYS - 8)
-    assert still(client, cam.camera_id, "ana", "bob") == [None, None]
-    age(pg_dsn, uid, 1)
-    assert still(client, cam.camera_id, "bob", None) == ["still", "still"]
-
-
-def test_a_change_waits_for_the_others_its_author_is_not_asked(client, domes, build_id, pg_dsn):
+def test_a_change_asks_nobody_and_undone_the_question_is_back(client, domes, build_id, pg_dsn):
     cam = domes[1]
     uid, r = send(client, cam, build_id, "height", answer="first")
     ok(r)
-    assert still(client, cam.camera_id, "ana", "bob") == [None, "also"]
+    assert still(client, cam.camera_id, "ana", "bob") == [None, None]
     # Undone, the camera is what it was before: asked again.
     ok(client.post("/api/contributions/undo", json={"uuid": uid}, headers=headers()))
     assert still(client, cam.camera_id, "ana", "bob") == ["still", "still"]
@@ -143,12 +134,12 @@ def test_the_question_says_nothing_of_whose_account_it_is(client, domes, build_i
                          (public, signs, sessions.account_id("ana", pg_dsn)))  # fmt: skip
         _, cam = added(client, pg_dsn, domes[0], build_id)
         said.append(still(client, cam.camera_id, "bob", None))
-    assert said == [["also", "also"]] * 3
+    assert said == [[None, None]] * 3
 
 
 def test_an_account_deleted_asks_what_a_private_one_does(client, domes, build_id, pg_dsn):
-    """An add without its author any more reads as an anonymous one: asked about for the days its
-    points would wait, confirmed by someone, then nothing until the rule's days."""
+    """An add without its author any more reads as an anonymous one: nothing until the rule's
+    days."""
     said = {}
     for deleted in (False, True):
         with psycopg.connect(pg_dsn, autocommit=True) as conn:
@@ -162,7 +153,7 @@ def test_an_account_deleted_asks_what_a_private_one_does(client, domes, build_id
             age(pg_dsn, uid, days)
             said[deleted].append(still(client, cam.camera_id, "bob", None))
     assert said[True] == said[False]
-    assert said[True] == [["also"] * 2, ["also"] * 2, [None] * 2, ["still"] * 2]
+    assert said[True] == [[None] * 2] * 3 + [["still"] * 2]
 
 
 def test_an_account_deleted_its_add_is_confirmed_as_any(client, domes, build_id, pg_dsn):

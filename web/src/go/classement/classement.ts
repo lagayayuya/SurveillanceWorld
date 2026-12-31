@@ -3,7 +3,8 @@
 // /api/classement), « les N suivants → » asking the next ten; each pseudonym a link to its
 // public profile (?profil=), the person's own row marked « vous » (given apart by the API when
 // she is below the page or not listed). Anyone may read it; the API lists the public accounts
-// that keep « au classement » on.
+// that keep « au classement » on. Fewer than ten, there is none (404, rules/game.yaml
+// `leaderboard`): « introuvable », as any address of nothing.
 
 import { t } from "../../i18n";
 import { endFirstLoad } from "../../loading";
@@ -12,6 +13,7 @@ import { keeper } from "../compte/kept.ts";
 import { place } from "../data.ts";
 import { type Handler, mount as mountView, View } from "../dc.ts";
 import { int as n } from "../numbers.ts";
+import { mountMissing } from "../pages/missing.ts";
 import type { Params } from "../router.ts";
 import type { Ctx, Mounted } from "../views.ts";
 import template from "./classement.html?raw";
@@ -30,7 +32,7 @@ type State = {
   areas: { code: string; name: string | null }[];
 };
 type Shown = Pick<State, "period" | "area" | "pages" | "board" | "areas">;
-type Props = { ctx: Ctx; back: Shown | null };
+type Props = { ctx: Ctx; back: Shown | null; onGone: () => void };
 
 class Classement extends View<Props, State> {
   constructor(props: Props) {
@@ -68,8 +70,12 @@ class Classement extends View<Props, State> {
         waiting: false,
       }));
       if (b.me?.town && this.state.areas.length === 1) void this.knowAreas(b.me);
-    } catch {
+    } catch (e) {
       if (!this.live || ask !== this.asked) return;
+      if ((e as { status?: number }).status === 404) {
+        this.props.onGone();
+        return;
+      }
       this.setState({
         waiting: false,
         error: t(noNet() ? "go.classement.offline" : "go.classement.error"),
@@ -185,16 +191,23 @@ export async function mount(host: HTMLElement, _params: Params, ctx: Ctx): Promi
   ctx.host.label(t("go.classement.title"));
   endFirstLoad();
   const kept = keeper<Shown>(host, "classement");
-  const m = mountView(host, Classement, { ctx, back: kept.back }, template);
+  let missing: Mounted | null = null;
+  const onGone = () => {
+    m.unmount();
+    missing = mountMissing(host, ctx, "page");
+  };
+  const m = mountView(host, Classement, { ctx, back: kept.back, onGone }, template);
   // Come back to (a profile's Back): the rows it showed, « les N suivants » among them.
   if (!m.view.state.board) void m.view.load();
   requestAnimationFrame(() => {
+    if (missing) return;
     if (kept.back) kept.scroll();
     if (!kept.back || !kept.refocus())
       host.querySelector<HTMLElement>("#go-classement-title")?.focus({ preventScroll: true });
   });
   return {
     unmount() {
+      if (missing) return missing.unmount();
       const { period, area, pages, board, areas } = m.view.state;
       kept.leave({ period, area, pages, board, areas });
       m.unmount();

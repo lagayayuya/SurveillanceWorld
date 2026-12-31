@@ -31,7 +31,7 @@ from test_suivi import (  # noqa: F401
 )
 
 from lacarte.api import app as api
-from lacarte.api import changes, game, gametables, live, state, views
+from lacarte.api import changes, gametables, live, state, views
 
 YESTERDAY = TODAY - timedelta(days=1)
 
@@ -176,8 +176,7 @@ def test_a_bursts_sheet_counts_its_cameras_streets_and_undone(client, cams, pg_d
     assert len(st["first"]) <= 3
 
 
-def test_a_held_names_sheet_says_todays_and_why(client, cams, pg_dsn, build_id, monkeypatch):  # noqa: F811
-    monkeypatch.setattr(game, "allows", lambda conn, account_id, right: True)
+def test_a_held_names_sheet_says_todays_and_why(client, cams, pg_dsn, build_id):  # noqa: F811
     cam = cams[1].camera_id
     seed(pg_dsn, "shape", cam, who="ana", answer="dome")  # a name is given with a change
     sent = send(client, build_id, "ana", kind="name", camera=cam, answer="Jean Dupont")

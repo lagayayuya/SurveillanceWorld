@@ -21,7 +21,7 @@ READERS = (None, "ana", "bob")  # nobody signed in, who asked, who added it
 
 
 @pytest.fixture(autouse=True)
-def signed(pg_dsn, client):
+def signed(pg_dsn, client, small_board):
     """Whoever changed or asked signs, and has a public profile: the most there is to tell."""
     sql = ("UPDATE accounts SET history_pseudonym = {0}, public = {0}"
            " WHERE pseudonym IN ('ana', 'bob')")  # fmt: skip

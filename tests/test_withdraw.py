@@ -141,9 +141,7 @@ def test_an_add_takes_its_author_s_pending_answers_not_the_others(
     assert cid not in near
 
 
-def test_a_withdrawn_opinion_no_longer_counts_and_may_be_given_again(
-    client, near_wall, build_id, every_right
-):
+def test_a_withdrawn_opinion_no_longer_counts_and_may_be_given_again(client, near_wall, build_id):
     cam, (lon, lat) = near_wall
     proposal, r = post(client, cam.camera_id, build_id, "move", lon=lon, lat=lat, placement="free")
     assert r.status_code == 200, r.text

@@ -7,23 +7,9 @@
 export type Tier = {
   tier: string;
   points: number;
-  rights: string[];
-  next: { tier: string; points: number; rights: string[]; missing: number } | null;
+  next: { tier: string; points: number; missing: number } | null;
 };
 export type Family = { level: number; count: number; next: number | null };
-export type Pending = {
-  uuid: string;
-  camera: string;
-  name: string | null;
-  /** The change's kind (an add, a shape…), the camera's line it changed, its points by line. */
-  kind?: string;
-  line?: string | null;
-  lines?: Record<string, number>;
-  points: number;
-  published_on: string | null;
-  counts_on: string | null;
-  waits: string | null;
-};
 /** A camera of the inventory (game.py inventory): never an address. */
 export type InvCamera = {
   camera: string;
@@ -33,8 +19,7 @@ export type InvCamera = {
   commune: { code: string; name: string; town: string; town_name: string } | null;
   surveyed: { n: number; of: number };
   created: boolean;
-  /** The camera's point [lon, lat] (the commune's plan): on the account's own page, and on a
-   * public profile whose account chose so having been told. */
+  /** The camera's point [lon, lat] (the commune's plan). */
   at?: [number, number];
   /** The day she added it, or first changed it (YYYY-MM-DD): on the account's own page alone. */
   added?: string;
@@ -50,16 +35,22 @@ export type Inventory = {
 export type Dashboard = {
   pseudonym: string;
   since: string | null;
-  points: { total: number; month: number; legacy: number; pending: number };
+  points: { total: number; month: number; legacy: number };
   /** The changes of the old queue the team has yet to read. */
   reviewing?: number;
-  rank: { month: number | null; all: number | null; period: string; listed: boolean };
+  rank: {
+    month: number | null;
+    all: number | null;
+    period: string;
+    listed: boolean;
+    /** There is a leaderboard: enough accounts are in it. */
+    board?: boolean;
+  };
   tier: Tier;
   cameras: number;
   communes: { code: string; name: string; cameras: number }[];
   /** Paris, Lyon and Marseille whole, not by arrondissement. */
   towns: { code: string; name: string; cameras: number }[];
-  pending: Pending[];
   badges: { earned: number; of: number; families: Record<string, Family>; shapes: string[] };
   inventory?: Inventory;
 };
@@ -95,26 +86,11 @@ export function dayAdded(iso: string, now: Date = new Date()): string {
 }
 export { int as n } from "../numbers.ts";
 
-/** What the next tier opens, in words (a key of fr.json): its first right, or its own name when it
- * has none of its own (the last one). */
-export const nextKey = (next: { tier: string; rights: string[] }): string =>
-  next.rights.length ? `go.rights.${next.rights[0]}` : `go.tiers.${next.tier}`;
-
-/** The tier's bar: the share of the way from this tier to the next one done, and the
- * pending points' share after it (hatched), both in % of the way; at the top tier, of them all. */
-export function tierBar(
-  total: number,
-  pending: number,
-  tier: Tier,
-): { done: number; wait: number } {
-  if (!tier.next) {
-    const counted = pending > 0 ? Math.round((100 * total) / (total + pending)) : 100;
-    return { done: counted, wait: 100 - counted };
-  }
+/** The tier's bar: the share of the way from this tier to the next one done, in %. */
+export function tierBar(total: number, tier: Tier): number {
+  if (!tier.next) return 100;
   const span = Math.max(1, tier.next.points - tier.points);
-  const done = Math.min(100, Math.max(0, ((total - tier.points) / span) * 100));
-  const wait = Math.min(100 - done, Math.max(0, (pending / span) * 100));
-  return { done: Math.round(done), wait: Math.round(wait) };
+  return Math.round(Math.min(100, Math.max(0, ((total - tier.points) / span) * 100)));
 }
 
 /** The pseudonym drawn big (the boards' pixel title with its hatched shadow): its box. */

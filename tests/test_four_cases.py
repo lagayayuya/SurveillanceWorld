@@ -36,7 +36,7 @@ WRONG, ASKED = "wrong", "asked"
 
 
 @pytest.fixture(autouse=True)
-def nothing_hidden(pg_dsn):
+def nothing_hidden(pg_dsn, small_board):
     yield
     with psycopg.connect(pg_dsn, autocommit=True) as conn:
         conn.execute("DELETE FROM hidden_cameras")
