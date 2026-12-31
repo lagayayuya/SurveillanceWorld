@@ -3,6 +3,7 @@
 // closed and opened again, it is still there, dashed, and « publier » leads to OpenStreetMap. The
 // account made there sees its camera before it publishes it; one that exists already has nothing to
 // do. Both come back to the camera, its points with it, and another visitor sees it.
+import { bar } from "./p22-bar.mjs";
 import { go } from "./toolbox.mjs";
 
 export const fault = {
@@ -82,6 +83,30 @@ async function add(me, what) {
   return { id: me.query("cam"), name, points };
 }
 
+/** « à publier » over an open sheet: a line under the bar, whose three buttons stay the finger's,
+ * down to the narrowest phone. */
+async function barClear(me) {
+  const { j } = me;
+  const size = me.page.viewportSize();
+  for (const width of [size.width, 320]) {
+    await me.page.setViewportSize({ width, height: size.height });
+    await me.atRest();
+    const wrong = (await bar(me)).filter(Boolean);
+    const line = await me.page.evaluate(() => {
+      const r = document.querySelector("#queue-count").getBoundingClientRect();
+      const under = document.querySelector("#fab-filters").getBoundingClientRect().bottom;
+      return r.top >= under && r.width === innerWidth ? "" : [r.x, r.y, r.width, r.height].join();
+    });
+    j.ok(
+      !wrong.length && !line,
+      `at ${width} px « publier » covers none of the bar's buttons`,
+      [...wrong, line].join(" "),
+    );
+  }
+  await me.page.setViewportSize(size);
+  await me.atRest();
+}
+
 /** Back on the camera, published: its points said, and another visitor sees it. */
 async function published(me, camera, what) {
   const { j } = me;
@@ -131,6 +156,19 @@ export default async function (j) {
   );
   await me.healthy("« plus tard »");
   await me.shot("plus-tard");
+  if (me.phone) await barClear(me);
+
+  j.step("the network goes and comes back, the sheet open");
+  await me.context.setOffline(true);
+  j.ok(
+    await me.until(
+      (s) => !document.querySelector(s)?.getClientRects().length,
+      go("fiche.waiting-publish"),
+    ),
+    "without network the sheet has no « publier »: nobody can sign in",
+  );
+  await me.context.setOffline(false);
+  j.ok(await me.shows(go("fiche.waiting-publish"), 30_000), "it has it again once the network is");
   j.ok(refused.length === 0, "nothing asked that the API refuses", refused.join(", "));
 
   j.step("the page closed, opened again");

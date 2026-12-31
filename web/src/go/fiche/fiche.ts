@@ -15,6 +15,7 @@ import { t } from "../../i18n.ts";
 import { SITE_INDEX } from "../../index-flag.ts";
 import { DETAIL_MIN } from "../../layers.ts";
 import { CONTACT } from "../../legal/contact.ts";
+import { onNet } from "../../offline/net.ts";
 import { ApiError, onTakenBack, takeBack, takeBackAsked } from "../../participate/api.ts";
 import { metresBetween, onSite } from "../../participate/onsite.ts";
 import {
@@ -1774,10 +1775,9 @@ export function mount(host: HTMLElement, params: Params, ctx: Ctx): Mounted {
       }),
       () => clearTimeout(asked),
     );
-    for (const event of ["online", "offline"]) {
-      window.addEventListener(event, follow);
-      offs.push(() => window.removeEventListener(event, follow));
-    }
+    // As the page knows it (offline/net.ts), which is a moment after the browser's own event: read
+    // then, the box of what waits would still be the one without network, « publier » missing.
+    offs.push(onNet(follow));
     offs.push(
       onTakenBack((uuids) => {
         fm.view.forget(uuids);
