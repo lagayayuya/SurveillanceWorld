@@ -3,26 +3,33 @@
 <h1 tabindex="-1" data-go="horsligne.title">{{t.title}}</h1>
 <button type="button" class="xx" aria-label="{{t.close}}" onclick="{{close}}" data-go="horsligne.close">✕</button>
 </div>
-<sc-if value="{{keeps}}"><section data-go="horsligne.here">
+<sc-if value="{{keeps}}"><p class="lead" data-go="horsligne.lead">{{t.lead}}</p></sc-if>
+<sc-if value="{{searching}}"><section data-go="horsligne.keeping">
+<h2>{{t.keep}}</h2>
+<ul>
+<sc-for list="{{offered}}" as="r"><li class="rw" data-go="horsligne.offered"><span class="im"><span class="bzw"><sc-if value="{{r.src}}"><img class="bzi" src="{{r.src}}" alt="" width="28" height="35"></sc-if><svg class="bzf" viewBox="0 0 24 30" width="28" height="35" aria-hidden="true"><sc-if value="{{r.empty}}"><path class="bze" d="{{r.shield}}"></path></sc-if><sc-if value="{{r.letter}}"><text class="bzl" x="12" y="19" text-anchor="middle">{{r.letter}}</text></sc-if><path class="bzr" fill-rule="evenodd" d="{{r.frame}}"></path></svg></span></span><div><b>{{r.name}}</b><small>{{r.line}}</small></div><button type="button" class="{{r.cls}}" aria-label="{{r.label}}" aria-disabled="{{busy}}" onclick="{{r.act}}" data-go="horsligne.keep">{{r.word}}</button></li></sc-for>
+</ul>
+<div class="fd"><i aria-hidden="true">❯</i><input type="search" value="{{q}}" placeholder="{{t.hint}}" aria-label="{{t.search}}" autocomplete="off" spellcheck="false" oninput="{{type}}" data-go="horsligne.search"></div>
+<ul>
+<sc-for list="{{found}}" as="r"><li class="rw" data-go="horsligne.found"><span class="im"><span class="bzw"><sc-if value="{{r.src}}"><img class="bzi" src="{{r.src}}" alt="" width="28" height="35"></sc-if><svg class="bzf" viewBox="0 0 24 30" width="28" height="35" aria-hidden="true"><sc-if value="{{r.empty}}"><path class="bze" d="{{r.shield}}"></path></sc-if><sc-if value="{{r.letter}}"><text class="bzl" x="12" y="19" text-anchor="middle">{{r.letter}}</text></sc-if><path class="bzr" fill-rule="evenodd" d="{{r.frame}}"></path></svg></span></span><div><b>{{r.name}}</b><small>{{r.line}}</small></div><button type="button" class="{{r.cls}}" aria-label="{{r.label}}" aria-disabled="{{busy}}" onclick="{{r.act}}" data-go="horsligne.keep">{{r.word}}</button></li></sc-for>
+</ul>
+</section></sc-if>
+<p class="nt" role="status" data-go="horsligne.said">{{said}}</p>
+<sc-if value="{{holds}}"><section data-go="horsligne.here">
 <h2>{{t.here}}<sc-if value="{{total}}"><span>{{total}}</span></sc-if></h2>
 <ul>
-<sc-for list="{{rows}}" as="r"><li class="rw" data-go="horsligne.kept"><span class="im"><span class="bzw"><sc-if value="{{r.src}}"><img class="bzi" src="{{r.src}}" alt="" width="28" height="35"></sc-if><svg class="bzf" viewBox="0 0 24 30" width="28" height="35" aria-hidden="true"><sc-if value="{{r.empty}}"><path class="bze" d="{{r.shield}}"></path></sc-if><sc-if value="{{r.letter}}"><text class="bzl" x="12" y="19" text-anchor="middle">{{r.letter}}</text></sc-if><path class="bzr" fill-rule="evenodd" d="{{r.frame}}"></path></svg></span></span><div><b>{{r.name}}</b><small>{{r.line}}</small></div><button type="button" class="lk" aria-label="{{r.label}}" onclick="{{r.act}}" data-go="{{r.hook}}">{{r.word}}</button></li></sc-for>
+<sc-for list="{{rows}}" as="r"><li class="rw" data-go="horsligne.kept"><span class="im"><span class="bzw"><sc-if value="{{r.src}}"><img class="bzi" src="{{r.src}}" alt="" width="28" height="35"></sc-if><svg class="bzf" viewBox="0 0 24 30" width="28" height="35" aria-hidden="true"><sc-if value="{{r.empty}}"><path class="bze" d="{{r.shield}}"></path></sc-if><sc-if value="{{r.letter}}"><text class="bzl" x="12" y="19" text-anchor="middle">{{r.letter}}</text></sc-if><path class="bzr" fill-rule="evenodd" d="{{r.frame}}"></path></svg></span></span><div><b>{{r.name}}</b><small>{{r.line}}</small></div><span class="two"><sc-if value="{{r.open}}"><button type="button" class="lk" aria-label="{{r.openLabel}}" onclick="{{r.open}}" data-go="horsligne.open">{{t.open}}</button></sc-if><button type="button" class="lk" aria-label="{{r.label}}" onclick="{{r.act}}" data-go="{{r.hook}}">{{r.word}}</button></span></li></sc-for>
 </ul>
-<sc-if value="{{searching}}"><div class="fd"><i aria-hidden="true">❯</i><input type="search" value="{{q}}" placeholder="{{t.hint}}" aria-label="{{t.search}}" autocomplete="off" spellcheck="false" oninput="{{type}}" data-go="horsligne.search"></div>
-<ul>
-<sc-for list="{{found}}" as="r"><li class="rw" data-go="horsligne.found"><span class="im"><span class="bzw"><sc-if value="{{r.src}}"><img class="bzi" src="{{r.src}}" alt="" width="28" height="35"></sc-if><svg class="bzf" viewBox="0 0 24 30" width="28" height="35" aria-hidden="true"><sc-if value="{{r.empty}}"><path class="bze" d="{{r.shield}}"></path></sc-if><sc-if value="{{r.letter}}"><text class="bzl" x="12" y="19" text-anchor="middle">{{r.letter}}</text></sc-if><path class="bzr" fill-rule="evenodd" d="{{r.frame}}"></path></svg></span></span><div><b>{{r.name}}</b><small>{{r.line}}</small></div><button type="button" class="gk" aria-label="{{r.label}}" aria-disabled="{{busy}}" onclick="{{r.act}}" data-go="horsligne.keep">{{r.word}}</button></li></sc-for>
-</ul></sc-if>
-<p class="nt" role="status" data-go="horsligne.said">{{said}}</p>
+<sc-if value="{{iphone}}"><p class="ip" data-go="horsligne.iphone">{{t.iphone}} <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M8 10V1.5M5 4l3-3 3 3M4.5 6.5H3v8h10v-8h-1.5"></path></svg> {{t.iphoneHow}}</p></sc-if>
 </section></sc-if>
 <sc-if value="{{waits}}"><section data-go="horsligne.waiting">
 <h2>{{t.waiting}}<span>{{waits}}</span></h2>
 <ul>
-<sc-for list="{{waiting}}" as="w"><li class="rw" data-go="horsligne.waiting-row"><span class="im"><span data-dc-keep="" data-sticker="{{w.kind}}" data-size="36"></span></span><div><b>{{w.name}}</b><small>{{w.place}}</small></div><sc-if value="{{w.points}}"><span class="pt">{{w.points}}</span></sc-if></li></sc-for>
+<sc-for list="{{waiting}}" as="w"><li class="rw" data-go="horsligne.waiting-row"><span class="im"><span data-dc-keep="" data-sticker="{{w.kind}}"></span></span><div><b>{{w.name}}</b><small>{{w.place}}</small></div><sc-if value="{{w.points}}"><span class="pt">{{w.points}}</span></sc-if></li></sc-for>
 </ul>
 <sc-if value="{{mine}}"><button type="button" class="lk mi" onclick="{{mine}}" data-go="horsligne.mine">{{t.mine}}</button></sc-if>
 </section></sc-if>
-<section>
+<sc-if value="{{wide}}"><section class="ls">
 <div class="sl"><div><b>{{t.lite}}</b><small id="go-horsligne-lite">{{t.liteText}}</small></div><div class="oui" role="group" aria-label="{{t.liteLabel}}" aria-describedby="go-horsligne-lite"><sc-for list="{{lite}}" as="c"><button type="button" class="{{c.cls}}" aria-pressed="{{c.on}}" onclick="{{c.pick}}" data-go="horsligne.lite">{{c.text}}</button></sc-for></div></div>
-<sc-if value="{{safari}}"><p class="nt" data-go="horsligne.safari">{{safari}}</p></sc-if>
-</section>
+</section></sc-if>
 </div>

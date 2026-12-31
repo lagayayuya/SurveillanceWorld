@@ -44,6 +44,7 @@ import { MapLegend } from "./go/filtres/legende";
 import { pressedCount } from "./go/filtres/model";
 import { handTilts, steadyPinch } from "./go/flat";
 import { watchFrance } from "./go/france";
+import { iconToMap } from "./go/horsligne/icon";
 import type { LegacyCtx, LegacyHooks } from "./go/legacy/hooks";
 import { scopeLegacy } from "./go/legacy/scope";
 import { attachLive } from "./go/livelayers";
@@ -131,6 +132,7 @@ import {
 } from "./url";
 
 const base = window.location.origin;
+iconToMap();
 // What this device keeps, and whether there is a network (offline/): before any request.
 offline.watchNet();
 callsWithout(offline.api);

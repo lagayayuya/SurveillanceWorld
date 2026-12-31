@@ -424,9 +424,9 @@ try {
     // drawing by its name asks for the new one. And /favicon.ico, asked for without being named.
     const reviewPage = await (await fetch(`${APP}revue.html`)).text();
     const named = [html, reviewPage].flatMap((page) =>
-      [...page.matchAll(/<link rel="(?:icon|apple-touch-icon|manifest)" href="([^"]+)"/g)].map(
-        (m) => m[1],
-      ),
+      [
+        ...page.matchAll(/(?:<link rel="(?:icon|apple-touch-icon)" href|data-manifest)="([^"]+)"/g),
+      ].map((m) => m[1]),
     );
     const stale = [];
     for (const href of [...named, ...(app?.icons ?? []).map((i) => i.src)]) {

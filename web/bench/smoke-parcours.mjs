@@ -37,6 +37,8 @@ const FILES = {
   17: "p17-keep",
   18: "p18-rename",
   19: "p19-turn",
+  22: "p22-bar",
+  23: "p23-icon",
 };
 const AFTER = { 10: 9 };
 /** A journey that hangs does not hang the run. */

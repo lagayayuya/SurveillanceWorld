@@ -71,9 +71,14 @@ function draw(slot: HTMLElement, w: Wanted): void {
   };
 }
 
+let last: Wanted | null = null;
+/** The commune whose panel was opened last: the « hors ligne » page offers it first. */
+export const seen = (): Wanted | null => last;
+
 const wanted = new WeakMap<HTMLElement, Wanted>();
 /** The slot shows `w`; call again when the panel is drawn again. */
 export function keepIn(slot: HTMLElement, w: Wanted): void {
+  last = w;
   const known = wanted.has(slot);
   wanted.set(slot, w);
   const again = () => {

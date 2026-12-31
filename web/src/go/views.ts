@@ -109,7 +109,7 @@ export const ROUTES: readonly RouteDef[] = [
   { name: "legal", host: "page", params: ["page"], key: (q) => q.get("page") ?? "", example: "/?page=sources", lot: "accueil", load: () => import("./pages/legal.ts") },
   { name: "accueil", host: "modal", params: ["accueil"], example: "/?accueil", lot: "accueil", load: () => import("./accueil/accueil.ts") },
   { name: "projet", host: "page", params: ["projet"], example: "/?projet", lot: "accueil", load: () => import("./projet/projet.ts") },
-  { name: "horsligne", host: "page", params: ["horsligne"], example: "/?horsligne", lot: "leger", load: () => import("./horsligne/horsligne.ts") },
+  { name: "horsligne", host: "page", params: ["horsligne", "garder"], example: "/?horsligne", lot: "leger", load: () => import("./horsligne/horsligne.ts") },
   { name: "recherche", host: "modal", params: ["q"], example: "/?q=cour", lot: "commune", load: () => import("./recherche/recherche.ts") },
   { name: "classement", host: "modal", params: ["classement"], example: "/?classement", lot: "compte", load: () => import("./classement/classement.ts") },
   { name: "profil", host: "page", params: ["profil"], key: (q) => q.get("profil") ?? "", example: "/?profil=ivo", lot: "compte", load: () => import("./profil/profil.ts") },

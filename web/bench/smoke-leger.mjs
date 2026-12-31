@@ -186,8 +186,26 @@ const rest = (page) =>
   page.waitForFunction(() => window.__map.loaded() && !window.__map.isMoving(), null, {
     timeout: 60000,
   });
-const pick = (page, n) => press(page, `${hook("horsligne.lite")} >> nth=${n}`);
-const [AUTO, YES, NO] = [0, 1, 2];
+const [, YES, NO] = [0, 1, 2];
+/** A switch of « ⋯ » (a phone's), as « yes » or « no », or pressed; the menu closed after it. */
+const flip = async (page, name, want = null) => {
+  await press(page, hook("shell.menu"));
+  const on = (await page.locator(hook(name)).getAttribute("aria-checked")) === "true";
+  if (on !== want) await press(page, hook(name));
+  await press(page, hook("shell.menu"));
+};
+/** « mode léger »: a phone's switch in « ⋯ », a wide screen's three words on « hors ligne ». */
+const pick = (page, n) =>
+  device === "phone"
+    ? flip(page, "shell.menu.lite", n === YES)
+    : press(page, `${hook("horsligne.lite")} >> nth=${n}`);
+/** The words chosen: on a phone, the choice kept on the device. */
+const picked = async (page) =>
+  device === "phone"
+    ? page.evaluate(() => localStorage.getItem("lacarte.leger") ?? "auto")
+    : (
+        await page.locator(`${hook("horsligne.lite")}[aria-pressed='true']`).allTextContents()
+      ).join();
 
 /** What the map is drawn with, and where it stands. */
 const drawn = (page) =>
@@ -277,9 +295,12 @@ async function light(browser) {
   const before = await drawn(page);
   check("the whole map first", isWhole(before), JSON.stringify(before));
   await openPage(page);
-  const pressed = () =>
-    page.locator(`${hook("horsligne.lite")}[aria-pressed='true']`).allTextContents();
-  check("« auto » at first", (await pressed()).join() === "auto", (await pressed()).join());
+  check("« auto » at first", (await picked(page)) === "auto", await picked(page));
+  check(
+    "« mode léger » is said once: in « ⋯ » on a phone, on this page on a wide screen",
+    (await page.locator(hook("horsligne.lite")).count()) === (device === "phone" ? 0 : 3) &&
+      (await page.locator(hook("shell.menu.lite")).count()) === (device === "phone" ? 1 : 0),
+  );
   await axe(page, "« hors ligne »");
   await shot(page, "page");
   await pick(page, YES);
@@ -292,7 +313,7 @@ async function light(browser) {
     `${before.roads} → ${lit.roads}`,
   );
   check("« oui »: it has not moved", lit.place === before.place, `${before.place} → ${lit.place}`);
-  check("« oui » pressed", (await pressed()).join() === "oui", (await pressed()).join());
+  check("« oui » pressed", (await picked(page)) === "oui", await picked(page));
   await closePage(page);
   const sheet = () =>
     page.evaluate(() => [
@@ -307,11 +328,8 @@ async function light(browser) {
   check("closed, the light map has not moved", after.place === before.place, after.place);
   await shot(page, "light");
   // The theme changed: still light.
-  await page.evaluate(() => document.querySelector("[data-go='shell.mode']")?.click());
-  if (device === "phone") {
-    await press(page, hook("shell.menu"));
-    await press(page, hook("shell.menu.theme"));
-  }
+  if (device === "phone") await flip(page, "shell.menu.theme");
+  else await page.evaluate(() => document.querySelector("[data-go='shell.mode']")?.click());
   await settle(page, 1200);
   await rest(page);
   const other = await drawn(page);
@@ -425,10 +443,8 @@ async function themed(browser) {
     await rest(page);
   };
   const theme = async (page) => {
-    if (device === "phone") {
-      await press(page, hook("shell.menu"));
-      await press(page, hook("shell.menu.theme"));
-    } else await press(page, hook("shell.mode"));
+    if (device === "phone") await flip(page, "shell.menu.theme");
+    else await press(page, hook("shell.mode"));
   };
   for (const [done, afar] of [
     [[null]],
