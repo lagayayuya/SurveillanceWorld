@@ -15,6 +15,8 @@ from pathlib import Path
 
 from pmtiles.reader import MmapSource, Reader
 
+from lacarte_pages.draw_camera import view_metres
+
 ZOOM = 16
 STANDARD = 1
 
@@ -88,8 +90,9 @@ def _lines(commands: list[int]) -> list[list[tuple[int, int]]]:
     return [line for line in lines if len(line) > 1]
 
 
-def layers(tile: bytes) -> dict[str, tuple[int, list[tuple[dict, list]]]]:
-    """{layer: (extent, [(properties, lines in tile units)])} of a decompressed tile's lines."""
+def layers(tile: bytes, wanted=lambda name, props: True) -> dict[str, tuple[int, list]]:
+    """{layer: (extent, [(properties, lines in tile units)])} of a decompressed tile's lines,
+    of those `wanted` (their geometry alone is decoded)."""
     out = {}
     for number, layer in _fields(tile):
         if number != 3:
@@ -108,24 +111,29 @@ def layers(tile: bytes) -> dict[str, tuple[int, list[tuple[dict, list]]]]:
                 extent = value
         decoded = []
         for feature in features:
-            tags, kind, geometry = [], 0, []
+            tags, kind, geometry = b"", 0, b""
             for field, value in _fields(feature):
                 if field == 2:
-                    tags = _packed(value)
+                    tags = value
                 elif field == 3:
                     kind = value
                 elif field == 4:
-                    geometry = _packed(value)
-            if kind == 2:  # a line
-                pairs = zip(tags[::2], tags[1::2], strict=True)
-                decoded.append(({keys[k]: values[v] for k, v in pairs}, _lines(geometry)))
+                    geometry = value
+            if kind != 2:  # not a line
+                continue
+            tags = _packed(tags)
+            props = {keys[k]: values[v] for k, v in zip(tags[::2], tags[1::2], strict=True)}
+            if wanted(name, props):
+                decoded.append((props, _lines(_packed(geometry))))
         out[name] = (extent, decoded)
     return out
 
 
-def around(path: Path, lon: float, lat: float, metres: float = 270) -> list[dict]:
-    """The streets within `metres` of (lon, lat), as `draw.camera` takes them: features whose
-    properties hold `c` (width class) and, for what is filmed, `filmed`."""
+def around(path: Path, lon: float, lat: float, reach_m: float | None = None) -> list[dict]:
+    """The streets that the picture of a camera at (lon, lat) shows, its field reaching
+    `reach_m`, as `draw.camera` takes them: features whose properties hold `c` (width class)
+    and, for what is filmed, `filmed`."""
+    metres = view_metres(reach_m)
     n = 2**ZOOM
     cx = (lon + 180) / 360 * n
     cy = (1 - math.asinh(math.tan(math.radians(lat))) / math.pi) / 2 * n
@@ -139,12 +147,10 @@ def around(path: Path, lon: float, lat: float, metres: float = 270) -> list[dict
                 data = reader.get(ZOOM, tx, ty)
                 if not data:
                     continue
-                tile = layers(gzip.decompress(data) if gzipped else data)
+                tile = layers(gzip.decompress(data) if gzipped else data, _wanted)
                 for name in ("edges", "portions"):
                     extent, features = tile.get(name, (4096, []))
                     for props, lines in features:
-                        if name == "portions" and props.get("b") != STANDARD:
-                            continue
                         properties = {"c": props.get("c"), "filmed": name == "portions"}
                         # The point's place in this tile's units, and the radius.
                         px, py = (cx - tx) * extent, (cy - ty) * extent
@@ -157,6 +163,10 @@ def around(path: Path, lon: float, lat: float, metres: float = 270) -> list[dict
                                 continue
                             out.append(_feature(line, extent, tx, ty, n, properties))
     return out
+
+
+def _wanted(name: str, props: dict) -> bool:
+    return name == "edges" or (name == "portions" and props.get("b") == STANDARD)
 
 
 def _feature(line: list, extent: int, tx: int, ty: int, n: int, properties: dict) -> dict:

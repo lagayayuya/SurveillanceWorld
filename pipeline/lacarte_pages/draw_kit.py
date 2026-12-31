@@ -281,6 +281,7 @@ def shield(blason: bytes | None, name: str) -> Image.Image:
 
 MOST_BYTES = 60_000
 EXTENSION = "png"
+COLOURS = (256, 128, 96, 64, 48, 32, 24, 16)  # tried in turn until the file fits
 
 
 def _palette(picture: Image.Image, colours: int, keep: list[str]) -> Image.Image:
@@ -293,13 +294,19 @@ def _palette(picture: Image.Image, colours: int, keep: list[str]) -> Image.Image
     return palette
 
 
-def encode(picture: Image.Image, keep: list[str] = (), fewest: int = 16) -> bytes | None:
+def encode(
+    picture: Image.Image, keep: list[str] = (), fewest: int = 16, most: int = 256, sample: int = 1
+) -> bytes | None:
     """A palette PNG of at most MOST_BYTES, without any metadata, the same bytes for the same
-    pixels: as many colours as fit, down to `fewest`; None when even those are too heavy."""
-    for colours in (256, 128, 96, 64, 48, 32, 24, 16):
-        if colours < fewest:
-            break
-        palette = _palette(picture, colours, keep)
+    pixels: as many colours as fit, from `most` down to `fewest`; None when even those are too
+    heavy. `sample` reads one pixel in so many, each way, to choose the colours: quicker."""
+    seen = picture
+    if sample > 1:
+        seen = picture.resize((W // sample, H // sample), Image.Resampling.NEAREST)
+    for colours in COLOURS:
+        if colours > most or colours < fewest:
+            continue
+        palette = _palette(seen, colours, keep)
         flat = picture.quantize(palette=palette, dither=Image.Dither.NONE)
         out = io.BytesIO()
         flat.save(out, "PNG", optimize=True)

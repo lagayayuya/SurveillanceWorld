@@ -241,6 +241,15 @@ def _bands(facts: dict, local: _Local) -> dict[int, object]:
     return {lv: shapely.union_all(parts[lv]) for lv in sorted(parts) if 1 <= lv <= 3}
 
 
+def view_metres(reach_m: float | None) -> float:
+    """How far from a camera its picture shows, its field reaching `reach_m` at most: what the
+    streets around must cover."""
+    scale = float(np.clip(FIELD_ROOM / (reach_m or 40), *SCALE_RANGE))
+    across = max(CAMERA_AT[0] - PANEL_X, kit.W - CAMERA_AT[0])
+    down = max(CAMERA_AT[1], kit.H - CAMERA_AT[1])
+    return 1.1 * math.hypot(across, down) / scale
+
+
 def _scale(facts: dict, bands: dict) -> float:
     if bands:
         coords = np.concatenate([shapely.get_coordinates(g) for g in bands.values()])
@@ -248,7 +257,7 @@ def _scale(facts: dict, bands: dict) -> float:
     else:
         far = 0.0
     far = far or float(facts.get("reach_m") or 40)
-    return float(np.clip(FIELD_ROOM / far, *SCALE_RANGE))
+    return float(np.clip(FIELD_ROOM / far, *SCALE_RANGE))  # view_metres follows it
 
 
 def _raw_lines(facts: dict):
@@ -445,7 +454,8 @@ def encoded(facts: dict) -> bytes:
     """The picture's file: without the streets around if, against all odds, they make it too
     heavy."""
     for one in (facts, {**facts, "streets": []}):
-        data = kit.encode(render(one))
+        # On the server, 300 ms at most: few tries, the colours chosen from a quarter.
+        data = kit.encode(render(one), most=96, sample=2)
         if data is not None:
             return data
     raise ValueError(f"a camera's picture of more than {kit.MOST_BYTES} bytes")

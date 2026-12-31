@@ -343,6 +343,12 @@ def test_the_servers_path_loads_no_reader():
     assert run.stdout.strip() == "[]"
 
 
+def test_the_view_the_streets_must_cover():
+    # The corners of the picture, the nearer the camera sees the less of them.
+    assert draw_camera.view_metres(22) < 60 < draw_camera.view_metres(180)
+    assert draw_camera.view_metres(None) == draw_camera.view_metres(40)
+
+
 # --- the streets read from the tiles ---------------------------------------------------------
 
 
@@ -419,7 +425,7 @@ def test_streets_around(tmp_path):
             {},
         )
     lon, lat = (tx + 0.5) / n * 360 - 180, LAT
-    found = draw_streets.around(path, lon, lat, metres=1000)
+    found = draw_streets.around(path, lon, lat, reach_m=1000)
     assert [f["properties"] for f in found] == [
         {"c": "major", "filmed": False},
         {"c": "major", "filmed": True},  # the standard estimate only
