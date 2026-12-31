@@ -139,13 +139,21 @@ def says_a_refused_word(text: str) -> bool:
 
 def person_operator(name: str) -> bool:
     """An operator that reads as a private person (rules/names.yaml operator_persons): a
-    civility first, two words or more, all first names, or two people of one family (« X et
-    first name Family »). The site never shows it."""
+    civility first, two words or more, all first names, a first name then a particle (« X de
+    Family »), or two people of one family (« X et first name Family »). The site never shows
+    it."""
+    rule = rules.names()["operator_persons"]
     words = [w for w in fold(normalised(name)).split(" ") if w]
     first = first_names()
     return len(words) > 1 and (
-        words[0] in rules.names()["operator_persons"]["civilities"]
+        words[0] in rule["civilities"]
         or all(w in first for w in words)
+        or (
+            len(words) > 2
+            and words[0] in first
+            and words[0] not in rule["particles_not_after"]
+            and words[1] in rule["particles"]
+        )
         or (len(words) > 3 and words[1] == "et" and words[2] in first)
     )
 

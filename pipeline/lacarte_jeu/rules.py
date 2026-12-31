@@ -193,6 +193,8 @@ def browser_rules(g: dict | None = None, n: dict | None = None) -> dict[str, Any
             "refused_alone": list(n["refused_words"]["alone"]),
             "first_names": list(n["first_names"]["values"]),
             "civilities": list(n["operator_persons"]["civilities"]),
+            "particles": list(n["operator_persons"]["particles"]),
+            "particles_not_after": list(n["operator_persons"]["particles_not_after"]),
         },
     }
 

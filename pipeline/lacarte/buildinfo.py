@@ -93,7 +93,13 @@ def digest(build_dir: Path, extra: Path | None = None, hidden_file: Path | None 
     # Of rules/names.yaml, what says an operator reads as a person (camerafilters
     # .shown_operator); the rest of it names cameras, on the phone and in the API alone.
     names = jeu.names()
-    persons = [names["operator_persons"]["civilities"], names["first_names"]["values"]]
+    persons = [
+        [
+            names["operator_persons"].get(k)
+            for k in ("civilities", "particles", "particles_not_after")
+        ],
+        names["first_names"]["values"],
+    ]
     h.update(json.dumps(persons).encode())
     for label, path in [(p.name, p) for p in paths] + code_files():
         h.update(label.encode())
