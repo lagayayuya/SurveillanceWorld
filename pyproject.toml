@@ -57,6 +57,7 @@ packages = [
     "pipeline/lacarte_collecte",
     "pipeline/lacarte_jeu",
     "pipeline/lacarte_blasons",
+    "pipeline/lacarte_pages",
 ]
 
 [tool.ruff]
@@ -72,7 +73,14 @@ select = ["E", "F", "W", "I", "B", "UP", "SIM"]
 testpaths = ["tests"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["lacarte", "lacarte_registre", "lacarte_collecte", "lacarte_jeu", "lacarte_blasons"]
+known-first-party = [
+    "lacarte",
+    "lacarte_registre",
+    "lacarte_collecte",
+    "lacarte_jeu",
+    "lacarte_blasons",
+    "lacarte_pages",
+]
 
 [project.scripts]
 lacarte = "lacarte.cli:main"
