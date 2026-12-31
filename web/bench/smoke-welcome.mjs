@@ -188,8 +188,9 @@ try {
     await context.close();
   }
 
-  // Zoomed out, the map's add is greyed; pressed from the welcome, signed out, it still asks who
-  // is there.
+  // Zoomed out, the map's add is greyed; pressed from the welcome, signed out as signed in, the map
+  // is there with that button, which says to zoom and has the focus (go/addbutton.ts). Nobody is
+  // asked to sign in to add (DECISIONS 2026-12-31).
   {
     const { context, page } = await visit(WIDE, { at: "#9/48.9/2.3" });
     await page.waitForSelector(DIALOG, { timeout: 30000 });
@@ -198,13 +199,21 @@ try {
       timeout: 30000,
     });
     await page.click('[data-go="accueil.add"]');
-    const asked = await page
-      .waitForSelector('[data-go="connexion.dialog"]', { timeout: 10000 })
-      .then(
-        () => true,
-        () => false,
-      );
-    check("wide, zoomed out: « + ajouter une caméra » asks a visitor to sign in", asked);
+    await page.waitForSelector(DIALOG, { state: "detached", timeout: 10000 });
+    await page.waitForTimeout(1500);
+    const then = await page.evaluate(() => {
+      const fab = document.getElementById("fab-add");
+      return {
+        said: fab.checkVisibility() ? fab.textContent : null,
+        focus: document.activeElement === fab,
+        asked: document.querySelector('[data-go="connexion.dialog"]') !== null,
+      };
+    });
+    check(
+      "wide, zoomed out: « + ajouter une caméra » leads a visitor to the map's button, which says to zoom; no sign-in asked",
+      then.said === "Zoomez pour ajouter" && then.focus && !then.asked,
+      JSON.stringify(then),
+    );
     await context.close();
   }
 

@@ -566,6 +566,13 @@ try {
               timeout: 60000,
             });
           }
+          // Each camera's sheet leaves the map some 33 m farther south, where the next add starts (it
+          // does not move the map): the extract ends 500 m away. Every ten, back, on a free place.
+          else if (i % 10 === 0)
+            await open.page.evaluate(
+              ([lat, lon]) => window.__map.jumpTo({ center: [lon, lat + 0.0003] }),
+              FREE,
+            );
           const r = await oneAdd(open.page, open.touch, variant, label);
           const errors = open.errors.splice(0);
           if (r.wrong.length || errors.length) failed++;
