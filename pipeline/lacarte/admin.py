@@ -28,6 +28,7 @@ import shapely
 import yaml
 
 from lacarte import aggregate, apply, exposure, normalize, optics, regions
+from lacarte.camerafilters import shown_operator
 
 # IGN ADMIN EXPRESS 4.0 attribute names (read from the 2026 GeoParquet files).
 GEOM = "geometrie"
@@ -314,8 +315,9 @@ def _municipal_rules() -> tuple[set, set, list, set]:
 def operator_name(op, town: str, towns: dict[str, str]) -> str | None:
     """The operator name as listed among an area's top operators: municipal names with
     their town (rules/operators.yaml `municipal`), the camera's own `town` when the name
-    gives none; None for a value that says nothing about who films (`no_information`)."""
-    if not isinstance(op, str) or not op.strip():
+    gives none; None for a value that says nothing about who films (`no_information`) or
+    that reads as a private person's name (camerafilters.shown_operator)."""
+    if shown_operator(op) is None or not op.strip():
         return None
     generic, police, prefixes, no_info = _municipal_rules()
     key = normalize.name_key(op)

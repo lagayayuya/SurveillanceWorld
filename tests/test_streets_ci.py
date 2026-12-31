@@ -78,8 +78,9 @@ def ci_tiles(ci_pipeline):
     return got
 
 
-# At z12-14 (tiles.MERGED_ZOOMS) a coloured stretch off the filmed intervals is tolerated up
-# to 2.5 m (streetaudit.OUTSIDE_MERGED_M: tile coordinates are integers there); z15+ keep 1 m.
+# At z13-14 a coloured stretch off the filmed intervals is tolerated up to 2.5 m
+# (streetaudit.OUTSIDE_MERGED_M: tile coordinates are integers there), at z11-12 the same share
+# of their coarser grid; z15+ keep 1 m.
 def _off_key(z: int, key: str) -> str:
     return f"{key}_beyond_limit"
 
@@ -95,7 +96,7 @@ def test_no_portion_off_the_axes_below_z16(ci_tiles):
 
 def test_every_zoom_colours_what_is_filmed(ci_tiles):
     # Per zoom and per tile, the coloured length is within max(1 m, 5 %) of the length
-    # filmed on the segments drawn at that zoom (10 % at z11, on its coarser grid), and
+    # filmed on the segments drawn at that zoom (10 % at z11 and z12, on their coarser grid), and
     # nothing is coloured more than 1 m off a filmed interval: z12-13 and z14 say what z15+
     # says.
     for est in optics.shown_estimates():
@@ -131,9 +132,10 @@ def test_filters_keep_portions_only_where_a_kept_camera_films(ci_pipeline):
 def test_the_off_limit_is_the_same_share_of_a_grid_unit_on_coarser_zooms():
     assert streetaudit.outside_limit_m(12, 4096) == streetaudit.OUTSIDE_MERGED_M == 2.5
     assert streetaudit.outside_limit_m(11, 1024) == 20.0  # z11 at tiles.LOW_DETAIL
+    assert streetaudit.outside_limit_m(12, 1024) == 10.0  # z12, the same share of the screen
     assert streetaudit.outside_limit_m(15, 4096) == streetaudit.OUTSIDE_MIN_M
 
 
 def test_the_length_tolerance_widens_only_on_the_coarser_grid():
     assert streetaudit.TOL_REL == 0.05 < TOL_REL_COARSE == 0.10
-    assert tuple(tiles.LOW_ZOOMS) == (11,) and 2**tiles.LOW_DETAIL == 1024
+    assert tuple(tiles.LOW_ZOOMS) == (11, 12) and 2**tiles.LOW_DETAIL == 1024

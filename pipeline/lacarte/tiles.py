@@ -95,7 +95,10 @@ MERGED_ZOOMS = (11, 12, 13, 14)
 # units over the tile's 512 CSS px) and joined into streets.pmtiles. At the default 4,096 the
 # heaviest z11 tile (Paris) weighed 718 KiB, over the 500 KiB ceiling; simplifying (4: 685),
 # coalescing (714) or dropping the smallest (12 % of its features kept) did not help.
-LOW_ZOOMS, LOW_DETAIL = (11,), 10
+# z12 the same way since 2026-12-31: over central Paris nine tiles weigh 859 KB instead of 1,331
+# (1,097 at 2,048 units), a third less to wait for where the map passes from the communes to the
+# streets on a phone; a vertex moves by a quarter of a CSS pixel at most, a half at z12.99.
+LOW_ZOOMS, LOW_DETAIL = (11, 12), 10
 SIMPLIFY_PX = 0.0
 TILE_PX = 512  # MapLibre draws a vector tile over 512 CSS pixels
 EQUATOR_M = 40_075_016.686
@@ -280,8 +283,10 @@ def finish(
     if (src / "portions_low.geojsonl").stat().st_size:
         _tippecanoe(
             *common, "-o", str(low), f"-Z{min(LOW_ZOOMS)}", f"-z{max(LOW_ZOOMS)}",
-            f"-B{min(LOW_ZOOMS)}", f"-d{LOW_DETAIL}", "--no-feature-limit",
-            "--no-tile-size-limit", "-L", f"portions:{src / 'portions_low.geojsonl'}",
+            # -d: the last zoom's grid; -D: the others'.
+            f"-B{min(LOW_ZOOMS)}", f"-d{LOW_DETAIL}", f"-D{LOW_DETAIL}",
+            "--no-feature-limit", "--no-tile-size-limit",
+            "-L", f"portions:{src / 'portions_low.geojsonl'}",
         )  # fmt: skip
         subprocess.run(
             ["tile-join", "--quiet", "--force", "--no-tile-size-limit", "--name=la-carte streets",

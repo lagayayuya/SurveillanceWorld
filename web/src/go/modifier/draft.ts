@@ -88,9 +88,9 @@ export function opensFor(q: Questions, kind: string, f: Field): boolean {
 export const asks = (q: Questions, kind: string, info: Info): boolean =>
   info === "position" || LINE_FIELDS[info].some((f) => opensFor(q, kind, f));
 
-/** The shape answers offered, in the boards' order, those the build names. LAPI, their sixth, is no
- * answer yet: neither rules/questions.yaml nor the database has one for it. */
-const SHAPES: Shape[] = ["bullet", "dome", "ptz", "multidome", "multi"];
+/** The shape answers offered, in the boards' order, those the build names (rules/questions.yaml
+ * shape.kinds, in meta.json: tiles made before questions@7 name no `lapi`). */
+const SHAPES: Shape[] = ["bullet", "dome", "ptz", "multidome", "multi", "lapi"];
 const OPERATORS: (OperatorClass | Unknown)[] = ["unknown", "public", "business", "household"];
 /** The numbers of domes offered when the build gives none (rules/questions.yaml dome_count). */
 const DOMES = { min: 2, max: 6 };
@@ -101,6 +101,7 @@ const SHAPE_OF_KIND: Record<string, Shape> = {
   ptz: "ptz",
   multidome: "multidome",
   panorama: "multi",
+  alpr: "lapi",
 };
 /** The camera's operator in the tiles (`o`, then `ok` for a private one) -> its choice. */
 const OPERATOR_OF: Record<string, OperatorClass> = { pub: "public", h: "household", b: "business" };

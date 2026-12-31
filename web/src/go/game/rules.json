@@ -569,6 +569,7 @@
       "kader",
       "nabil",
       "ludovic",
+      "fabian",
       "grégory",
       "jonathan",
       "damien",
@@ -615,6 +616,8 @@
       "monsieur",
       "madame",
       "mademoiselle"
-    ]
+    ],
+    "particles": ["de", "du", "des"],
+    "particles_not_after": ["marie"]
   }
 }

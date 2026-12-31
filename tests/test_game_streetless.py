@@ -455,16 +455,23 @@ def test_a_part_answers_for_its_own_cameras_only(tmp_path):
 
 def test_a_street_too_short_for_the_tiles_is_none(tmp_path):
     """What the map draws from z11.5 is z11's tile, on a grid of 13 m: a street that falls on one
-    point of it is not there, whatever its length (n21: 2 m, two points; n22: 2 m, one), nor is
+    point of it is not there, whatever its length (n21: 5 m, two points; n22: 2 m, one), nor is
     its camera without a dot. By estimate: n23's street is lost in « Prudent » alone."""
 
     def two(e, drawn):
-        """2 m of street, over the edge of two squares of z11's grid, or within one."""
+        """A short street over the edge of two squares of z11's grid and of z12's (5 m: their
+        edges are 3.3 m apart), or 2 m of it within one of each."""
         for x in 600_000 + np.arange(0, 40, 0.5):
-            line = LineString([(x, 6_800_000 + 100 * e), (x + 2, 6_800_000 + 100 * e)])
+            y = 6_800_000 + 100 * e
+            line = LineString([(x, y), (x + (5 if drawn else 2), y)])
             at = np.asarray(gpd.GeoSeries([line], crs=2154).to_crs(3857)[0].coords)
-            grid = np.round((at + WORLD / 2) / WORLD * 2**11 * (1 << tiles.LOW_DETAIL))
-            if (grid[0] != grid[1]).any() == drawn:
+            # z11's grid and z12's, both coarse: on both, or on neither.
+            on = [
+                (g[0] != g[1]).any()
+                for z in tiles.LOW_ZOOMS
+                for g in [np.round((at + WORLD / 2) / WORLD * 2**z * (1 << tiles.LOW_DETAIL))]
+            ]
+            if all(on) if drawn else not any(on):
                 return line
 
     portions = [

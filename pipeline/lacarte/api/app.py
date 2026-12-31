@@ -807,7 +807,7 @@ class Placement(BaseModel):
 
 # Kinds a shape answer may give (rules/questions.yaml shape.kinds): the direction preview
 # draws the field of the shape just answered.
-AimKind = Literal["dome", "fixed", "ptz", "panorama", "multidome"]
+AimKind = Literal["dome", "fixed", "ptz", "panorama", "multidome", "alpr"]
 
 
 class PreviewIn(Placement):
@@ -1077,7 +1077,7 @@ class ShapeIn(Common):
     refused (422)."""
 
     kind: Literal["shape"]
-    answer: Literal["dome", "bullet", "ptz", "multi", "multidome", "unknown"]
+    answer: Literal["dome", "bullet", "ptz", "multi", "multidome", "lapi", "unknown"]
     dome_count: int | None = None
 
     @model_validator(mode="after")
@@ -1182,7 +1182,7 @@ class ModifyPreviewIn(BaseModel):
     lon: float | None = None
     lat: float | None = None
     placement: Literal["facade", "free"] | None = None
-    shape: Literal["dome", "bullet", "ptz", "multi", "multidome"] | None = None
+    shape: Literal["dome", "bullet", "ptz", "multi", "multidome", "lapi"] | None = None
     direction: int | None = Field(default=None, ge=0, le=359)
     height: HeightClass | None = None
     tilt: TiltClass | None = None

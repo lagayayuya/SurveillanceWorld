@@ -58,6 +58,8 @@ CASES = {
     "ptz_no_direction": ("ptz", [], None, (X0 - 0.5, Y0 + 10), [BLOCK, FAR]),
     "ptz_directed": ("ptz", [90.0], None, (X0 + 45, Y0), [BLOCK, FAR]),
     "panorama_no_direction": ("panorama", [], None, (X0 + 45, Y0 + 60), [BLOCK, FAR]),
+    # DECISIONS 2026-12-31: one sensor's reach, but the sector all its sensors open.
+    "panorama_directed": ("panorama", [250.0], None, (X0 + 45, Y0 + 60), [BLOCK, FAR]),
     # DECISIONS 2026-10-23: a multi-dome at dome_directed's place, its one OSM direction not
     # drawn: the full circle, each dome's reach.
     "multidome_one_direction": ("multidome", [270.0], None, (X0 - 0.5, Y0 + 20), [BLOCK, FAR]),

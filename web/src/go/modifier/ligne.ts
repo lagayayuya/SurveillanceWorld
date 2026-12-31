@@ -29,6 +29,7 @@ const STICKER: Record<string, string> = {
   ptz: "ptz",
   multidome: "multidome",
   multi: "panorama",
+  lapi: "alpr",
 };
 /** How a field's choices stand (ligne.css .ops): G-Ajouter-infos's shapes three by three, the owner's
  * classes two by two (G-Modif-proprio), the tilts drawn (G-Modif-inclinaison). */

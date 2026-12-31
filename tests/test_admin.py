@@ -254,6 +254,15 @@ def test_place_names_cover_the_source_not_only_the_region():
     assert places.departements
 
 
+@pytest.mark.parametrize(
+    "op", ["M. Untel", "Mme Unetelle Autre", "Jean Paul", "Marie et Paul Untel"]
+)
+def test_a_private_person_is_not_among_an_area_s_operators(op):
+    """rules/names.yaml operator_persons: the areas' file is public."""
+    assert admin.operator_name(op, "Cachan", {}) is None
+    assert admin.operator_name("Lycée Jean Moulin", "Cachan", {}) == "Lycée Jean Moulin"
+
+
 def test_uninformative_operators_are_counted_apart():
     units = units_frame([("A", "Cachan", "1", None, box(0, -10, 60, 10))])
     deps = gpd.GeoDataFrame({"code": ["1"], "name": ["Un"]}, geometry=[box(0, -10, 60, 10)],

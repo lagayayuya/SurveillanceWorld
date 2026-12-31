@@ -76,6 +76,13 @@ def label_m(metres: float) -> float:
 FISHEYE_FROM_DEG = 150.0
 
 
+def hfov_at_range(resolution_px: float, range_m: float, ppm: float) -> float:
+    """The field of view (degrees) of a rectilinear lens that delivers `ppm` pixels per metre
+    up to `range_m`: level_range read the other way, for a datasheet that gives a sensor's
+    pixels and its detection distance but not its angle (calibrate.py)."""
+    return math.degrees(2.0 * math.atan(resolution_px / (2.0 * ppm * range_m)))
+
+
 def level_range(resolution_px: float, hfov_deg: float, ppm: float) -> float:
     """Distance (m) up to which a camera delivers `ppm` pixels per metre.
 
@@ -90,6 +97,16 @@ def level_range(resolution_px: float, hfov_deg: float, ppm: float) -> float:
 
 
 Sample = tuple[float, float, float]  # (horizontal resolution px, horizontal fov deg, weight)
+
+
+class Samples(tuple):
+    """The samples of a kind. `openings` holds the field's own openings, (degrees, share of the
+    weight), when the lens's angle does not give them: a panorama's several sensors cover
+    together more than any one of them (rules/optics.yaml openings). Empty for any other kind:
+    each sample then opens as wide as its lens."""
+
+    openings: tuple[tuple[float, float], ...] = ()
+
 
 # Points standing for the lower, middle and upper thirds of a distribution given by its
 # 10th, 50th and 90th percentiles: the tercile midpoints (1/6, 1/2, 5/6), interpolated in
@@ -125,13 +142,31 @@ def full_circle(kind: str) -> bool:
 
 def opening_deg(kind: str) -> float:
     """The widest opening of a camera of `kind` around one direction: the drawn sector
-    (normalize's fov_deg). An assembly's own (a multi-dome: 360), else the widest field of
-    view of its samples."""
-    return float(rules()["assemblies"].get(kind, {}).get("opening_deg", fov_bounds(kind)[1]))
+    (normalize's fov_deg). An assembly's own (a multi-dome: 360), else the widest of its
+    own openings (a panorama), else the widest field of view of its samples."""
+    assembly = rules()["assemblies"].get(kind, {})
+    if "opening_deg" in assembly:
+        return float(assembly["opening_deg"])
+    own = samples(kind).openings
+    return max(o for o, _ in own) if own else fov_bounds(kind)[1]
+
+
+def _openings(kind: str) -> tuple[tuple[float, float], ...]:
+    """The kind's own openings (rules/optics.yaml openings), the tercile points of each
+    generation weighted by the installed-base mix; none for a kind the rule does not list."""
+    own = rules()["openings"]["kinds"].get(kind)
+    if own is None:
+        return ()
+    acc: dict[float, float] = {}
+    for gen, w_gen in rules()["calibration"]["generation_mix"].items():
+        for o in tercile_points(*own[gen]):
+            acc[round(o, 4)] = acc.get(round(o, 4), 0.0) + w_gen / 3
+    total = sum(acc.values())
+    return tuple((o, w / total) for o, w in sorted(acc.items()))
 
 
 @cache
-def samples(kind: str) -> tuple[Sample, ...]:
+def samples(kind: str) -> Samples:
     """Weighted (resolution, hfov) samples of a camera type: for each generation, weighted
     by the installed-base mix, the 3 x 3 grid of tercile points of both axes (taken as
     independent). Identical samples are merged. An assembly's are those of the kind of its
@@ -148,7 +183,9 @@ def samples(kind: str) -> tuple[Sample, ...]:
                     key = (round(r, 3), round(f, 4))
                     acc[key] = acc.get(key, 0.0) + w_kind * w_gen / 9
     total = sum(acc.values())
-    return tuple((r, f, w / total) for (r, f), w in sorted(acc.items()))
+    out = Samples((r, f, w / total) for (r, f), w in sorted(acc.items()))
+    out.openings = _openings(kind)
+    return out
 
 
 def _weighted(sample_list) -> list[Sample]:
@@ -164,8 +201,9 @@ def max_reach(kind: str) -> float:
 
 
 def fov_bounds(kind: str) -> tuple[float, float]:
-    """Narrowest and widest horizontal field of view of the kind's samples (fov_lo,
-    fov_hi; the widest bounds the drawn sector, normalize's fov_deg)."""
+    """Narrowest and widest horizontal field of view of the kind's samples, one lens's (fov_lo,
+    fov_hi; the widest bounds the drawn sector, except for a kind with openings of its own:
+    opening_deg)."""
     fov = [f for _, f, _ in samples(kind)]
     return min(fov), max(fov)
 
@@ -231,7 +269,9 @@ def coverage(
     cap: float | None = None,
 ) -> BaseGeometry:
     """Region where at least `threshold` of the sample weight reaches `ppm` (0 = at least
-    one sample). Samples are (resolution, hfov, weight), or unweighted pairs.
+    one sample). Samples are (resolution, hfov, weight), or unweighted pairs. Each opens as
+    wide as its lens, or, for a kind with openings of its own (Samples.openings), as wide as
+    each of them, by their shares: the reach is one lens's, the sector the whole camera's.
 
     Exact up to arc sampling: in each angular slice between consecutive sample half-angles,
     the samples wide enough are known, and the weight along a ray is piecewise constant.
@@ -241,12 +281,15 @@ def coverage(
     total = sum(w for _, _, w in weighted)
     need = max(threshold * total - 1e-9, 1e-12)
     half, extent, weight = [], [], []
+    openings = getattr(sample_list, "openings", ())
     for res, fov, w in weighted:
-        a = 180.0 if direction_deg is None else min(fov / 2.0, 180.0)
-        half.append(a)
-        extent.append(sample_extent(res, fov, ppm, mount, cap))
-        weight.append(w)
-    n = len(weighted)
+        reach = sample_extent(res, fov, ppm, mount, cap)
+        # All around, the opening changes nothing.
+        for opening, share in openings if openings and direction_deg is not None else [(fov, 1.0)]:
+            half.append(180.0 if direction_deg is None else min(opening / 2.0, 180.0))
+            extent.append(reach)
+            weight.append(w * share)
+    n = len(half)
     angles = sorted(set(half), reverse=True)
     pieces: list[Polygon] = []
     for j, a_out in enumerate(angles):
