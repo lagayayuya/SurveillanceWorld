@@ -3,14 +3,16 @@ accounts and hashes come from the environment; the repository names no server. O
 template, two modes (SITE_MODE, default preview):
   preview  everything behind the password (PREVIEW_ACCOUNTS), never indexed;
   public   open and indexable; /revue and /api/review/* alone behind a password
-           (REVIEW_ACCOUNTS); HSTS; www.<host> redirects permanently to the bare host.
+           (REVIEW_ACCOUNTS); HSTS; www.<host> redirects permanently to the bare host, and
+           so does every address the site had before (OLD_HOSTS), but for /sw.js.
 
     python deploy/site.py render            # site file on stdout
     python deploy/site.py check <base-url> [--builds SERVED DATABASE]
         # anonymous requests; exit 1 on any leak (preview: anything but a generic 401;
         # public: a missing header, a password asked outside the review paths or not on
-        # them, www.<host> not redirecting permanently to the host with path and query, an
-        # AAAA record for either name, an A record other than SITE_IP when set; both: an
+        # them, www.<host> or an address of OLD_HOSTS not redirecting permanently to the host
+        # with path and query, an old address's /sw.js not the stopping version, an AAAA
+        # record for any of these names, an A record other than SITE_IP when set; both: an
         # answer without the site's Content-Security-Policy; public
         # without the index, SITE_INDEX not `on`: the register's data or search served, or
         # /registre/ not the map's page), or when the build id of the served
@@ -32,6 +34,9 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 TEMPLATE = Path(__file__).with_name("preview.caddy")
+# What takes the site without network away from a browser (deploy/offline.sh), all that an old
+# address still serves itself.
+SW_OFF = Path(__file__).parents[1] / "web" / "sw" / "off.js"
 VARS = ("PREVIEW_HOST", "PREVIEW_ROOT", "API_PORT")
 MODES = ("preview", "public")
 # What the password covers, and the accounts' variable, by mode.
@@ -74,6 +79,8 @@ TEXT_CSP = (
 )
 # The gate's basic-auth users (not the API's accounts, which sign in with a session).
 ACCOUNT_RE = re.compile(r"[A-Za-z0-9._-]{1,64}")
+# A bare host name; with its scheme and port in the tests' local Caddy.
+OLD_HOST_RE = re.compile(r"(?:http://)?[a-z0-9-]+(?:\.[a-z0-9-]+)+(?::\d+)?")
 # Words that must never be readable without the password (case-insensitive): the project's
 # names, plus the deployment's own words from SITE_FORBIDDEN (comma-separated, kept with the
 # host outside the repository).
@@ -164,6 +171,19 @@ def www_site(host: str) -> tuple[str, str]:
     return f"{scheme}://www.{rest}", host
 
 
+def old_hosts(env: dict[str, str]) -> list[str]:
+    """The addresses the site had before (OLD_HOSTS, separated by commas or spaces), without
+    their www, which goes with each. The site's own refused: it would redirect to itself."""
+    hosts = [h for h in re.split(r"[,\s]+", env.get("OLD_HOSTS", "")) if h]
+    now = env.get("PREVIEW_HOST", "")
+    for host in hosts:
+        if not OLD_HOST_RE.fullmatch(host):
+            raise SystemExit(f"OLD_HOSTS: not a host name: {host!r}")
+        if host in (now, www_site(now)[0]) or www_site(host)[0] == now:
+            raise SystemExit("OLD_HOSTS: holds the site's own address (PREVIEW_HOST)")
+    return list(dict.fromkeys(hosts))
+
+
 def render(env: dict[str, str] | None = None) -> str:
     env = dict(os.environ if env is None else env)
     env.setdefault("PREVIEW_ROOT", "/srv/preview/current")
@@ -185,6 +205,10 @@ def render(env: dict[str, str] | None = None) -> str:
     # The www redirect: public mode only (the preview's random host has no www).
     if mode != "public":
         text = re.sub(r"(?ms)\n^#public$.*?^#/public$\n?", "", text)
+    old = old_hosts(env) if mode == "public" else []
+    env["OLD_SITES"] = ", ".join(name for host in old for name in (host, www_site(host)[0]))
+    if not old:
+        text = re.sub(r"(?ms)\n^#old$.*?^#/old$\n?", "", text)
     out = re.sub(r"\$\{(\w+)\}", lambda m: env[m.group(1)], text)
     # Comments of the template may say what the site is; the rendered file keeps none.
     return "\n".join(line for line in out.splitlines() if not line.lstrip().startswith("#")) + "\n"
@@ -272,26 +296,51 @@ def dns_problems(host: str, site_ip: str | None, resolve=addresses) -> list[str]
     return problems
 
 
-def www_problems(base: str, fetch=anonymous) -> list[str]:
-    """www.<host> answers a permanent redirect to the bare host, path and query kept,
-    bare (no Server header), over a certificate valid for that name (the HTTPS request
-    verifies it)."""
-    parts = urlsplit(base)
-    www = parts._replace(netloc=f"www.{parts.netloc}").geturl()
+def moved_problems(who: str, name: str, base: str, fetch=anonymous) -> list[str]:
+    """`name` (a URL without path) answers a permanent redirect to the bare host, path and
+    query kept, bare (no Server header), over a certificate valid for that name (the HTTPS
+    request verifies it). `who` opens each problem."""
     try:
-        status, raw, body = fetch(www + WWW_PROBE)
-    except OSError as e:  # no address, refused, a certificate not valid for www
-        return [f"www: {www} unreachable: {e}"]
+        status, raw, body = fetch(name + WWW_PROBE)
+    except OSError as e:  # no address, refused, a certificate not valid for the name
+        return [f"{who}: {name} unreachable: {e}"]
     headers = {k.lower(): v for k, v in raw.items()}
     problems = []
     if status not in PERMANENT:
-        problems.append(f"www: status {status}, expected a permanent redirect {PERMANENT}")
+        problems.append(f"{who}: status {status}, expected a permanent redirect {PERMANENT}")
     if (location := headers.get("location")) != base + WWW_PROBE:
-        problems.append(f"www: Location {location!r}, expected {base + WWW_PROBE!r}")
+        problems.append(f"{who}: Location {location!r}, expected {base + WWW_PROBE!r}")
     if "server" in headers:
-        problems.append(f"www: Server header {headers['server']!r}")
+        problems.append(f"{who}: Server header {headers['server']!r}")
     if leaks(body.decode("utf-8", "replace")):
-        problems.append(f"www: body names {leaks(body.decode('utf-8', 'replace'))}")
+        problems.append(f"{who}: body names {leaks(body.decode('utf-8', 'replace'))}")
+    return problems
+
+
+def www_problems(base: str, fetch=anonymous) -> list[str]:
+    parts = urlsplit(base)
+    return moved_problems("www", parts._replace(netloc=f"www.{parts.netloc}").geturl(), base, fetch)
+
+
+def old_problems(base: str, host: str, fetch=anonymous) -> list[str]:
+    """An address the site had, and its www: both redirect, and both serve the stopping
+    version at /sw.js themselves, whole and asked again each time — a redirected one is
+    refused by the browsers, which would keep the old site."""
+    problems = []
+    for name in (host, www_site(host)[0]):
+        url = name if "://" in name else f"https://{name}"
+        who = f"old address {urlsplit(url).hostname}"
+        if found := moved_problems(who, url, base, fetch):
+            problems += found
+            continue
+        status, raw, body = fetch(url + "/sw.js")
+        headers = {k.lower(): v for k, v in raw.items()}
+        if status != 200 or body != SW_OFF.read_bytes():
+            problems.append(f"{who}: /sw.js is not the stopping version (status {status})")
+        elif "javascript" not in headers.get("content-type", ""):
+            problems.append(f"{who}: /sw.js is {headers.get('content-type')!r}, not a program")
+        elif headers.get("cache-control") != "no-cache":
+            problems.append(f"{who}: /sw.js Cache-Control {headers.get('cache-control')!r}")
     return problems
 
 
@@ -343,12 +392,14 @@ def check(
     resolve=addresses,
     fetch=anonymous,
     index: bool = True,
+    old: tuple[str, ...] | list[str] = (),
 ) -> list[str]:
     """Problems seen by someone without the password, and a build mismatch between the
     served tiles and the participation database; empty when all is well. `resolve(host,
     family)` gives the host's addresses, `fetch(url, method)` makes a request (tests pass
     their own: no network, a local Caddy). `index`: the site holds the index (SITE_INDEX);
-    in public mode its register is then open, otherwise nothing of it is served."""
+    in public mode its register is then open, otherwise nothing of it is served. `old`: the
+    addresses the site had (OLD_HOSTS), public mode only."""
     base = base.rstrip("/")
     problems = []
     if builds is not None and builds[0] != builds[1]:
@@ -359,6 +410,10 @@ def check(
     if mode == "public" and not is_ip(host):
         problems += dns_problems(host, site_ip, resolve)
         problems += www_problems(base, fetch)
+        for was in old:
+            name = urlsplit(was if "://" in was else f"https://{was}").hostname or ""
+            problems += dns_problems(name, site_ip, resolve)
+            problems += old_problems(base, was, fetch)
     if base.startswith("https://"):
         names = certificate_names(base)
         if leaks(names):
@@ -397,12 +452,14 @@ def main(argv: list[str]) -> int:
         mode = site_mode(dict(os.environ))
         problems = check(argv[1], (argv[3], argv[4]) if len(argv) == 5 else None, mode,
                          os.environ.get("SITE_IP") or None,
-                         index=os.environ.get("SITE_INDEX") == "on")  # fmt: skip
+                         index=os.environ.get("SITE_INDEX") == "on",
+                         old=old_hosts(dict(os.environ)))  # fmt: skip
         for p in problems:
             print(p, file=sys.stderr)
+        moved = ", the old addresses too" if os.environ.get("OLD_HOSTS") else ""
         ok = {"preview": "anonymous view: generic 401 only",
               "public": "public view: open, headers set, /revue behind its password, "
-                        "www redirected"}  # fmt: skip
+                        f"www redirected{moved}"}  # fmt: skip
         print(ok[mode] if not problems else "PROBLEM", file=sys.stderr)
         return 1 if problems else 0
     print(__doc__, file=sys.stderr)

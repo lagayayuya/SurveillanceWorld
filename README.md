@@ -290,6 +290,11 @@ Le registre, ses drones et son graphe ne sont construits, envoyés et servis qu'
 `SITE_INDEX=on` ; sans ce réglage (le défaut, celui du site public), le déploiement n'en
 demande, n'en construit ni n'en sert rien, et le fichier Caddy reste le même.
 
+**Changer d'adresse.** `PREVIEW_HOST` prend la nouvelle, `OLD_HOSTS` garde l'ancienne : elle et
+son `www` redirigent alors vers la même page de la nouvelle, tant qu'elle y figure. L'URI de
+retour des applications OSM est à ajouter avant ; les clés d'accès de l'équipe, liées au nom du
+site, sont à oublier (`uv run lacarte accounts forget-keys <pseudonyme>`) et à refaire.
+
 **Hors ligne : l'arrêt d'urgence.** Une personne qui garde une commune hors ligne garde aussi,
 dans son navigateur, le programme qui ouvre le site sans réseau (`/sw.js`). S'il se révélait
 mauvais, `deploy/offline.sh stop` le retire en une commande, sans construction ni déploiement :

@@ -168,3 +168,34 @@ ${WWW_SITE} {
 	redir ${BARE_URL}{uri} 308
 }
 #/public
+
+#old
+# Public mode, when the site has moved (OLD_HOSTS; site.py drops the block without one): each
+# address it had, and its www, answers a permanent redirect to the same path and query here, as
+# www does. One file is not redirected: /sw.js, the program of the site without network, that
+# browsers keep by address. A browser refuses a program that comes by a redirect (Service Workers,
+# « redirect mode is error ») and would keep the old one, which opens the old site for ever: it is
+# answered by the stopping version (web/sw/off.js, every release's /sw-off.js), which takes itself
+# away. Asked again each time, as here.
+${OLD_SITES} {
+	header {
+		-Server
+		Strict-Transport-Security "max-age=31536000"
+	}
+	handle /sw.js {
+		root * ${PREVIEW_ROOT}
+		rewrite * /sw-off.js
+		header Cache-Control "no-cache"
+		header X-Content-Type-Options "nosniff"
+		header Content-Security-Policy "${CSP}"
+		file_server
+	}
+	handle {
+		redir * ${BARE_URL}{uri} 308
+	}
+	handle_errors {
+		header -Server
+		respond "" {err.status_code}
+	}
+}
+#/old

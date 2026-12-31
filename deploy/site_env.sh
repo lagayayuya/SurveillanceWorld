@@ -1,5 +1,8 @@
 #!/usr/bin/env bash
-# The API's site settings, for deploy/deploy.sh: the identity the site shows when one is
+# The API's site settings, for deploy/deploy.sh: the site's address (ALLOWED_ORIGIN, from
+# PREVIEW_HOST: the only one writes are accepted from, the one OpenStreetMap sends people back
+# to, and the one an access key belongs to; it replaces the one bootstrap.sh wrote in
+# /etc/preview-api.env, read before), the identity the site shows when one is
 # given, and whether the site holds the index (SITE_INDEX: `on`, or `off` for anything else
 # or nothing, the public value; the API installs the register's routes only when on, as the
 # deploy builds and ships the register only then). Never prints a value. Whether
@@ -23,6 +26,11 @@ check() {
   if [ -n "${CONTRIBUTIONS_OPEN+set}" ]; then
     echo "note: CONTRIBUTIONS_OPEN is ignored; contributions open and close in /revue" >&2
   fi
+  # Written as is, between https:// and the end of the line: a bare host name, nothing else.
+  if ! [[ "${PREVIEW_HOST:?set PREVIEW_HOST}" =~ ^[a-z0-9-]+(\.[a-z0-9-]+)+$ ]]; then
+    echo "refused: PREVIEW_HOST is a bare host name (no scheme, no path)" >&2
+    exit 1
+  fi
   # Free text on one line: no control character (a newline would start another setting).
   if [[ "$PUBLISHER_IDENTITY" =~ [[:cntrl:]] ]]; then
     echo "refused: PUBLISHER_IDENTITY holds a control character (one line, no tab)" >&2
@@ -44,6 +52,7 @@ quoted() {
 }
 
 lines() { # printf is a builtin: the values never reach a command line
+  printf 'ALLOWED_ORIGIN=https://%s\n' "$PREVIEW_HOST"
   printf 'PUBLISHER_IDENTITY=%s\n' "$(quoted "$PUBLISHER_IDENTITY")"
   printf 'SITE_INDEX=%s\n' "$SITE_INDEX"
 }

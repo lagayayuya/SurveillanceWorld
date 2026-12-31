@@ -169,6 +169,7 @@ def serve(tmp_path, mode, name="127.0.0.1"):
     (web / "assets").mkdir()
     (web / "assets" / "main-0123abcd.js").write_text("export {};")
     (web / "sw.js").write_text('const VERSION = "0123456789ab";\n')
+    shutil.copy(ROOT / "web" / "sw" / "off.js", web / "sw-off.js")  # as every build has it
     # bcrypt's lowest cost: each request checks the password, and the default cost (14)
     # took over the 5 s of a request on a loaded machine (a test failed one run in six).
     hashed = subprocess.run(
@@ -182,6 +183,7 @@ def serve(tmp_path, mode, name="127.0.0.1"):
     env = {**ENV, "PREVIEW_HOST": f"http://{name}:{port}", "PREVIEW_ROOT": str(web),
            "PREVIEW_ACCOUNTS": f"tester {hashed};reviewer {hashed}",
            "SITE_MODE": mode, "REVIEW_ACCOUNTS": f"reviewer {hashed}",
+           "OLD_HOSTS": f"http://was.test:{port}",
            "API_PORT": str(echo.server_address[1])}  # fmt: skip
     (tmp_path / "sites.d").mkdir()
     (tmp_path / "sites.d" / "preview.caddy").write_text(site.render(env))
@@ -427,6 +429,92 @@ def test_the_www_check_sees_a_temporary_redirect_another_target_or_no_answer():
     assert site.www_problems(base, down) == [
         "www: https://www.example.org unreachable: <urlopen error certificate verify failed>"
     ]
+
+
+@needs_caddy
+def test_an_old_address_sends_every_page_to_the_new_one_but_the_program_a_browser_keeps(
+    named_server,
+):
+    """OLD_HOSTS, the bare name and its www: 308 to the same path and query here, whatever the
+    method. /sw.js alone is answered there, by the stopping version: a browser refuses a program
+    behind a redirect, and the one it has would open the old site for ever."""
+    port = urlsplit(named_server).port
+    fetch = local(port)
+    off = (ROOT / "web" / "sw" / "off.js").read_bytes()
+    for name in (f"http://was.test:{port}", f"http://www.was.test:{port}"):
+        for path in ("/?cam=n1", "/?insee=69266", "/?projet", "/a%20b?x=%C3%A9", "/sw.js.map",
+                     "/tiles/meta.json", "/sw-off.js"):  # fmt: skip
+            status, headers, body = fetch(name + path)
+            assert (status, headers["Location"], body) == (308, named_server + path, b""), path
+            assert "Server" not in headers
+        assert fetch(name + "/api/contributions", "POST")[0] == 308
+        status, headers, body = fetch(name + "/sw.js")
+        assert status == 200 and body == off and "Location" not in headers
+        assert "javascript" in headers["Content-Type"] and "Server" not in headers
+        assert headers["Cache-Control"] == "no-cache"
+    assert site.old_problems(named_server, f"http://was.test:{port}", fetch) == []
+    on_site = lambda host, family: ["192.0.2.7"] if family == socket.AF_INET else []  # noqa: E731
+    seen = []
+
+    def resolve(host, family):
+        seen.append(host)
+        return on_site(host, family)
+
+    assert site.check(named_server, mode="public", site_ip="192.0.2.7", resolve=resolve,
+                      fetch=fetch, old=[f"http://was.test:{port}"]) == []  # fmt: skip
+    assert {"was.test", "www.was.test"} <= set(seen)  # their records asked too
+
+
+def test_the_check_sees_an_old_address_that_redirects_its_program_or_serves_another():
+    base, was = "https://example.org", "was.example"
+    off = (ROOT / "web" / "sw" / "off.js").read_bytes()
+    good = {"Content-Type": "text/javascript; charset=utf-8", "Cache-Control": "no-cache"}
+
+    def answer(program):
+        def fetch(url, method="GET"):
+            if url.endswith("/sw.js"):
+                return program
+            return 308, {"Location": base + site.WWW_PROBE}, b""
+
+        return fetch
+
+    assert site.old_problems(base, was, answer((200, good, off))) == []
+    names = ("was.example", "www.was.example")
+    for program in ((308, {"Location": base + "/sw.js"}, b""), (404, good, b""),
+                    (200, good, b'const VERSION = "0123456789ab";')):  # fmt: skip
+        assert site.old_problems(base, was, answer(program)) == [
+            f"old address {n}: /sw.js is not the stopping version (status {program[0]})"
+            for n in names]  # fmt: skip
+    kept = answer((200, {**good, "Cache-Control": "max-age=86400"}, off))
+    assert site.old_problems(base, was, kept) == [
+        f"old address {n}: /sw.js Cache-Control 'max-age=86400'" for n in names]  # fmt: skip
+    text = answer((200, {**good, "Content-Type": "text/html"}, off))
+    assert site.old_problems(base, was, text) == [
+        f"old address {n}: /sw.js is 'text/html', not a program" for n in names]  # fmt: skip
+    elsewhere = lambda url, method="GET": (302, {"Location": "https://else.example/"}, b"")  # noqa: E731
+    assert len(site.old_problems(base, was, elsewhere)) == 4
+
+
+@pytest.mark.parametrize(("old", "sites"), [
+    ("was.example", "was.example, www.was.example {"),
+    ("was.example, before.example", "was.example, www.was.example, before.example, www.before."),
+    ("was.example\twas.example", "was.example, www.was.example {"),
+])  # fmt: skip
+def test_the_old_addresses_are_a_site_of_the_public_file_alone(old, sites):
+    out = site.render({**PUBLIC, "OLD_HOSTS": old})
+    assert sites in out and "#" not in out and "${" not in out
+    assert out.startswith(site.render(PUBLIC).rstrip("\n"))  # the rest is what it was
+    for without in ("", " , "):
+        assert site.render({**PUBLIC, "OLD_HOSTS": without}) == site.render(PUBLIC)
+    preview = {**PUBLIC, "SITE_MODE": "preview", "PREVIEW_ACCOUNTS": f"joe {HASH}"}
+    assert "was.example" not in site.render({**preview, "OLD_HOSTS": old})
+
+
+@pytest.mark.parametrize("old", ["example.org", "www.example.org", "https://was.example",
+                                 "was.example/path", "was.example {", "localhost"])  # fmt: skip
+def test_an_old_address_that_is_the_site_s_own_or_no_name_is_refused(old):
+    with pytest.raises(SystemExit, match="OLD_HOSTS"):
+        site.render({**PUBLIC, "OLD_HOSTS": old})
 
 
 @needs_caddy
@@ -1155,33 +1243,38 @@ def site_env(*argv, env: dict, path: str | None = None) -> subprocess.CompletedP
 @pytest.mark.parametrize(("changes", "message"), [
     ({"PUBLISHER_IDENTITY": "Name\nCONTRIBUTIONS_OPEN=yes"}, "PUBLISHER_IDENTITY holds a control"),
     ({"PUBLISHER_IDENTITY": "x" * 201}, "PUBLISHER_IDENTITY is longer than 200"),
+    ({"PREVIEW_HOST": "https://example.org"}, "PREVIEW_HOST is a bare host name"),
+    ({"PREVIEW_HOST": "example.org\nSESSION_COOKIE=local"}, "PREVIEW_HOST is a bare host name"),
 ])  # fmt: skip
 def test_the_site_settings_are_refused_when_unsafe(changes, message):
     """A newline would write a second setting; deploy.sh stops on them before anything is
     built (a dry run)."""
-    r = site_env("check", env=changes)
+    r = site_env("check", env={"PREVIEW_HOST": "example.org", **changes})
     assert r.returncode == 1 and message in r.stderr, r.stderr
     d = dry_deploy(deploy_env(**changes))
     assert d.returncode != 0 and message in d.stderr, d.stderr
 
 
 def test_the_site_env_is_written_600_quoted_for_systemd_and_never_shown(tmp_path, fake_ssh):
-    """Default: no identity, no index. A free-text identity is written in double quotes with
+    """The site's address, which the API takes writes from (ALLOWED_ORIGIN: this file is read
+    after /etc/preview-api.env, whose own it replaces: test_bootstrap_s_unit… holds the order).
+    Default: no identity, no index. A free-text identity is written in double quotes with
     systemd's escapes (systemd.exec(5), EnvironmentFile=), read back as given (checked by
     systemd itself in the bootstrap rehearsal). Contributions open or closed are no longer
     written (lot 2: the database's); CONTRIBUTIONS_OPEN, still set, is said ignored."""
     path, argv = fake_ssh
     dest = tmp_path / "site.env"
-    env = {"DEPLOY_TARGET": "deploy@vps.invalid"}
+    env = {"DEPLOY_TARGET": "deploy@vps.invalid", "PREVIEW_HOST": "example.org"}
+    origin = "ALLOWED_ORIGIN=https://example.org\n"
     r = site_env("write", str(dest), env=env, path=path)
     assert (r.returncode, r.stdout) == (0, "site.env written (values not shown)\n"), r.stderr
-    assert dest.read_text() == 'PUBLISHER_IDENTITY=""\nSITE_INDEX=off\n' and r.stderr == ""
+    assert dest.read_text() == origin + 'PUBLISHER_IDENTITY=""\nSITE_INDEX=off\n' and not r.stderr
     assert stat.S_IMODE(dest.stat().st_mode) == 0o600
     env |= {"CONTRIBUTIONS_OPEN": "no", "PUBLISHER_IDENTITY": IDENTITY, "SITE_INDEX": "on"}
     r = site_env("write", str(dest), env=env, path=path)
     assert r.returncode == 0, r.stderr
     assert "CONTRIBUTIONS_OPEN is ignored" in r.stderr
-    assert dest.read_text() == (
+    assert dest.read_text() == origin + (
         """PUBLISHER_IDENTITY="Jeanne d'Exemple \\"J.\\" \\$HOME \\`id\\` \\\\ 12 rue de l'Essai,"""
         ' 75000 Ville"\nSITE_INDEX=on\n'
     )
@@ -1190,7 +1283,7 @@ def test_the_site_env_is_written_600_quoted_for_systemd_and_never_shown(tmp_path
     assert r.returncode == 0 and dest.read_text().endswith("\nSITE_INDEX=off\n"), r.stderr
     assert IDENTITY not in argv.read_text() and "Jeanne" not in r.stdout + r.stderr
     # What a POSIX shell's double quotes give back is the identity, unchanged.
-    value = dest.read_text().splitlines()[0].removeprefix("PUBLISHER_IDENTITY=")
+    value = dest.read_text().splitlines()[1].removeprefix("PUBLISHER_IDENTITY=")
     back = subprocess.run(["bash", "-c", f"printf %s {value}"], capture_output=True, text=True)
     assert back.stdout == IDENTITY
 
@@ -1214,7 +1307,7 @@ def test_deploy_writes_the_site_env_before_the_api_restarts():
     assert 'deploy/site_env.sh write "$API/site.env"' in text
     example = (ROOT / "deploy" / "deploy.env.example").read_text()
     for name in ("SITE_MODE=preview", "SITE_IP=\n", "REVIEW_ACCOUNTS=''",
-                 "PUBLISHER_IDENTITY=\n", "SITE_INDEX=off\n"):  # fmt: skip
+                 "PUBLISHER_IDENTITY=\n", "SITE_INDEX=off\n", "OLD_HOSTS=\n"):  # fmt: skip
         assert f"\n{name}" in example, name
     assert "\nCONTRIBUTIONS_OPEN=" not in example
 

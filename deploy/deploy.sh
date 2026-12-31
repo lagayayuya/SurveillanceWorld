@@ -8,7 +8,8 @@
 #      of the contributions the build applied (db/settle.sh), the test accounts' flags
 #      (TEST_AUTHORS, db/test_authors.sh), the API's OpenStreetMap settings
 #      (deploy/osm_env.sh: <DEPLOY_PATH>/api/osm.env, 600) and its site settings
-#      (deploy/site_env.sh: <DEPLOY_PATH>/api/site.env, 600: the identity shown if given;
+#      (deploy/site_env.sh: <DEPLOY_PATH>/api/site.env, 600: the site's address, the identity
+#      shown if given;
 #      contributions and sign-ups open or not are the database's, set in /revue), the
 #      journal's lines older than 12 months deleted and the counters' days older than 13
 #      months folded into monthly totals (db/retention.sql), the API restarted
@@ -19,8 +20,8 @@
 #   3. the Caddy site file, Caddy reloaded;
 #   4. what answers without the password (preview: nothing but a generic 401, /api
 #      included; public: the site open with its headers, /revue behind its password,
-#      www.<host> redirected for good to the host, both names on SITE_IP alone, no AAAA
-#      record), and the build id of the served tiles against the database's.
+#      www.<host> redirected for good to the host, and every address the site had before
+#      (OLD_HOSTS) with its www, all on SITE_IP alone, no AAAA record), and the build id of the served tiles against the database's.
 # The one-time root setup is deploy/bootstrap.sh, run by the author. Nothing about the
 # server is stored here. Back to the release before, tables included: deploy/rollback.sh.
 # The index (the register, its drones and its graph) only with SITE_INDEX=on: then the
