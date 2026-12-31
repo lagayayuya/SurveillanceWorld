@@ -69,8 +69,8 @@ import { waitingWithAdd, whyAddRefused } from "./refus.ts";
 /** « déjà sur la carte ? » shows the cameras this close, metres (rules/participation.yaml
  * add.near_m; wider than what counts as a double, the build's 5 m). */
 export const NEAR_M = 15;
-/** Close enough to put a camera (rules/participation.yaml add.min_zoom). */
-const PUT_FROM = 17;
+/** Close enough to put a camera to the metre (rules/participation.yaml add.min_zoom). */
+const FINE_FROM = 17;
 const SVG = "http://www.w3.org/2000/svg";
 /** The add's answer awaited before the camera's sheet opens (ms): the sheet asks the API. */
 const ADDED_WAIT_MS = 3000;
@@ -244,7 +244,7 @@ class AddView extends View<Props, object> {
       ...infos,
       t: {
         title: t("go.ajouter.place.title"),
-        hint: t("go.ajouter.place.hint"),
+        hint: t(a.rough ? "go.modifier.map.zoom" : "go.ajouter.place.hint"),
         nearLabel: t("go.ajouter.near.label"),
         nearTitle: t("go.ajouter.near.title"),
         cancel: t("go.ajouter.near.cancel"),
@@ -554,6 +554,8 @@ export class Add {
 
   // --- the place ------------------------------------------------------------------------
 
+  /** The map is too far out to put it to the metre: said in the hint's place, it is put all the same. */
+  rough = false;
   /** The place in words, where the browser cannot draw the map (../nomap.ts). */
   here: string | null = null;
 
@@ -578,10 +580,14 @@ export class Add {
   private mapHost(done: () => void) {
     const ctx = this.ctx;
     return {
+      fineFrom: ctx.meta.participation.add?.min_zoom ?? FINE_FROM,
       ...(this.step === "place"
         ? {
-            putFrom: ctx.meta.participation.add?.min_zoom ?? PUT_FROM,
-            stays: ctx.arrival === "closed",
+            fresh: true,
+            rough: (on: boolean) => {
+              this.rough = on;
+              if (this.alive) this.view?.update();
+            },
           }
         : {}),
       map: ctx.map,
@@ -697,20 +703,19 @@ export class Add {
   private watchWindow(at: [number, number]): void {
     const panel = this.root.closest<HTMLElement>("[data-go='shell.panel']");
     if (!panel) return;
-    const zoom = this.ctx.map.getZoom();
     this.sizes?.disconnect();
     // At the next frame: Safari's « ResizeObserver loop », and the first call once it is drawn.
-    this.sizes = new ResizeObserver(() => requestAnimationFrame(() => this.clearWindow(at, zoom)));
+    this.sizes = new ResizeObserver(() => requestAnimationFrame(() => this.clearWindow(at)));
     this.sizes.observe(panel);
   }
 
   /** On a phone, the point and the cameras listed out from under the window and in the strip of
-   * map it leaves (clear.ts). `zoom`: the map's before this moved it. */
-  private clearWindow(at: [number, number], zoom: number): void {
+   * map it leaves (clear.ts), without a zoom. */
+  private clearWindow(at: [number, number]): void {
     if (!this.alive || this.step !== "near") return;
     const map = this.ctx.map;
     if (map.isMoving()) {
-      map.once("moveend", () => this.clearWindow(at, zoom));
+      map.once("moveend", () => this.clearWindow(at));
       return;
     }
     const box = map.getContainer().getBoundingClientRect();
@@ -726,15 +731,12 @@ export class Add {
         right: box.width - 8,
         bottom: panel.getBoundingClientRect().top - box.top - 8,
       },
-      // A level out at most, never to where the cameras are no longer drawn.
-      Math.min(1, zoom - DETAIL_MIN) - (zoom - map.getZoom()),
     );
-    if (to.scale === 1 && to.x === p.x && to.y === p.y) return;
+    if (to.x === p.x && to.y === p.y) return;
     // Where the map's centre is on the screen, its own padding counted.
     const centre = map.project(map.getCenter());
     map.easeTo({
       center: at,
-      zoom: map.getZoom() + Math.log2(to.scale),
       offset: [to.x - centre.x, to.y - centre.y],
       duration: lessMotion() ? 0 : 250,
     });

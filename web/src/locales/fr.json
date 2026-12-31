@@ -6172,6 +6172,7 @@
   "go.modifier.map.cancel": "annuler",
   "go.modifier.map.moved": "{street} · à {m} m",
   "go.modifier.map.target": "Cible, à déplacer avec les flèches.",
+  "go.modifier.map.zoom": "zoomez pour la poser au mètre près",
   "go.modifier.map.closer": "Visez plus loin de la caméra.",
   "go.modifier.map.too_far": "Trop loin : {max} m au plus. Est-ce bien la même caméra ?",
   "go.modifier.map.field.outside": "Hors de la zone de la carte : aucun champ ici.",

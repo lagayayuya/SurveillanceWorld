@@ -431,6 +431,7 @@ function openOnMap(s: Session, info: MapLine): void {
       est: () => ctx.estimate(),
       half: () => ctx.host.sheet("half"),
       moveMax: ctx.meta.participation.move_max_m,
+      fineFrom: ctx.meta.participation.add?.min_zoom ?? 17,
       moved: movedText,
       done: () => {
         if (session !== s) return;

@@ -70,7 +70,11 @@ the answers about the camera it creates naming it by its id.
   and the direction are answered on the map (`carte.ts`, hooks `modifier.map-*`): the sheet stays
   (a phone's at half), « valider » / « annuler »; the map lies flat. The
   direction's target follows the pointer (a phone: it stands at the map's free centre and the map
-  slides under it, the arrows move it), its field drawn live (`field.ts`). The position has no
+  slides under it, the arrows move it), its field drawn live (`field.ts`), its bearing's tag on the
+  side away from the camera, never over it (`room.ts tagSpot`). The view stays as it is: « déplacer »
+  only brings the camera to the middle, aiming zooms by no more than the target needs to stand
+  `min_target_px` from the camera, and under `add.min_zoom` a camera is put all the same, « zoomez
+  pour la poser au mètre près » in the hint's place. The position has no
   pin: the camera itself is taken up (`lifted.ts`, hooks `modifier.pin`, `modifier.lift`). Its
   sticker floats over a point on the ground, by its shadow and in its four corners; where it
   stands today its grey shape stays in a dashed circle, joined by a dashed line that carries the
@@ -82,9 +86,13 @@ the answers about the camera it creates naming it by its id.
   zooms around it), a tap brings the point tapped there; the arrows step it (8 px, 40 with Shift),
   « Entrée » validates. The point on the ground is the point drawn, the one the field starts from
   and the one sent. Its field goes with it, whole: the very one its sheet showed (three levels,
-  streets), its direction known or not, carried from the point on the ground, then the one computed
-  for the place as it goes and once it rests, its streets worked out on the page
-  (`go/filmedstreets.ts`); paled only where no answer comes (offline, too far). One drawing from the
+  streets), its direction known or not, carried from the point on the ground, then the one worked
+  out on the device as it goes (`viewshed.ts`: the reaches of `optics.json`, written from
+  `rules/optics.yaml` by `lacarte-jeu fields-json`, and the buildings of the basemap's tiles,
+  `buildings.ts`), which the server's replaces once it rests, for a signed-in account; a visitor and
+  a phone without network keep the device's. Its streets are worked out on the page
+  (`go/filmedstreets.ts`); it is paled only where neither can be had. The device's leaves out neither
+  roofs on posts nor car ports, which the tiles do not tell from houses. One drawing from the
   line to the draft at rest (`takeField`): it never goes out, and each new answer is loaded out of
   sight, then seen all at once (`field.ts`, two sheets by turns), so that no frame has it away from
   the camera's point; once sent, its streets stay until the map has its own. The old sticker and the

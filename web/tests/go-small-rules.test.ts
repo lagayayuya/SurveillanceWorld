@@ -50,7 +50,7 @@ test("an add left by the version before (near: true) is read with its question t
   assert.equal(keptAdd("ana")?.near, undefined);
 });
 
-test("the point and the cameras listed stand in the strip the window leaves", async () => {
+test("the point and the cameras listed stand in the strip the window leaves, never a zoom", async () => {
   const { inStrip } = await import("../src/go/ajouter/clear.ts");
   const free = { left: 8, top: 70, right: 312, bottom: 300 };
   const near = [
@@ -58,24 +58,50 @@ test("the point and the cameras listed stand in the strip the window leaves", as
     { x: -30, y: 45 },
     { x: 0, y: -50 },
   ];
-  const inside = (p: { x: number; y: number; scale: number }, c: { x: number; y: number }) => {
-    const x = p.x + c.x * p.scale;
-    const y = p.y + c.y * p.scale;
-    return x - 26 >= free.left && x + 26 <= free.right && y - 26 >= free.top && y + 26 <= free.bottom;
-  };
-  // Under the window: brought up, nothing zoomed.
-  const up = inStrip({ x: 160, y: 420 }, near, free, 1);
-  assert.equal(up.scale, 1);
+  type Point = { x: number; y: number };
+  const inside = (p: Point, c: Point) =>
+    p.x + c.x - 26 >= free.left &&
+    p.x + c.x + 26 <= free.right &&
+    p.y + c.y - 26 >= free.top &&
+    p.y + c.y + 26 <= free.bottom;
+  // Under the window: brought up.
+  const up = inStrip({ x: 160, y: 420 }, near, free);
   assert.ok(near.every((c) => inside(up, c)) && inside(up, { x: 0, y: 0 }));
   // Already there: not moved.
-  assert.deepEqual(inStrip({ x: 160, y: 200 }, near, free, 1), { x: 160, y: 200, scale: 1 });
-  // Too far apart for the strip: zoomed out, all of them still.
-  const wide = [...near, { x: 0, y: 130 }, { x: 0, y: -130 }];
-  const out = inStrip({ x: 160, y: 420 }, wide, free, 1);
-  assert.ok(out.scale < 1 && out.scale >= 0.5);
-  assert.ok(wide.every((c) => inside(out, c)));
-  // Still too far: the point and the nearest first.
+  assert.deepEqual(inStrip({ x: 160, y: 200 }, near, free), { x: 160, y: 200 });
+  // Too far apart for the strip: the point and the nearest first.
   const far = [{ x: 30, y: 30 }, { x: 0, y: 700 }];
-  const kept = inStrip({ x: 160, y: 420 }, far, free, 1);
+  const kept = inStrip({ x: 160, y: 420 }, far, free);
   assert.ok(inside(kept, far[0]) && inside(kept, { x: 0, y: 0 }) && !inside(kept, far[1]));
+});
+
+test("the bearing's tag: on the side away from the camera, never on it, whole on the map", async () => {
+  const { tagSpot } = await import("../src/go/modifier/room.ts");
+  const free = { left: 4, top: 60, right: 386, bottom: 560 };
+  const size = { w: 150, h: 24 };
+  const target = { x: 195, y: 310 };
+  // Turned all around the camera, near (50 px) and far.
+  for (const r of [50, 90, 180])
+    for (let deg = 0; deg < 360; deg += 5) {
+      const camera = {
+        x: target.x + r * Math.cos((deg * Math.PI) / 180),
+        y: target.y + r * Math.sin((deg * Math.PI) / 180),
+      };
+      const s = tagSpot(target, camera, size, free);
+      const box = { left: s.x, right: s.x + size.w, top: s.y, bottom: s.y + size.h };
+      assert.ok(
+        box.left >= free.left && box.right <= free.right && box.top >= free.top && box.bottom <= free.bottom,
+        `${r} px, ${deg}°: whole`,
+      );
+      const off = Math.hypot(
+        Math.max(box.left - camera.x, 0, camera.x - box.right),
+        Math.max(box.top - camera.y, 0, camera.y - box.bottom),
+      );
+      assert.ok(off >= 31, `${r} px, ${deg}°: ${off.toFixed(0)} px from the camera`);
+      if (Math.abs(camera.x - target.x) > 25)
+        assert.ok(s.side !== (camera.x > target.x ? "right" : "left"), `${r} px, ${deg}°: ${s.side}`);
+    }
+  // No room beside it: over or under.
+  const edge = tagSpot({ x: 370, y: 310 }, { x: 250, y: 300 }, size, free);
+  assert.ok(edge.side === "under" && edge.x + size.w <= free.right);
 });

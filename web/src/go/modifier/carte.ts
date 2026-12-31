@@ -38,14 +38,12 @@ import type { Draft } from "./draft.ts";
 import { type Problem, SAME_M, takeField } from "./field.ts";
 import { cameraMark, el, Lifted, lessMotion, svgEl } from "./lifted.ts";
 import { keepInView } from "./ligne.ts";
-import { clearOf, drift, into, type Reach, roomFor } from "./room.ts";
+import { clearOf, drift, into, type Reach, roomFor, tagSpot } from "./room.ts";
 import { Steps } from "./steps.ts";
 import { drawsIt } from "./waiting.ts";
 import "./carte.css";
 import template from "./carte.html?raw";
 
-// The old editor's (participate/modify.ts), kept as they are.
-const MAP_ZOOM = 19;
 /** The one movement of the map a line opens with, or gives way with (ms). */
 const GLIDE_MS = 300;
 const DEBOUNCE_MS = 150;
@@ -65,8 +63,6 @@ const ARROWS: Record<string, [number, number]> = {
 };
 /** What a hand put back where it was is off by, at most (m). */
 const HAIR_M = 0.05;
-/** The room the bearing's tag needs on the target's right (px). */
-const TAG_ROOM = 170;
 /** The room the camera held takes over its point on the ground, and under it (px); the least
  * kept under the point where the map's free part is too low for both (a phone lying down). */
 const LIFT = { over: 112, under: 14, side: 45 };
@@ -97,12 +93,14 @@ export type MapHost = {
   moveMax: number;
   /** « rue … · à 6 m »: a move in the sheet's words. */
   moved(at: [number, number], m: number): string;
-  /** A new camera, put where the map is: at this zoom or closer the map does not move for it by a
-   * pixel, the camera comes to the middle of what is left free (rules/participation.yaml
-   * add.min_zoom). */
-  putFrom?: number;
-  /** Back from under what ✕ has just closed: nor does it from farther. */
-  stays?: boolean;
+  /** A new camera, put where the map is: the map does not move for it by a pixel, the camera comes to
+   * the middle of what is left free. */
+  fresh?: boolean;
+  /** Farther than this zoom, a camera is put all the same, to within more than the metre: said
+   * (rules/participation.yaml add.min_zoom). */
+  fineFrom: number;
+  /** Whether it is, for a screen that says it in its own words' place (else the line says it). */
+  rough?(on: boolean): void;
 };
 
 /** The point `m` metres from `from` towards `deg` (degrees from north). */
@@ -653,6 +651,7 @@ export class MapMode {
   private lift: Lifted | null = null;
   /** With a mouse, where the camera is put (a phone's is the map's free centre). */
   private spot: [number, number] | null = null;
+  private wasRough: boolean | null = null;
   /** The point last drawn. */
   private last: [number, number] | null = null;
   /** The server's answer for where the camera rests (null: moving, or not in yet). */
@@ -668,9 +667,9 @@ export class MapMode {
     const map = this.map;
     const d = this.host.draft;
     const m = d.changes.move;
-    const { putFrom, stays } = this.host;
-    // A new camera comes to the middle of the map as it is; else the map goes to where it stands.
-    const fresh = putFrom !== undefined;
+    // A new camera comes to the middle of the map as it is; else the map brings the one that stands
+    // there to its middle. Neither zooms.
+    const { fresh } = this.host;
     const at: [number, number] = fresh
       ? (this.meant ?? this.centre())
       : m
@@ -683,9 +682,8 @@ export class MapMode {
       d.kindNow(),
     );
     this.lift = lift;
-    const near = fresh && !this.meant && (stays || map.getZoom() >= putFrom);
     const come = () => {
-      if (!near) this.glide({ center: at, zoom: Math.max(map.getZoom(), MAP_ZOOM) });
+      if (!fresh || this.meant) this.glide({ center: at });
     };
     if (this.centred) {
       this.undo.push(slideMode(map));
@@ -841,6 +839,12 @@ export class MapMode {
     const at = this.ground();
     this.lift?.draw(at);
     this.field.follow(at);
+    const rough = this.rough();
+    if (rough !== this.wasRough) {
+      this.wasRough = rough;
+      this.host.rough?.(rough);
+      this.placeStatus();
+    }
     if (this.last && this.last[0] === at[0] && this.last[1] === at[1]) return;
     this.last = at;
     this.placed = null;
@@ -862,13 +866,21 @@ export class MapMode {
     this.tell();
   }
 
-  /** « valider » waits only for a move too far, or out of the region. */
+  /** « valider » waits only for a move too far, or out of the region; from afar the camera is put all
+   * the same. */
   private placeSaid(): void {
     this.said = this.far()
       ? t("go.modifier.map.too_far", { max: this.host.moveMax })
       : this.problem
         ? t(`go.modifier.map.field.${this.problem}`)
-        : "";
+        : this.rough() && !this.host.rough
+          ? t("go.modifier.map.zoom")
+          : "";
+  }
+
+  /** From afar, a finger or a mouse is metres off; nothing of it where no map is drawn. */
+  private rough(): boolean {
+    return !blind() && this.map.getZoom() < this.host.fineFrom - 0.01;
   }
 
   private placeStatus(): void {
@@ -928,10 +940,7 @@ export class MapMode {
     const c = d.changes.direction;
     const deg = typeof c === "number" ? c : d.adding ? -1 : Number(d.cam.props.d ?? -1);
     const ahead = deg >= 0 ? along(this.origin(), deg, TARGET_M) : null;
-    this.glide({
-      center: centred ? (ahead ?? this.origin()) : this.origin(),
-      zoom: Math.max(map.getZoom(), MAP_ZOOM),
-    });
+    this.lookAt(ahead);
     this.aim.known = ahead;
     if (centred) this.aim.at = this.centre();
     else if (ahead) {
@@ -942,6 +951,39 @@ export class MapMode {
     this.drawAim();
     this.aimChanged();
     target.focus({ preventScroll: true });
+  }
+
+  /** The camera and its target (none known: the camera alone) where both are seen. No zoom but the
+   * little the target needs to stand direction.min_target_px from the camera; a phone's target is
+   * the map's middle, a wide screen's map moves only for what is out of sight. */
+  private lookAt(ahead: [number, number] | null): void {
+    const { map } = this;
+    const from = this.origin();
+    const px = (to: [number, number]) => {
+      const [a, b] = [map.project(from), map.project(to)];
+      return Math.hypot(a.x - b.x, a.y - b.y);
+    };
+    // A hair more: at the very distance, a pixel rounded would say « too close ».
+    const least = (this.host.draft.q.min_target_px ?? 48) * 1.02;
+    const closer = ahead ? Math.max(0, Math.log2(least / px(ahead))) : 0;
+    const zoom = closer ? { zoom: map.getZoom() + closer } : {};
+    if (this.centred) {
+      this.glide({ center: ahead ?? from, ...zoom });
+      return;
+    }
+    const { clientWidth, clientHeight } = map.getContainer();
+    const pad = this.free();
+    const seen = [from, ...(ahead ? [ahead] : [])].every((at) => {
+      const { x, y } = map.project(at);
+      const { side, over, under } = AIMED;
+      return (
+        x > pad.left + side &&
+        x < clientWidth - pad.right - side &&
+        y > pad.top + over &&
+        y < clientHeight - pad.bottom - under
+      );
+    });
+    if (closer || !seen) this.glide({ center: from, ...zoom });
   }
 
   /** A mouse: the target follows it until a click poses it; a finger: a tap poses it; a drag
@@ -1037,14 +1079,6 @@ export class MapMode {
     const at = a.at ?? this.centre();
     const p = placeOnMap(this.map, this.target, at, "translate(-50%, -50%)");
     this.target.dataset.posed = String(a.at !== null);
-    const left = p.x > mapWidth(this.map) - TAG_ROOM;
-    this.tag.dataset.side = left ? "left" : "right";
-    placeOnMap(
-      this.map,
-      this.tag,
-      at,
-      left ? "translate(-100%, -50%) translateX(-22px)" : "translate(22px, -50%)",
-    );
     if (a.at) {
       const o = this.map.project(this.origin());
       this.ray.setAttribute("x1", String(o.x));
@@ -1053,6 +1087,28 @@ export class MapMode {
       this.ray.setAttribute("y2", String(p.y));
       this.ray.style.display = "";
     } else this.ray.style.display = "none";
+    this.placeTag();
+  }
+
+  /** The bearing beside the target, on the side away from the camera (room.ts tagSpot). */
+  private placeTag(): void {
+    const at = this.aim?.at;
+    if (!at || !this.tag || this.tag.hidden) return;
+    const { map, tag } = this;
+    const pad = this.free();
+    const spot = tagSpot(
+      map.project(at),
+      map.project(this.origin()),
+      { w: tag.offsetWidth, h: tag.offsetHeight },
+      {
+        left: pad.left + 4,
+        right: mapWidth(map) - pad.right - 4,
+        top: pad.top,
+        bottom: map.getContainer().clientHeight - pad.bottom,
+      },
+    );
+    tag.dataset.side = spot.side;
+    tag.style.transform = `translate(${spot.x}px, ${spot.y}px)`;
   }
 
   /** The target moved: the status, the field aimed that way once it stops. */
@@ -1083,6 +1139,7 @@ export class MapMode {
     const text = deg === null ? "" : t("go.modifier.map.tag", { deg, dir: compassWord(deg) });
     this.tag.textContent = text;
     this.tag.hidden = deg === null;
+    this.placeTag();
     // Too close: « valider » waits; else what the last answer said (« valider » does not).
     const why = deg === null ? (a.at && this.touched ? "closer" : "") : (this.problem ?? "");
     this.said = !why
