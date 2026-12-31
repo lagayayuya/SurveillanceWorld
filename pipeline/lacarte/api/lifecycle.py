@@ -61,24 +61,11 @@ def receipt(kind: str, answer: str | None) -> str:
 
 
 def gate(conn, account_id: str, asked: str, camera_id: str) -> None:
-    """The tier's rights (game.allows) where the spec puts them, 403 with the reason: moving
-    a camera that is not the author's own add (tier_move_other); a name, after a published
-    change of the author's on the camera (game.changed: an add, a move or an information,
-    never a sighting; rename_needs_change) and with the right
-    (tier_rename); the explicit deletion request (tier_request_removal)."""
-    if asked == "move":
-        own = conn.execute(
-            "SELECT EXISTS (SELECT FROM contributions WHERE kind = 'add' AND camera_id = %s"
-            " AND author_id = %s)", (camera_id, account_id)).fetchone()[0]  # fmt: skip
-        if not own and not game.allows(conn, account_id, "move_other"):
-            refuse(403, "tier_move_other")
-    elif asked == "name":
-        if not game.changed(conn, camera_id, account_id):
-            refuse(403, "rename_needs_change")
-        if not game.allows(conn, account_id, "rename"):
-            refuse(403, "tier_rename")
-    elif asked == "remove" and not game.allows(conn, account_id, "request_removal"):
-        refuse(403, "tier_request_removal")
+    """The one thing an account may not do from its first day (2026-12-31): name a camera on
+    which it has no published change (game.changed: an add, a move or an information, never a
+    sighting), 403 rename_needs_change."""
+    if asked == "name" and not game.changed(conn, camera_id, account_id):
+        refuse(403, "rename_needs_change")
 
 
 def brake(conn, account_id: str, removal: bool = False) -> None:

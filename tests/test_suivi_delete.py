@@ -232,48 +232,26 @@ def test_an_undo_meanwhile_is_kept(client, cams, pg_dsn):
     assert ok(sheet(client, cams[0]))["lines"]["shape"]["value"] != "ptz"
 
 
-def test_the_points_wait_while_it_is_off_the_map(client, cams, pg_dsn):
-    """Points already counted stay; those that wait go on waiting, and count when they would
-    have once the camera is back."""
-    old, cam_old = seed(pg_dsn, "add", who="bob", xy=around(cams[1], 60, 0),
-                        day=TODAY - timedelta(days=30))  # fmt: skip
-    new, cam_new = seed(pg_dsn, "add", who="bob", xy=around(cams[1], 90, 0),
-                        day=TODAY - timedelta(days=2))  # fmt: skip
+def test_the_points_stay_while_it_is_off_the_map(client, cams, pg_dsn):
+    """A deletion judges the camera, not its author (DECISIONS 2026-12-27): what was earned of it
+    stays, the day of the send too, and is the same once it is back."""
+    for ago in (30, 0):
+        seed(pg_dsn, "add", who="bob", xy=around(cams[1], 60 + ago, 0),
+             day=TODAY - timedelta(days=ago))  # fmt: skip
     with psycopg.connect(pg_dsn, autocommit=True) as conn:
         conn.execute("UPDATE contributions SET points = 10")
-    later = TODAY + timedelta(days=30)
+        added = [r[0] for r in conn.execute("SELECT camera_id FROM contributions")]
 
-    def judged(day):
+    def earned():
         with psycopg.connect(pg_dsn) as conn:
-            return {e.uuid: (e.counted, e.waits, e.day) for e in score.earned(conn, day)}
+            return {e.uuid: (e.points, e.day) for e in score.earned(conn)}
 
-    was = judged(TODAY), judged(later)
-    assert was[0][old][0] and not was[0][new][0] and was[1][new][0]
-    done = ok(delete(client, cam_old, cam_new))
-    assert judged(TODAY)[old] == was[0][old]
-    assert judged(later)[new] == (False, "contest", None)
+    was = earned()
+    assert len(was) == 2
+    done = ok(delete(client, *added))
+    assert earned() == was
     ok(give_back(client, done))
-    assert (judged(TODAY), judged(later)) == was
-
-
-def test_the_points_counted_that_day_stay(client, cams, pg_dsn):
-    """Counted on the 7th day; deleted that same day, they stay (DECISIONS 2026-12-27)."""
-    seventh, cam = seed(pg_dsn, "add", who="bob", xy=around(cams[1], 60, 0),
-                        day=TODAY - timedelta(days=7))  # fmt: skip
-    sixth, other = seed(pg_dsn, "add", who="bob", xy=around(cams[1], 90, 0),
-                        day=TODAY - timedelta(days=6))  # fmt: skip
-    with psycopg.connect(pg_dsn, autocommit=True) as conn:
-        conn.execute("UPDATE contributions SET points = 10")
-
-    def counted(day):
-        with psycopg.connect(pg_dsn) as conn:
-            return {e.uuid for e in score.earned(conn, day) if e.counted}
-
-    assert counted(TODAY) == {seventh}
-    done = ok(delete(client, cam, other))
-    assert counted(TODAY) == counted(TODAY + timedelta(days=30)) == {seventh}
-    ok(give_back(client, done))
-    assert counted(TODAY + timedelta(days=1)) == {seventh, sixth}
+    assert earned() == was
 
 
 # --- put back, and yet not on the map ---------------------------------------------------------

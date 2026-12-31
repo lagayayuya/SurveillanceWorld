@@ -39,7 +39,7 @@ def mix(text: str) -> int:
 
 
 def adjective_index(camera_id: str, n: int = 0, count: int | None = None) -> int:
-    """The adjective of draw `n` (0: the default name; n: the n-th « un autre ») among
+    """The adjective of draw `n` (0: the default name) among
     `count` (the rules' adjectives): `count` consecutive draws never repeat one."""
     if n < 0:
         raise ValueError("n >= 0")
@@ -62,15 +62,16 @@ def capitalised(text: str) -> str:
 class CameraName:
     creature: str  # lower case, as in the rules
     adjective: str  # agreed with the creature's gender, lower case
-    text: str  # the display form: « Méduse Patiente »
+    text: str  # the display form: « Héron Patient »
 
 
 def camera_name(camera_id: str, kind: str, n: int = 0) -> CameraName:
-    """The name drawn for a camera (`n` > 0: the n-th « ↻ un autre »). An unknown kind
-    takes the unknown shape's creature."""
+    """The name drawn for a camera (`n` > 0: another adjective, the same creature). An unknown
+    kind takes the unknown shape's creatures."""
     r = rules.names()
     by_kind = r["creatures"]["by_kind"]
-    creature = by_kind.get(kind, by_kind["unknown"])
+    three = by_kind.get(kind, by_kind["unknown"])
+    creature = three[mix("creature:" + camera_id) % len(three)]
     forms = r["adjectives"]["values"][adjective_index(camera_id, n)]
     adjective = forms[0 if creature["gender"] == "m" else 1]
     return CameraName(creature["word"], adjective, capitalised(f"{creature['word']} {adjective}"))
@@ -122,6 +123,20 @@ def maybe_person(text: str) -> bool:
     return any(w in first for w in fold(normalised(text)).split(" ") if w)
 
 
+@cache
+def refused_words() -> tuple[frozenset[str], frozenset[str]]:
+    r = rules.names()["refused_words"]
+    return frozenset(map(fold, r["values"])), frozenset(map(fold, r["alone"]))
+
+
+def says_a_refused_word(text: str) -> bool:
+    """A whole word of the name, folded, among rules/names.yaml `refused_words`: between spaces,
+    hyphens and apostrophes; one of `alone` only when no hyphen ties it to another."""
+    anywhere, alone = refused_words()
+    words = [w for w in re.split("[ ']", fold(normalised(text))) if w]
+    return any(w in alone or any(part in anywhere for part in w.split("-")) for w in words)
+
+
 def person_operator(name: str) -> bool:
     """An operator that reads as a private person (rules/names.yaml operator_persons): a
     civility first, two words or more, all first names, or two people of one family (« X et
@@ -138,7 +153,7 @@ def person_operator(name: str) -> bool:
 def check_name(text: str) -> NameCheck:
     """A hand-written name (« 3 à 24 signes : ni lien, ni numéro, ni nom de personne »):
     the first failing check of link, number, characters (a sign outside the letters and
-    the others), too_short, too_long, characters (no letter at all)."""
+    the others), too_short, too_long, characters (no letter at all), word (an insult)."""
     v = rules.names()["validation"]
     name = normalised(text)
     letters = [_in_ranges(ord(ch), v["letters"]) for ch in name]
@@ -157,6 +172,8 @@ def check_name(text: str) -> NameCheck:
         reason = "too_long"
     elif not any(letters):
         reason = "characters"
+    elif says_a_refused_word(name):
+        reason = "word"
     return NameCheck(reason is None, reason, name, maybe_person(name))
 
 

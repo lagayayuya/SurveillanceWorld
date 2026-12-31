@@ -1,5 +1,5 @@
 /* The account page's town « in 3D » (boards G-Compte and G-Compte-zoom, the middle column: .mp >
-   .v3 .sw3 .zo9 .rot): the board's used rules, colours as tokens, every selector under the page's
+   .v3 .sw3 .zo9): the board's used rules, colours as tokens, every selector under the page's
    root. The ground is a map (planmap.ts), the pins elements over it that it moves (.pin, its foot
    at its place). The phone's rules (.tel9 X) in the site's phone query, written .go .go-compte X:
    the block is 420 px high, in the page's flow, between the lists. */
@@ -298,13 +298,6 @@
     color: var(--on-action);
   }
 }
-:where(.go) .go-compte .mp .rot {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  font-size: 12px;
-  color: var(--text);
-}
 /* One line on the board's column; the second under the first where it does not hold. */
 :where(.go) .go-compte .mp .mb {
   position: absolute;
@@ -426,26 +419,6 @@
     color: var(--on-action);
   }
 }
-:where(.go) .go-compte .mp .rot button {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 40px;
-  padding: 6px 16px;
-  border: 1px solid var(--action);
-  background: var(--field);
-  color: var(--action);
-  font: 400 15px / 15px var(--font-display);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-}
-:where(.go) .go-compte .mp .rot button[aria-pressed="false"] {
-  border-color: var(--line-3);
-  color: var(--text-2);
-}
-:where(.go) .go-compte .mp .rot button:disabled {
-  cursor: default;
-}
 :where(.go) .go-compte .mp .pn {
   position: absolute;
   inset: 0;
@@ -483,11 +456,6 @@
   /* On a phone the map's own button adds (the board's .tel9 hides it here). */
   .go .go-compte .mp .ma .pri {
     display: none;
-  }
-  .go .go-compte .mp .rot button {
-    min-height: 44px;
-    font-size: 16px;
-    line-height: 16px;
   }
 }
 @media (pointer: coarse) and (max-height: 500px) {

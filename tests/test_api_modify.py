@@ -31,7 +31,7 @@ def client(pg_loaded, pg_dsn):
 
 
 @pytest.fixture(autouse=True)
-def fresh(pg_dsn, client, every_right):
+def fresh(pg_dsn, client):
     with psycopg.connect(pg_dsn, autocommit=True) as conn:
         conn.execute("TRUNCATE contributions CASCADE")
     api.limits.hits.clear()

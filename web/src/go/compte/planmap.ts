@@ -1,6 +1,7 @@
 // The account's plan as a map (boards G-Compte and G-Compte-zoom, the middle column): the town
-// lying on its tilted ground, turning by itself, and closer, down to the street, the public map's
-// own streets, buildings and fields; the account's cameras and what is to do standing on it. One
+// lying on its tilted ground, turning by itself until a hand takes it, and closer, down to the
+// street, the public map's own streets, buildings and fields; the account's cameras and what is to
+// do standing on it. Two fingers turn it, the right button, shift and the arrows. One
 // MapLibre map for the town shown, made when the plan comes near the screen and given back with
 // it: a browser holds few of them at once, and the page's own is behind.
 //
@@ -16,6 +17,7 @@ import {
 } from "maplibre-gl";
 import { type Basemap, basemap, basemapLayers } from "../../basemap";
 import { mode, onTheme, token } from "../../theme";
+import { steadyPinch } from "../flat.ts";
 import { LiveClient, drawn as living, maskedIds, numericId, withMask } from "../live.ts";
 import type { Ctx } from "../views.ts";
 import type { Drawn } from "./outlines.ts";
@@ -56,12 +58,12 @@ export type Standing = {
 
 export type PlanMapOptions = {
   ctx: Ctx;
-  /** The reader's own: it zooms down to the street, its cameras' fields drawn there. */
-  own: boolean;
   /** Read aloud: the ground, reached by the keyboard. */
   label: string;
-  /** She moved or zoomed the plan herself. */
+  /** She moved, zoomed or turned the plan herself. */
   taken(): void;
+  /** The space bar on the ground: stopped, or set turning again. */
+  paused(): void;
   /** Set turning, it stands still while a pin has the keyboard's focus. */
   keyed(on: boolean): void;
   /** Where it looks has settled. */
@@ -149,10 +151,9 @@ function nearer(theme: Basemap, css: CSSStyleDeclaration): Basemap {
   return { ...theme, flavor: flavor as unknown as Basemap["flavor"], roadEdge: road };
 }
 
-/** The maps made, one that is hers and one that is another's at most, kept when their screen is
- * left and shown again: Safari does not take a removed map's drawing context back at once, and past
+/** The map made, one at most, kept when its screen is left and shown again: Safari does not take a removed map's drawing context back at once, and past
  * sixteen it takes the oldest, the page's own map (seen after twenty openings). */
-const spare = new Map<boolean, { map: MlMap; canvas: HTMLElement }>();
+let spare: { map: MlMap; canvas: HTMLElement } | null = null;
 const NOTHING: StyleSpecification = { version: 8, sources: {}, layers: [] };
 
 export class PlanMap {
@@ -204,18 +205,16 @@ export class PlanMap {
     this.box.append(this.canvas);
     this.box.dataset.go = "compte.plan-map-box";
     this.resizer = new ResizeObserver(() => this.sized());
-    if (o.own) {
-      this.box.addEventListener("wheel", this.wheeled, { capture: true, passive: true });
-      this.box.addEventListener("pointerdown", this.pressed, true);
-      this.box.addEventListener("click", this.clicked, true);
-      this.box.addEventListener("touchstart", this.touched, { capture: true, passive: true });
-      this.box.addEventListener("keydown", this.keyed, true);
-      for (const e of ["pointerup", "pointercancel"] as const)
-        window.addEventListener(e, this.released, true);
-      for (const e of ["touchend", "touchcancel"] as const)
-        window.addEventListener(e, this.lifted, true);
-      window.addEventListener("wheel", this.elsewhere, { capture: true, passive: true });
-    }
+    this.box.addEventListener("wheel", this.wheeled, { capture: true, passive: true });
+    this.box.addEventListener("pointerdown", this.pressed, true);
+    this.box.addEventListener("click", this.clicked, true);
+    this.box.addEventListener("touchstart", this.touched, { capture: true, passive: true });
+    this.box.addEventListener("keydown", this.keyed, true);
+    for (const e of ["pointerup", "pointercancel"] as const)
+      window.addEventListener(e, this.released, true);
+    for (const e of ["touchend", "touchcancel"] as const)
+      window.addEventListener(e, this.lifted, true);
+    window.addEventListener("wheel", this.elsewhere, { capture: true, passive: true });
     this.box.addEventListener("dragstart", (e) => e.preventDefault());
   }
 
@@ -276,7 +275,11 @@ export class PlanMap {
     if (this.map?.isMoving() === false) this.parted();
   };
   private keyed = (e: KeyboardEvent): void => {
-    if (MOVES.has(e.key) && e.target === this.map?.getCanvas()) this.take();
+    if (e.target !== this.map?.getCanvas()) return;
+    if (MOVES.has(e.key)) this.take();
+    if (e.key !== " ") return;
+    e.preventDefault();
+    if (!e.repeat) this.o.paused();
   };
   /** The turn waits: a hand is on the plan or has just left it, a pin has the keyboard's focus (not
    * the one a list closed by a finger or a mouse gives back), or the map still moves by a gesture or
@@ -348,7 +351,7 @@ export class PlanMap {
   private constrain = (at: LngLat, zoom: number) => {
     const b = this.town?.bounds;
     if (!b) return { center: at, zoom };
-    const to = held([at.lng, at.lat], zoom, this.whole, this.o.own ? CLOSEST : this.whole, b);
+    const to = held([at.lng, at.lat], zoom, this.whole, CLOSEST, b);
     return { center: new LngLat(...to.center), zoom: to.zoom };
   };
 
@@ -391,9 +394,8 @@ export class PlanMap {
 
   /** The map kept, its context still alive, or a new one; null without WebGL. */
   private make(look: Look | null): MlMap | null {
-    const { own } = this.o;
-    const kept = spare.get(own);
-    spare.delete(own);
+    const kept = spare;
+    spare = null;
     if (kept?.map.getCanvas().getContext("webgl2")?.isContextLost() === false) {
       this.canvas.replaceWith(kept.canvas);
       this.canvas = kept.canvas;
@@ -403,30 +405,34 @@ export class PlanMap {
     kept?.map.remove();
     this.fit();
     try {
-      return new MlMap({
+      const map = new MlMap({
         container: this.canvas,
         ...this.from(look),
         pitch: TILT_DEG,
+        // Turned, never leant otherwise.
+        minPitch: TILT_DEG,
         maxPitch: TILT_DEG,
+        pitchWithRotate: false,
+        // It has no north to come back to.
+        bearingSnap: 0,
         maxZoom: CLOSEST,
         transformConstrain: this.constrain,
-        interactive: own,
         // Over the whole town, one finger scrolls the page (`pressed`).
-        cooperativeGestures: own,
-        dragRotate: false,
+        cooperativeGestures: true,
         touchPitch: false,
         attributionControl: false,
         fadeDuration: 200,
         locale: { "Map.Title": this.o.label },
         style: this.style(),
       });
+      steadyPinch(map);
+      return map;
     } catch {
       return null;
     }
   }
 
   private create(look: Look | null): void {
-    const { own } = this.o;
     const map = this.make(look);
     if (!map) {
       // The lists beside say the same; the plan stays empty.
@@ -437,8 +443,6 @@ export class PlanMap {
     this.fit();
     map.setTransformConstrain(this.constrain);
     map.setStyle(this.style());
-    map.touchZoomRotate.disableRotation();
-    map.keyboard.disableRotation();
     map.setMissingStyleImageResolver((id: string) => this.image(id));
     map.jumpTo(this.from(look));
     map.getCanvasContainer().append(this.rings, this.pins);
@@ -452,6 +456,11 @@ export class PlanMap {
         this.dragged = true;
         this.take();
       }),
+      map.on("rotatestart", (e) => {
+        if (!(e as { originalEvent?: unknown }).originalEvent) return;
+        this.dragged = true;
+        this.take();
+      }),
       map.on("zoomstart", (e) => {
         if ((e as { originalEvent?: unknown }).originalEvent) this.take();
       }),
@@ -462,7 +471,7 @@ export class PlanMap {
         this.o.settled(this.look());
       }),
     ];
-    if (own) this.follow(map);
+    this.follow(map);
     this.resizer.observe(this.canvas);
     const forget = onTheme(
       () => this.map?.setStyle(this.style()),
@@ -694,8 +703,7 @@ export class PlanMap {
       const p = this.on(label.at);
       const [x, y, k] = p ?? [0, 0, 0];
       const [dx, dy] = [(width / 2) * k, (NAME.next / 2) * LYING * k];
-      // A profile's names stand lower (`names`, icon-offset).
-      const at = my + y + (this.o.own ? 0 : NAME.own * LYING * k);
+      const at = my + y;
       const r = {
         left: mx + x - dx - CLEAR,
         right: mx + x + dx + CLEAR,
@@ -743,11 +751,9 @@ export class PlanMap {
       paint: { "line-color": colour, "line-width": width, "line-opacity": until(opacity) },
     });
     const theme = nearer(basemap(), css);
-    const near = this.o.own
-      ? basemapLayers(theme)
-          .filter((l) => l.type !== "background" && (l.maxzoom ?? 24) > from)
-          .map((l) => ({ ...l, minzoom: Math.max(from, l.minzoom ?? 0) }) as LayerSpecification)
-      : [];
+    const near = basemapLayers(theme)
+      .filter((l) => l.type !== "background" && (l.maxzoom ?? 24) > from)
+      .map((l) => ({ ...l, minzoom: Math.max(from, l.minzoom ?? 0) }) as LayerSpecification);
     const buildings = near
       .filter((l) => l.id.startsWith("buildings"))
       .map((l) => ({ ...l, paint: { ...l.paint, "fill-opacity": 1 } }) as LayerSpecification);
@@ -799,11 +805,9 @@ export class PlanMap {
         lines: { type: "geojson", data: town.lines, tolerance: 0.2 },
         names: { type: "geojson", data: this.written(town.labels) },
         standing: { type: "geojson", data: this.stands() },
-        ...(this.o.own && {
-          protomaps: { type: "vector", url: `pmtiles://${base}/basemap/basemap.pmtiles` },
-          detail: { type: "vector", url: `pmtiles://${base}/tiles/detail.pmtiles` },
-          live: { type: "geojson", data: this.changed() },
-        }),
+        protomaps: { type: "vector", url: `pmtiles://${base}/basemap/basemap.pmtiles` },
+        detail: { type: "vector", url: `pmtiles://${base}/tiles/detail.pmtiles` },
+        live: { type: "geojson", data: this.changed() },
       },
       layers: [
         { id: "ground", type: "background", paint: { "background-color": bg } },
@@ -821,12 +825,8 @@ export class PlanMap {
         ...ground,
         // The fields over the buildings, as on the map: seen this close, the buildings are opaque.
         ...buildings,
-        ...(this.o.own
-          ? [
-              ...field("field", { source: "detail", "source-layer": "bands" }, this.shown(true)),
-              ...field("field-live", { source: "live" }, this.shown(false)),
-            ]
-          : []),
+        ...field("field", { source: "detail", "source-layer": "bands" }, this.shown(true)),
+        ...field("field-live", { source: "live" }, this.shown(false)),
         line("border", three, 1),
         line("in", cam, 1, 0.45),
         line("edge", cam, 2),
@@ -843,8 +843,6 @@ export class PlanMap {
             "icon-rotation-alignment": "viewport",
             "symbol-sort-key": ["get", "after"],
             "icon-padding": 3,
-            // A profile's sign stands where its town's name goes: the name before its foot.
-            ...(!this.o.own && { "icon-offset": [0, NAME.own] }),
           },
           paint: {
             "icon-opacity": until(["case", ["boolean", ["feature-state", "cut"], false], 0, 1]),
@@ -982,7 +980,7 @@ export class PlanMap {
     this.rings.remove();
     this.round.clear();
     this.box.remove();
-    if (map && spare.has(this.o.own)) map.remove();
+    if (map && spare) map.remove();
     else if (map) {
       map.stop();
       // What it asked of this plan is asked of nobody: kept, it would keep the plan.
@@ -990,7 +988,7 @@ export class PlanMap {
       map.setMissingStyleImageResolver(null);
       // Its tiles are let go.
       map.setStyle(NOTHING);
-      spare.set(this.o.own, { map, canvas: this.canvas });
+      spare = { map, canvas: this.canvas };
     }
     const w = window as unknown as { __plan?: PlanMap };
     if (w.__plan === this) delete w.__plan;

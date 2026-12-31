@@ -4,6 +4,7 @@
 import copy
 import json
 import re
+from collections import Counter
 
 import pytest
 
@@ -11,7 +12,7 @@ from lacarte import camerafilters, regions
 from lacarte.api import state
 from lacarte_jeu import badges, names, points, rarity, rules, tiers
 
-ID = re.compile(r"rule:(game|names)@1:[a-z_.]+")
+ID = re.compile(r"rule:(game@1|names@[12]):[a-z_.]+")
 
 
 def entries(node, path=""):
@@ -38,7 +39,7 @@ def test_every_entry_has_an_id_and_a_rationale(name):
     # Every top-level value but the version is, or holds, entries.
     for key in doc:
         assert key == "version" or any(p.startswith(f".{key}") for p, _ in found), key
-    expected = {"game.yaml": 28, "names.yaml": 7}[name]
+    expected = {"game.yaml": 28, "names.yaml": 8}[name]
     assert len(found) == expected
 
 
@@ -68,7 +69,9 @@ def test_the_checks_refuse_broken_rules():
     for breakage in [
         lambda n: n["creatures"]["by_kind"].pop("doorbell"),
         lambda n: n["adjectives"]["values"].append(["bavard", "bavarde"]),
-        lambda n: n["creatures"]["by_kind"]["dome"].update(gender="n"),
+        lambda n: n["creatures"]["by_kind"]["dome"][0].update(gender="n"),
+        lambda n: n["creatures"]["by_kind"]["dome"].pop(),
+        lambda n: n["creatures"]["by_kind"]["dome"][1].update(word="gargouille"),
     ]:
         m = copy.deepcopy(n)
         breakage(m)
@@ -76,7 +79,7 @@ def test_the_checks_refuse_broken_rules():
             rules.check_names(m, kinds)
 
 
-def test_every_kind_of_the_build_and_the_web_has_one_creature():
+def test_every_kind_of_the_build_and_the_web_has_three_creatures():
     kinds = rules.game()["rarity"]["kinds"]["values"]
     assert kinds == camerafilters.KIND_ORDER
     icons = (regions.ROOT / "web" / "src" / "icons.ts").read_text()
@@ -85,16 +88,32 @@ def test_every_kind_of_the_build_and_the_web_has_one_creature():
     assert web == kinds
     by_kind = rules.names()["creatures"]["by_kind"]
     assert set(by_kind) == set(kinds)
-    assert len({c["word"] for c in by_kind.values()}) == len(kinds)  # one creature per kind
+    assert len({c["word"] for three in by_kind.values() for c in three}) == 3 * len(kinds)
 
 
-def test_the_creatures_of_the_boards():
-    word = {k: c["word"] for k, c in rules.names()["creatures"]["by_kind"].items()}
-    assert word == {
-        "fixed": "périscope", "dome": "méduse", "ptz": "cyclope", "multidome": "hydre",
-        "panorama": "chouette", "alpr": "douanier", "doorbell": "concierge",
-        "unknown": "fantôme",
+def test_the_creatures_of_the_board():
+    """Board 3.10."""
+    words = {k: [c["word"] for c in t] for k, t in rules.names()["creatures"]["by_kind"].items()}
+    assert words == {
+        "fixed": ["gargouille", "héron", "basilic"], "dome": ["caméléon", "gecko", "araignée"],
+        "ptz": ["cyclope", "faucon", "girouette"], "multidome": ["hydre", "pieuvre", "cerbère"],
+        "panorama": ["chouette", "mouche", "argus"], "alpr": ["douanier", "pie", "limier"],
+        "doorbell": ["concierge", "portier", "perroquet"],
+        "unknown": ["fantôme", "sphinx", "ombre"],
     }  # fmt: skip
+
+
+def test_each_creature_of_a_shape_comes_as_often():
+    """The creature is drawn on the id, whatever the adjective: a third each, and 219 names a
+    shape."""
+    ids = [f"n{i * 7919}" for i in range(30_000)]
+    drawn = Counter(names.camera_name(c, "dome").creature for c in ids)
+    assert set(drawn) == {"caméléon", "gecko", "araignée"}
+    assert all(9_600 < n < 10_400 for n in drawn.values()), drawn
+    assert len({names.camera_name(c, "dome").text for c in ids}) == 219
+    assert {names.camera_name("n1", "dome", n).creature for n in range(80)} == {
+        names.camera_name("n1", "dome").creature
+    }
 
 
 def test_the_lines_each_kind_offers():
@@ -111,15 +130,16 @@ def test_the_lines_each_kind_offers():
     assert "tilt: height && (q.editor_tilt_kinds ?? q.tilt_kinds).includes(kind)" in web
 
 
-def test_adjectives_are_unique_and_include_the_boards():
+def test_adjectives_are_the_board_s():
     adjs = rules.names()["adjectives"]["values"]
-    assert 75 <= len(adjs) <= 90
+    assert len(adjs) == 73
     for form in (0, 1):
         assert len({a[form] for a in adjs}) == len(adjs), form
     masculine = {a[0] for a in adjs}
-    board = {"bavard", "patient", "distrait", "têtu", "timide", "curieux", "zélé", "lunatique",
-             "insomniaque", "rêveur", "ponctuel", "grand-angle"}  # fmt: skip
-    assert board <= masculine
+    assert {"bavard", "indiscret", "fureteur", "tapi", "prévenant", "grognon"} <= masculine
+    # They judge who put the camera there, or were taken off by the owner.
+    assert not masculine & {"envahissant", "soupçonneux", "jaloux", "intrusif", "fidèle",
+                            "aventureux", "nostalgique", "inventif", "orientable"}  # fmt: skip
 
 
 def test_no_name_list_entry_is_a_first_name():
@@ -127,7 +147,7 @@ def test_no_name_list_entry_is_a_first_name():
     first = {names.fold(f) for f in n["first_names"]["values"]}
     assert len(first) == len(n["first_names"]["values"])  # no duplicate
     words = {names.fold(w) for a in n["adjectives"]["values"] for w in a}
-    words |= {names.fold(c["word"]) for c in n["creatures"]["by_kind"].values()}
+    words |= {names.fold(c["word"]) for t in n["creatures"]["by_kind"].values() for c in t}
     assert not words & first, words & first
     for left_out in ("clement", "constant", "modeste", "placide", "candide"):
         assert left_out not in words
@@ -143,28 +163,46 @@ def test_no_name_list_entry_is_a_first_name():
 def test_every_drawn_name_is_clean():
     """Every creature with every adjective of its gender: no alert, and it passes the check
     of a hand-written one, its length included: it is kept as a chosen name as it is drawn
-    (« Concierge Imperturbable », 23 signs of 24)."""
+    (« Gargouille Imperturbable », 24 signs of 24)."""
     n = rules.names()
-    for kind, c in n["creatures"]["by_kind"].items():
+    for c in [c for three in n["creatures"]["by_kind"].values() for c in three]:
         for forms in n["adjectives"]["values"]:
             adjective = forms[0 if c["gender"] == "m" else 1]
             text = names.capitalised(f"{c['word']} {adjective}")
             check = names.check_name(text)
             assert not check.maybe_person, text
-            assert check.ok and check.name == text, (kind, text, check.reason)
+            assert check.ok and check.name == text, (text, check.reason)
 
 
 def test_the_boards_names_can_be_drawn():
     texts = {
         names.capitalised(f"{c['word']} {a[0 if c['gender'] == 'm' else 1]}")
-        for c in rules.names()["creatures"]["by_kind"].values()
+        for three in rules.names()["creatures"]["by_kind"].values()
+        for c in three
         for a in rules.names()["adjectives"]["values"]
     }
-    board = {"Périscope Bavard", "Méduse Patiente", "Cyclope Distrait", "Périscope Têtu",
-             "Fantôme Timide", "Hydre Curieuse", "Douanier Zélé", "Méduse Lunatique",
-             "Concierge Insomniaque", "Chouette Grand-Angle", "Périscope Rêveur",
-             "Cyclope Ponctuel"}  # fmt: skip
-    assert board <= texts
+    assert len(texts) == 24 * 73
+    assert {"Gargouille Tapie", "Araignée Patiente", "Pie Grognonne", "Ombre Furtive",
+            "Concierge Insomniaque", "Cerbère Prévenant"} <= texts  # fmt: skip
+
+
+@pytest.mark.parametrize("text", [
+    "Connard", "gros connard", "Sale Con", "LA PUTE", "Enculé-Perché", "encule", "L'Enculé",
+    "Salaud Tapi", "NÈGRE", "Gros-Connard", "Fuck Zoom", "Quel con’",
+])  # fmt: skip
+def test_an_insult_is_refused_whatever_its_accents_and_case(text):
+    check = names.check_name(text)
+    assert (check.ok, check.reason) == (False, "word"), text
+
+
+@pytest.mark.parametrize("text", [
+    "Bitche", "Constance", "Le Député", "Réputé", "Condom", "Pussy", "Conne-de-Labarde",
+    "Cons-la-Grandville", "Bosc-Bordel", "Pique-Nique", "Salopette", "Concierge", "Nazaire",
+    "Biterrois", "Putanges", "Merdrignac", "Chatte Grise", "Cul-de-Sac", "Rue du Bâtard",
+    "Condé-sur-Noireau", "Négreville", "Pédernec", "Bicot", "Nazelles-Négron", "La Couillarde",
+])  # fmt: skip
+def test_a_word_that_only_holds_one_passes(text):
+    assert names.check_name(text).ok, text
 
 
 def test_a_redraw_never_repeats_until_every_adjective_came():
@@ -315,19 +353,15 @@ def test_the_sheets_of_the_boards():
 def test_tiers_and_badges_of_the_boards():
     t = tiers.tier_of(200)
     assert (t["tier"], t["next"]["tier"], t["next"]["points"]) == ("repereur", "arpenteur", 300)
-    assert t["next"]["rights"] == ["move_others"]
-    assert tiers.tier_of(1000)["next"] is None
-    assert tiers.has_right(100, "rename_modified") and not tiers.has_right(99, "rename_modified")
-    assert tiers.has_right(1000, "add")
-    # Asked of the team from the first point; the last tier brings nothing of its own.
-    assert tiers.has_right(0, "request_deletion") and tiers.tier_of(1000)["rights"] == []
+    assert t["next"]["missing"] == 100 and tiers.tier_of(1000)["next"] is None
+    assert "rights" not in t  # titles (2026-12-31)
     b = badges.badges({"cameras_added": 41, "cameras_updated": 137, "public_cameras_added": 12,
                        "towns_discovered": 7, "cameras_confirmed": 264,
-                       "communes_pioneered": 2, "shapes_met": 6})  # fmt: skip
+                       "communes_pioneered": 2, "shapes_met": 5})  # fmt: skip
     assert {f: (x["level"], x["next"]) for f, x in b.items()} == {
-        "voyeur": (1, 100), "contestataire": (2, 250), "fonctionnaire": (1, 100),
-        "pelerin": (1, 20), "fact_checker": (3, None), "pionnier": (0, 3),
-        "cameraphile": (2, 7),
+        "voyeur": (1, 50), "contestataire": (2, 250), "fonctionnaire": (1, 50),
+        "pelerin": (1, 20), "fact_checker": (3, None), "pionnier": (1, 5),
+        "cameraphile": (2, 6),
     }  # fmt: skip
     assert badges.earned({"cameras_added": 41, "shapes_met": 6}) == 2
     assert badges.counters() == ["cameras_added", "cameras_updated", "public_cameras_added",

@@ -34,12 +34,11 @@ os.environ["LACARTE_REGISTRE_APERCUS"] = tempfile.mkdtemp(prefix="lacarte-test-a
 
 
 @pytest.fixture
-def every_right(monkeypatch):
-    """Every account has every tier's rights: for the tests whose subject is elsewhere
-    (moving a camera another account added asks for one)."""
-    from lacarte.api import game
+def small_board(monkeypatch):
+    """A leaderboard whoever is in it, even nobody (rules/game.yaml `leaderboard`: from ten)."""
+    from lacarte_jeu import rules
 
-    monkeypatch.setattr(game, "allows", lambda conn, account_id, right: True)
+    monkeypatch.setitem(rules.game()["leaderboard"], "from_accounts", 0)
 
 
 @dataclasses.dataclass(frozen=True)

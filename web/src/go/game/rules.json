@@ -16,33 +16,25 @@
     "offered": 0,
     "still_there": 5
   },
-  "pending": {
-    "days": 7,
-    "confirmations": 1
-  },
   "asked_again": {
     "days": 180
   },
   "tiers": [
     {
       "tier": "passant",
-      "points": 0,
-      "rights": ["add", "correct", "confirm", "request_deletion"]
+      "points": 0
     },
     {
       "tier": "repereur",
-      "points": 100,
-      "rights": ["rename_modified"]
+      "points": 100
     },
     {
       "tier": "arpenteur",
-      "points": 300,
-      "rights": ["move_others"]
+      "points": 300
     },
     {
       "tier": "vigie",
-      "points": 1000,
-      "rights": []
+      "points": 1000
     }
   ],
   "rarity": {
@@ -93,17 +85,17 @@
     {
       "family": "voyeur",
       "counter": "cameras_added",
-      "thresholds": [10, 100, 250]
+      "thresholds": [10, 50, 250]
     },
     {
       "family": "contestataire",
       "counter": "cameras_updated",
-      "thresholds": [10, 100, 250]
+      "thresholds": [10, 50, 250]
     },
     {
       "family": "fonctionnaire",
       "counter": "public_cameras_added",
-      "thresholds": [10, 100, 250]
+      "thresholds": [10, 50, 250]
     },
     {
       "family": "pelerin",
@@ -113,139 +105,209 @@
     {
       "family": "fact_checker",
       "counter": "cameras_confirmed",
-      "thresholds": [10, 100, 250]
+      "thresholds": [10, 50, 250]
     },
     {
       "family": "pionnier",
       "counter": "communes_pioneered",
-      "thresholds": [3, 10, 25]
+      "thresholds": [1, 5, 25]
     },
     {
       "family": "cameraphile",
       "counter": "shapes_met",
-      "thresholds": [3, 5, 7]
+      "thresholds": [3, 5, 6]
     }
   ],
-  "cameraphile_shapes": ["fixed", "dome", "ptz", "multidome", "panorama", "alpr", "unknown"],
+  "cameraphile_shapes": ["fixed", "dome", "ptz", "multidome", "panorama", "alpr"],
   "names": {
     "creatures": {
-      "fixed": {
-        "word": "périscope",
-        "gender": "m"
-      },
-      "dome": {
-        "word": "méduse",
-        "gender": "f"
-      },
-      "ptz": {
-        "word": "cyclope",
-        "gender": "m"
-      },
-      "multidome": {
-        "word": "hydre",
-        "gender": "f"
-      },
-      "panorama": {
-        "word": "chouette",
-        "gender": "f"
-      },
-      "alpr": {
-        "word": "douanier",
-        "gender": "m"
-      },
-      "doorbell": {
-        "word": "concierge",
-        "gender": "f"
-      },
-      "unknown": {
-        "word": "fantôme",
-        "gender": "m"
-      }
+      "fixed": [
+        {
+          "word": "gargouille",
+          "gender": "f"
+        },
+        {
+          "word": "héron",
+          "gender": "m"
+        },
+        {
+          "word": "basilic",
+          "gender": "m"
+        }
+      ],
+      "dome": [
+        {
+          "word": "caméléon",
+          "gender": "m"
+        },
+        {
+          "word": "gecko",
+          "gender": "m"
+        },
+        {
+          "word": "araignée",
+          "gender": "f"
+        }
+      ],
+      "ptz": [
+        {
+          "word": "cyclope",
+          "gender": "m"
+        },
+        {
+          "word": "faucon",
+          "gender": "m"
+        },
+        {
+          "word": "girouette",
+          "gender": "f"
+        }
+      ],
+      "multidome": [
+        {
+          "word": "hydre",
+          "gender": "f"
+        },
+        {
+          "word": "pieuvre",
+          "gender": "f"
+        },
+        {
+          "word": "cerbère",
+          "gender": "m"
+        }
+      ],
+      "panorama": [
+        {
+          "word": "chouette",
+          "gender": "f"
+        },
+        {
+          "word": "mouche",
+          "gender": "f"
+        },
+        {
+          "word": "argus",
+          "gender": "m"
+        }
+      ],
+      "alpr": [
+        {
+          "word": "douanier",
+          "gender": "m"
+        },
+        {
+          "word": "pie",
+          "gender": "f"
+        },
+        {
+          "word": "limier",
+          "gender": "m"
+        }
+      ],
+      "doorbell": [
+        {
+          "word": "concierge",
+          "gender": "f"
+        },
+        {
+          "word": "portier",
+          "gender": "m"
+        },
+        {
+          "word": "perroquet",
+          "gender": "m"
+        }
+      ],
+      "unknown": [
+        {
+          "word": "fantôme",
+          "gender": "m"
+        },
+        {
+          "word": "sphinx",
+          "gender": "m"
+        },
+        {
+          "word": "ombre",
+          "gender": "f"
+        }
+      ]
     },
     "adjectives": [
       ["bavard", "bavarde"],
-      ["patient", "patiente"],
-      ["distrait", "distraite"],
-      ["têtu", "têtue"],
-      ["timide", "timide"],
-      ["curieux", "curieuse"],
-      ["zélé", "zélée"],
-      ["lunatique", "lunatique"],
-      ["insomniaque", "insomniaque"],
-      ["rêveur", "rêveuse"],
-      ["ponctuel", "ponctuelle"],
-      ["grand-angle", "grand-angle"],
-      ["attentif", "attentive"],
-      ["discret", "discrète"],
-      ["pensif", "pensive"],
-      ["songeur", "songeuse"],
-      ["matinal", "matinale"],
-      ["nocturne", "nocturne"],
-      ["frileux", "frileuse"],
-      ["sage", "sage"],
-      ["calme", "calme"],
-      ["poli", "polie"],
-      ["prudent", "prudente"],
-      ["vigilant", "vigilante"],
-      ["fidèle", "fidèle"],
-      ["solitaire", "solitaire"],
-      ["tranquille", "tranquille"],
-      ["rieur", "rieuse"],
-      ["joyeux", "joyeuse"],
-      ["espiègle", "espiègle"],
-      ["farceur", "farceuse"],
-      ["gourmand", "gourmande"],
-      ["jovial", "joviale"],
       ["loquace", "loquace"],
-      ["sérieux", "sérieuse"],
-      ["studieux", "studieuse"],
-      ["appliqué", "appliquée"],
-      ["méticuleux", "méticuleuse"],
-      ["perplexe", "perplexe"],
-      ["étonné", "étonnée"],
-      ["émerveillé", "émerveillée"],
-      ["enjoué", "enjouée"],
-      ["flegmatique", "flegmatique"],
-      ["imperturbable", "imperturbable"],
-      ["stoïque", "stoïque"],
-      ["nostalgique", "nostalgique"],
-      ["romantique", "romantique"],
-      ["lyrique", "lyrique"],
-      ["bohème", "bohème"],
-      ["méditatif", "méditative"],
-      ["voyageur", "voyageuse"],
-      ["aventureux", "aventureuse"],
-      ["intrépide", "intrépide"],
-      ["obstiné", "obstinée"],
-      ["infatigable", "infatigable"],
-      ["enthousiaste", "enthousiaste"],
-      ["éveillé", "éveillée"],
-      ["pressé", "pressée"],
-      ["ému", "émue"],
-      ["sensible", "sensible"],
-      ["aimable", "aimable"],
-      ["courtois", "courtoise"],
-      ["bienveillant", "bienveillante"],
-      ["serviable", "serviable"],
-      ["paisible", "paisible"],
-      ["serein", "sereine"],
-      ["taquin", "taquine"],
-      ["radieux", "radieuse"],
-      ["inventif", "inventive"],
-      ["pointilleux", "pointilleuse"],
-      ["minutieux", "minutieuse"],
-      ["attentionné", "attentionnée"],
+      ["discret", "discrète"],
+      ["indiscret", "indiscrète"],
       ["silencieux", "silencieuse"],
-      ["contemplatif", "contemplative"],
+      ["taiseux", "taiseuse"],
+      ["cachottier", "cachottière"],
+      ["mystérieux", "mystérieuse"],
+      ["énigmatique", "énigmatique"],
+      ["secret", "secrète"],
+      ["évasif", "évasive"],
+      ["curieux", "curieuse"],
+      ["attentif", "attentive"],
+      ["distrait", "distraite"],
       ["observateur", "observatrice"],
-      ["panoramique", "panoramique"],
-      ["infrarouge", "infrarouge"],
-      ["pivotant", "pivotante"],
+      ["contemplatif", "contemplative"],
+      ["scrutateur", "scrutatrice"],
+      ["clairvoyant", "clairvoyante"],
+      ["ébloui", "éblouie"],
+      ["hypnotisé", "hypnotisée"],
+      ["absorbé", "absorbée"],
+      ["rêveur", "rêveuse"],
+      ["songeur", "songeuse"],
+      ["pensif", "pensive"],
+      ["perplexe", "perplexe"],
+      ["fureteur", "fureteuse"],
+      ["insomniaque", "insomniaque"],
+      ["noctambule", "noctambule"],
+      ["vigilant", "vigilante"],
+      ["patient", "patiente"],
+      ["infatigable", "infatigable"],
+      ["imperturbable", "imperturbable"],
+      ["impassible", "impassible"],
+      ["immobile", "immobile"],
+      ["stoïque", "stoïque"],
+      ["flegmatique", "flegmatique"],
+      ["tapi", "tapie"],
+      ["furtif", "furtive"],
+      ["camouflé", "camouflée"],
+      ["invisible", "invisible"],
+      ["embusqué", "embusquée"],
       ["perché", "perchée"],
-      ["orientable", "orientable"],
-      ["lumineux", "lumineuse"],
-      ["pixelisé", "pixelisée"],
-      ["souriant", "souriante"]
+      ["bienveillant", "bienveillante"],
+      ["prévenant", "prévenante"],
+      ["rassurant", "rassurante"],
+      ["protecteur", "protectrice"],
+      ["attentionné", "attentionnée"],
+      ["zélé", "zélée"],
+      ["scrupuleux", "scrupuleuse"],
+      ["pointilleux", "pointilleuse"],
+      ["méticuleux", "méticuleuse"],
+      ["insistant", "insistante"],
+      ["tenace", "tenace"],
+      ["obstiné", "obstinée"],
+      ["têtu", "têtue"],
+      ["espiègle", "espiègle"],
+      ["malicieux", "malicieuse"],
+      ["taquin", "taquine"],
+      ["facétieux", "facétieuse"],
+      ["rusé", "rusée"],
+      ["capricieux", "capricieuse"],
+      ["lunatique", "lunatique"],
+      ["susceptible", "susceptible"],
+      ["boudeur", "boudeuse"],
+      ["grognon", "grognonne"],
+      ["timide", "timide"],
+      ["impatient", "impatiente"],
+      ["philosophe", "philosophe"],
+      ["sceptique", "sceptique"],
+      ["méfiant", "méfiante"],
+      ["cérémonieux", "cérémonieuse"],
+      ["théâtral", "théâtrale"],
+      ["solitaire", "solitaire"]
     ],
     "min_signs": 3,
     "max_signs": 24,
@@ -264,6 +326,94 @@
       [12288, 12288],
       [65279, 65279]
     ],
+    "refused_words": [
+      "connard",
+      "connards",
+      "connarde",
+      "connardes",
+      "connasse",
+      "connasses",
+      "enculé",
+      "enculés",
+      "enculée",
+      "enculées",
+      "enculer",
+      "pute",
+      "putes",
+      "putain",
+      "putains",
+      "salope",
+      "salopes",
+      "salopard",
+      "salopards",
+      "salaud",
+      "salauds",
+      "pétasse",
+      "pétasses",
+      "pouffiasse",
+      "pouffiasses",
+      "poufiasse",
+      "poufiasses",
+      "enfoiré",
+      "enfoirés",
+      "enfoirée",
+      "enfoirées",
+      "branleur",
+      "branleurs",
+      "branleuse",
+      "branleuses",
+      "trouduc",
+      "fdp",
+      "ntm",
+      "niquer",
+      "couille",
+      "couilles",
+      "bite",
+      "bites",
+      "merde",
+      "merdes",
+      "merdeux",
+      "merdeuse",
+      "pédé",
+      "pédés",
+      "gouine",
+      "gouines",
+      "tarlouze",
+      "tarlouzes",
+      "tafiole",
+      "tafioles",
+      "nègre",
+      "nègres",
+      "négresse",
+      "négresses",
+      "négro",
+      "négros",
+      "bougnoule",
+      "bougnoules",
+      "bougnoul",
+      "bougnouls",
+      "youpin",
+      "youpins",
+      "youpine",
+      "youpines",
+      "chinetoque",
+      "chinetoques",
+      "niakoué",
+      "niakoués",
+      "bamboula",
+      "bamboulas",
+      "nazi",
+      "nazis",
+      "nazie",
+      "nazies",
+      "hitler",
+      "fuck",
+      "fucking",
+      "bitch",
+      "nigger",
+      "nigga"
+    ],
+    "refused_alone": ["con", "cons", "conne", "connes", "nique"],
     "first_names": [
       "jean",
       "marie",

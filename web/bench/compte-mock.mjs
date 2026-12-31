@@ -17,7 +17,7 @@ export const DASH = {
   pseudonym: "rev",
   since: "2026-03",
   points: { total: 160, month: 90, legacy: 0, pending: 0 },
-  rank: { month: 3, all: 11, period: "2026-09", listed: true },
+  rank: { month: 3, all: 11, period: "2026-09", listed: true, board: true },
   tier: {
     tier: "repereur",
     points: 100,

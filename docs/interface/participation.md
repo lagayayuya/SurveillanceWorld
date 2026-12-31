@@ -39,9 +39,8 @@ the answers about the camera it creates naming it by its id.
   Put to nobody for 180 days after an add, a change or a confirmation, OpenStreetMap's edit
   included (`rules/game.yaml` asked_again, `api/asked.py`: `still` of `GET /api/camera`; the tiles'
   `ed` when the API does not answer): there the foot is not shown, « à faire ici » and « à faire
-  tout près » leave the camera out. While the points of an add or a change wait, the other accounts
-  are asked « vous la voyez aussi ? », the same « oui », which confirms them. What is asked does not
-  depend on whose account it was, private or deleted since.
+  tout près » leave the camera out. What is asked does not depend on whose account it was, private
+  or deleted since.
 - **A camera only in a commune** (`rules/participation.yaml` place): a new position, of an add
   or a move, farther than 100 m from every commune's outline (at sea, abroad) is refused. The
   field asked for that place says « Aucune commune à moins de 100 m (mer, étranger, milieu d'un
@@ -782,52 +781,45 @@ The API only (`lacarte.api.game`, `score`, `gametables`); the rules are `lacarte
   half up). An add: its position +20, its answers as their lines (its shape once). Rarity:
   the camera's kind and owner in its commune, from the build's game tables; none for the
   served build, rarity null and ×1.
-- Pending, counted, on read: a published row counts on the first confirmation by another
-  account (a sighting, or the same answer on its line) or on its seventh day if nothing
-  contested it by then (another value on its line, a deletion request); contested, it waits
-  for a confirmation. Undone, it earns nothing; restored, it counts again. A point belongs
-  to the month it counted in. Rows from before 029 (`points` NULL) keep the old scale
-  (rules/leaderboard.yaml), counted when accepted.
-- Tiers (counted points only, staff too): renaming 100 — after a change of one's own,
-  never a sighting —, moving another's camera 300. Asking for a deletion is everyone's (2026-12-28);
-  the last tier, 1000, opens nothing of its own: the account page gives its name where the others
-  give their next right, and an empty cell in the list.
-- Names: drawn from the camera's id and its build kind (an add, an unknown kind: its first
+- Counted at once: a row's points count from its publication, a deletion asked for included, in the
+  month it was received. Undone or refused, it earns nothing; restored, it counts again. Rows from
+  before 029 (`points` NULL) keep the old scale (rules/leaderboard.yaml), counted when accepted.
+- Tiers are titles (staff too): every account adds, corrects, moves any camera, asks for a deletion,
+  and renames one it added or changed, never one it only sighted.
+- Names: one of three creatures of the shape and one of 73 adjectives, drawn from the camera's id and its build kind (an add, an unknown kind: its first
   surveyed shape; never renamed by a correction) and the draw an add kept (`name_draw`);
   a written name is checked (422 `name_link`, `name_number`, `name_too_short`,
-  `name_too_long`, `name_characters`). One that may be a person's waits for the team while
+  `name_too_long`, `name_characters`, `name_word` for an insult of `refused_words`). One that may be a person's waits for the team while
   the « noms » switch is on (`site_thresholds.names_hold`, 1): a `name` row received
-  undone, why `alert`, by no one, `payload.held`, no event, 0 points, in no history; a
+  undone, why `alert`, by no one, `payload.held`, no event, a name earns no points, in no history; a
   rename answers `{status: "held"}` (a resend: `held`, `refused` or its status), an add is
   published with its drawn name and `name_held: true`, the name held beside it (its add as
   target). The team keeps it (restored: the camera bears it) or refuses it (an undo event
   of the team's), from the team page. Switch off, published with `payload.name_alert`; but a
   name the team refused or withdrew on that camera waits whatever the switch and the rule.
-- `POST /api/contributions` in `live` mode adds `game`: points, lines, rarity, pending,
-  counts_on, the camera's name and « relevés », the account's counted and pending points.
+- `POST /api/contributions` in `live` mode adds `game`: points, lines, rarity, the
+  camera's name and « relevés », the account's points (`pending` 0 and `counts_on` null for the pages
+  opened before).
   `GET /api/camera` adds rarity, commune, the points each line would earn the caller, the
-  lines already paid to her (`paid`), her rights, and her pending points on it
-  (`pending_points`, with the undo), and what she asked of the team that waits (`asked`: a
+  lines already paid to her (`paid`), her rights, and what she asked of the team that waits (`asked`: a
   deletion, `what: "removal"`, the names held, `what: "name"`, each with its uuid; empty for
-  anyone else; not among the pending points, which a confirmation or a day counts).
+  anyone else).
   `POST /api/contributions/withdraw` takes back what waits, a held name or a request put back
   included, never what was decided (409). In `live` mode `/api/proposals` leaves a pending
   deletion to its author. An offered line says what it is without its shape
   (`under`). `POST /api/modify/preview` of an add answers `game` {kind, commune}: what the
   browser works its points out from; null without tables.
-- `GET /api/me/dashboard` (signed in): points (total, month, legacy, pending), ranks (this
-  month, all time; as if listed when she is not), tier, badges (7 families, counted rows
-  only), her cameras (`which=all|created|modified`, paged) and communes, pending rows with
-  their day; each camera with its point, `at` [lon, lat]. `GET /api/profile?pseudonym=`: the same without pending, legacy or
+- `GET /api/me/dashboard` (signed in): points (total, month, legacy), ranks (this
+  month, all time; as if listed when she is not; `board` false and no rank while the leaderboard does
+  not show), tier, badges (7 families), her cameras (`which=all|created|modified`, paged) and
+  communes; each camera with its point, `at` [lon, lat]. `GET /api/profile?pseudonym=`: the same without legacy or
   `which`, only for a public account (404 `unknown_profile` otherwise, the same as an unknown
-  one). Its cameras have their points (`at`), with `places`: true, only when the account chose
-  « public » having been told that they show (`accounts.places_public_on`, migration 037).
-  `GET/POST /api/me/settings`: {pseudonym, public, history_pseudonym, leaderboard, places};
-  `places_said` sent with `public`: true says the sentence was beside the choice, and passing to
-  public then keeps the day; `show_places`: true (the button « montrer le plan ») keeps it for an
-  account already public without one, and does nothing for a private one; the database drops it
-  with « public ». `GET /api/classement?period=month|all&area=` (a département, a commune or an
-  arrondissement code): public accounts that chose it, the caller's own row aside. Days only.
+  one). Its cameras have their points (`at`), for every public account
+  (`places` always true).
+  `GET/POST /api/me/settings`: {pseudonym, public, history_pseudonym, leaderboard, places}
+  (`places` is `public`; `places_said` and `show_places` of the pages opened before are ignored). `GET /api/classement?period=month|all&area=` (a département, a commune or an
+  arrondissement code): public accounts that chose it, the caller's own row aside; 404
+  `no_leaderboard` under ten (rules/game.yaml `leaderboard`), `GET /api/leaderboard` too. Days only.
 - Game tables: `lacarte-jeu tables` writes `tables.json`, `cameras.json` (each camera's
   unit) and `units.wkb` (outlines, to place an add) in the build's `jeu/`; deploy copies
   them into the API release's `jeu/`, read when the served build is theirs.

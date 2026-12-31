@@ -91,6 +91,7 @@ from lacarte.api import (
     written,
 )
 from lacarte.api import hidden as offlist
+from lacarte.api import score as scoring
 from lacarte.api.auth import Account
 from lacarte.regions import CAMERA_ID
 from lacarte_jeu.names import reserved
@@ -1044,15 +1045,14 @@ class MoveIn(Common, Placement):
 
 class NameIn(Common):
     """A camera's name (Surveillance Go, `live` mode only): `answer`, checked by game.
-    checked_name; after a published change of the author's on the camera, with the tier's
-    right (lifecycle.gate)."""
+    checked_name; after a published change of the author's on the camera (lifecycle.gate)."""
 
     kind: Literal["name"]
     answer: str = Field(max_length=120)
 
 
 class RemoveIn(Common):
-    """The explicit deletion request (`live` mode only, the tier's right): stored as a
+    """The explicit deletion request (`live` mode only): stored as a
     `verify` `not_found` with `payload.request = remove` (migration 028), pending for the
     team."""
 
@@ -1403,8 +1403,8 @@ def post_contribution(body: ContributionIn, who: Annotated[Account, Depends(auth
     another body or author a conflict (409). {uuid, status, new}, and `osm: "will_publish"`
     when it will leave for OSM in her name once accepted, or `osm: "kept"` with
     `osm_reason` when a rule keeps it on Surveillance World (osm_outlook). Published at
-    once (lifecycle, migration 028) but a deletion signal (pending), behind the tier's
-    rights (403 tier_*) and the brake (429 brake, daily_limit, removals), with what it replaces
+    once (lifecycle, migration 028) but a deletion signal (pending), behind the
+    brake (429 brake, daily_limit, removals), with what it replaces
     (`prior`) and its worth (`points`); a published change of the field stores the living
     layer's (state.store_field)."""
     uid = v4(body.uuid)
@@ -2474,7 +2474,8 @@ def export_data(conn, who: Account) -> dict:
             # Her pseudonym on the public history of the cameras she surveyed (024).
             "history_pseudonym": who.history_pseudonym,
             "test": who.test,
-            # A public profile, and since which day it says where the cameras stand (037).
+            # A public profile; the day its plan was agreed to apart (037), of the accounts that did
+            # before 2026-12-31: kept, read by nothing else, left out with « public ».
             "public": public,
             "places_public_on": places_on,
             # Her choice to publish on OSM (migrations 016, 022): on while OSM accepts her
@@ -2541,8 +2542,11 @@ def leaderboard_rows(
     kind: Literal[leaderboard.KINDS] = "total",
 ):
     """The top of the opted-in accounts for a period and a kind of points, with the
-    caller's own row when it is outside (lacarte.api.leaderboard.board)."""
+    caller's own row when it is outside (lacarte.api.leaderboard.board); 404 no_leaderboard
+    while there is none (lacarte.api.score.board_shown)."""
     with pool.connection() as conn:
+        if not scoring.board_shown(scoring.ranked_accounts(conn)):
+            fail(404, "no_leaderboard")
         return leaderboard.board(conn, who, period or leaderboard.this_month(), kind)
 
 

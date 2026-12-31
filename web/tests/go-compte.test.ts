@@ -15,7 +15,7 @@ import {
   todoNear,
 } from "../src/go/compte/lists.ts";
 import { RULES } from "../src/go/game/rules.ts";
-import { bigName, day, dayAdded, type InvCamera, month, n, nextKey, type Tier, tierBar } from "../src/go/compte/model.ts";
+import { bigName, day, dayAdded, type InvCamera, month, n, type Tier, tierBar } from "../src/go/compte/model.ts";
 
 test("a rarity step lights one bar per step reached, none when unknown", () => {
   assert.deepEqual(rarityBars("common"), ["on", "", "", "", ""]);
@@ -100,28 +100,21 @@ test("figures with the French thousands' space", () => {
   assert.equal(n(1234567).replace(/\s/g, " "), "1 234 567");
 });
 
-const tier = (next: Tier["next"]): Tier => ({ tier: "repereur", points: 100, rights: [], next });
-const next = { tier: "arpenteur", points: 300, rights: [], missing: 100 };
+const tier = (next: Tier["next"]): Tier => ({ tier: "repereur", points: 100, next });
+const next = { tier: "arpenteur", points: 300, missing: 100 };
 
-test("the next tier: the right it opens, or its own name when it opens none", () => {
-  const vigie = RULES.tiers.find((x) => x.tier === "vigie");
-  assert.deepEqual(vigie?.rights, [], "asking for a deletion is everyone's");
-  assert.ok(RULES.tiers[0].rights.includes("request_deletion"));
-  assert.equal(nextKey({ tier: "vigie", rights: [] }), "go.tiers.vigie");
-  assert.equal(nextKey({ tier: "arpenteur", rights: ["move_others"] }), "go.rights.move_others");
+test("the tiers are titles: none opens anything", () => {
+  for (const x of RULES.tiers) assert.deepEqual(Object.keys(x).sort(), ["points", "tier"]);
 });
 
-test("the tier's bar: the share done, the pending share after it, kept within the way", () => {
-  assert.deepEqual(tierBar(200, 0, tier(next)), { done: 50, wait: 0 });
-  assert.deepEqual(tierBar(160, 22, tier(next)), { done: 30, wait: 11 });
-  // Pending points never push the bar past the next tier.
-  assert.deepEqual(tierBar(280, 500, tier(next)), { done: 90, wait: 10 });
+test("the tier's bar: the share done, kept within the way", () => {
+  assert.equal(tierBar(200, tier(next)), 50);
+  assert.equal(tierBar(160, tier(next)), 30);
   // Below the tier's floor or past the next one: held at the ends.
-  assert.deepEqual(tierBar(50, 0, tier(next)), { done: 0, wait: 0 });
-  assert.deepEqual(tierBar(900, 0, tier(next)), { done: 100, wait: 0 });
-  // The top tier has no next one: what counts, and what still waits, of them all.
-  assert.deepEqual(tierBar(5000, 0, tier(null)), { done: 100, wait: 0 });
-  assert.deepEqual(tierBar(960, 40, tier(null)), { done: 96, wait: 4 });
+  assert.equal(tierBar(50, tier(next)), 0);
+  assert.equal(tierBar(900, tier(next)), 100);
+  // The top tier has no next one.
+  assert.equal(tierBar(5000, tier(null)), 100);
 });
 
 test("the big pseudonym: upper case, its box grows with its letters, a pattern id of its own", () => {

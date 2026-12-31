@@ -25,10 +25,8 @@ async function ground(person) {
 }
 
 export default async function (j) {
-  const { camera, points } = j.place.p6;
+  const { camera } = j.place.p6;
   const who = j.place.accounts(j.format).p6;
-  // Moving is earned: the account is given the points it takes, straight in the database.
-  j.env.harness?.givePoints(who, points);
   const me = await j.person({ who });
 
   j.step("open the camera and take up its position");
@@ -36,12 +34,6 @@ export default async function (j) {
   const { body: sheet } = await me.api(`api/camera?camera=${camera.id}`);
   const old = sheet.lines.position.value;
   const pencil = `${go("fiche.line")}[data-line='position'] ${go("fiche.edit")}`;
-  // On a test site nothing gives the points but the database, by hand. Asked of the API: the
-  // sheet shows the pencil until its answer says this account may not move yet.
-  if (!j.env.harness && sheet.rights?.move?.allowed === false) {
-    j.skipped = `${who} has not the points to move a camera`;
-    return;
-  }
   await me.press(pencil);
   await me.see(tip);
   await me.atRest();

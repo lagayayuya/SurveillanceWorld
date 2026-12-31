@@ -18,7 +18,7 @@ from test_api_app import TODAY, move, verify
 
 from lacarte import direction, optics, participation
 from lacarte.api import app as api
-from lacarte.api import game, live, state
+from lacarte.api import live, state
 from lacarte_jeu import rules
 
 near_wall = test_api_app.near_wall  # a fixture: an outdoor camera and a point by a facade
@@ -39,13 +39,6 @@ def fresh(pg_dsn, client):
         conn.execute("UPDATE accounts SET daily_limit = NULL, history_pseudonym = false,"
                      " created_on = current_date")  # fmt: skip
     api.limits.hits.clear()
-
-
-@pytest.fixture(autouse=True)
-def every_right(monkeypatch):
-    """The lifecycle's own rules, whatever the tier (the tiers' gates with real scores:
-    tests/test_game_api.py)."""
-    monkeypatch.setattr(game, "allows", lambda conn, account_id, right: True)
 
 
 @pytest.fixture(scope="module")
@@ -243,37 +236,21 @@ def test_the_same_send_again_is_a_no_op_and_another_body_a_conflict(client, cams
         assert conn.execute("SELECT count(*) FROM contributions").fetchone()[0] == 1
 
 
-# --- the tier's gates (game.allows) ----------------------------------------------------------
+# --- a name's gate (lifecycle.gate) ----------------------------------------------------------
 
 
-def test_the_tier_gates_answer_403_with_their_reason(client, cams, build_id, near_wall,
-                                                    monkeypatch):  # fmt: skip
+def test_only_a_name_asks_for_a_change_of_one_s_own(client, cams, build_id, near_wall):
+    """Everything else is every account's from its first day (2026-12-31), another's camera
+    included."""
     cam, to = near_wall
-    asked = []
-
-    def refused(conn, account_id, right):
-        asked.append(right)
-        return False
-
-    monkeypatch.setattr(game, "allows", refused)
-    _, r = move(client, cam, build_id, to)
-    assert (r.status_code, r.json()) == (403, {"error": "tier_move_other"})
+    assert ok(move(client, cam, build_id, to)[1])["status"] == "published"
     _, r = send(client, cams[1], build_id, "name", answer="Gertrude")
     assert (r.status_code, r.json()) == (403, {"error": "rename_needs_change"})
-    _, r = send(client, cams[1], build_id, "shape", answer="dome")
-    assert r.status_code == 200
-    _, r = send(client, cams[1], build_id, "name", answer="Gertrude")
-    assert (r.status_code, r.json()) == (403, {"error": "tier_rename"})
-    _, r = send(client, cams[1], build_id, "remove")
-    assert (r.status_code, r.json()) == (403, {"error": "tier_request_removal"})
-    assert asked == ["move_other", "rename", "request_removal"]
-    # Her own add is hers to move, whatever her tier.
-    _, added = add(client, build_id, live.TO_LL.transform(cam.x + 8, cam.y + 8))
-    r = client.post("/api/contributions", headers=headers(), json={
-        "kind": "move", "uuid": str(uuid.uuid4()), "camera": added, "build_id": build_id,
-        "day": TODAY, "on_site": True, "lon": to[0], "lat": to[1],
-        "placement": "free"})  # fmt: skip
-    assert ok(r)["status"] == "published"
+    assert send(client, cams[1], build_id, "shape", answer="dome")[1].status_code == 200
+    assert ok(send(client, cams[1], build_id, "name", answer="Gertrude")[1])["status"] == (
+        "published"
+    )
+    assert ok(send(client, cams[2], build_id, "remove")[1])["status"] == "pending"
 
 
 def test_a_name_is_checked_and_published(client, cams, build_id):

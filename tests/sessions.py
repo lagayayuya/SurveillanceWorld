@@ -21,15 +21,20 @@ NO_LOGIN = "test-account-without-password"  # not an argon2 hash: never signs in
 
 _dsn: str | None = None
 _tokens: dict[tuple[str, str], str] = {}
+_staff: dict[tuple[str, str], str] = {}  # the accounts of the marked sessions
 
 
 def configure(dsn: str) -> None:
-    """The API on the test database, writes from ORIGIN, the local cookie (no Secure)."""
+    """The API on the test database, writes from ORIGIN, the local cookie (no Secure). The
+    team's sessions marked anew: the reauthentication lasts ten minutes, a whole run longer."""
     global _dsn
     _dsn = dsn
     api.settings.dsn, api.settings.origin = dsn, ORIGIN
     api.settings.cookie_secure = False
     auth.throttle.clear()
+    for key, aid in _staff.items():
+        if key[0] == dsn and key in _tokens:
+            mark(key[1], aid)
 
 
 def account_id(name: str, dsn: str | None = None, role: str | None = None, conn=None) -> str:
@@ -63,6 +68,7 @@ def token(who: str) -> str:
             _tokens[key] = auth.open_session(conn, aid, date.today())
             role = conn.execute("SELECT role FROM accounts WHERE id = %s", (aid,)).fetchone()[0]
         if role in auth.PRIVILEGED:
+            _staff[key] = aid
             mark(who, aid)
     return _tokens[key]
 

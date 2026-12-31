@@ -170,7 +170,9 @@ images and basemap read it when they are built, punk's map unchanged.
   ends on 7 px of the page's ground. The plan: earth `--bg`, squares and buildings
   `--surface`, parks `--map-park`, water `--tile`, roads one full
   line, inside and edge alike (`--map-road`, the one key of a street no camera films, on the account's
-  plan too: 1.97:1 on the ground in dark, 1.59:1 in light), railways and tunnels quieter; place names in `--text`, street names and house numbers in `--text-2`.
+  plan too: 3.03:1 on the ground in dark, 1.59:1 in light), tunnels and passages through a
+  building the same line dashed `[2, 1.6]` (`--map-tunnel-dash`, `tunnels.ts`; from z14 over our own
+  streets, `layers.ts` tunnelsOver, the open roads above), railways quieter; place names in `--text`, street names and house numbers in `--text-2`.
 - Streets: each level's colour from the ramp's class 3 to the camera's green; with a camera
   open, its own streets in `--cam` whatever the level, the others' in the ramp's class 3.
 - Fields: each level an opaque pattern (`--cam` at 0.10, 0.28, 0.55 over the ground, made

@@ -266,7 +266,7 @@ def test_one_door_out_of_the_list():
 # --- what who had asked for its deletion learns --------------------------------------------------
 
 
-def test_who_had_asked_is_answered_alike_for_either_reason(client, cams, pg_dsn):
+def test_who_had_asked_is_answered_alike_for_either_reason(client, cams, pg_dsn, small_board):
     """Her request granted, she takes it back: decided already, whatever the team's reason; and
     all she and anyone reads is the same."""
     uid = asked_for(pg_dsn, cams[0])

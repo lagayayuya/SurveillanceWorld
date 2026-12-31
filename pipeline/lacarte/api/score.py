@@ -1,101 +1,51 @@
-"""What an account has earned (Surveillance Go, rules/game.yaml `points`, `pending`, `tiers`,
-`badges`), computed on read from days: nothing about a row's state is stored.
+"""What an account has earned (Surveillance Go, rules/game.yaml `points`, `tiers`, `badges`),
+computed on read: nothing about a row's state is stored.
 
-A row that earns is a contribution received in `live` mode (`points` > 0, written at
-publish by lacarte.api.game.award; NULL on every legacy row). Its points are:
-- pending while it waits: a deletion signal before the team grants it; a published row until
-  another account confirms the camera — a published « toujours là ? oui », or the same
-  answer on the same line, on or after its day — or until `pending.days` days have passed
-  without a contest (counts_on: its day + 7);
-- counted from the first of those days (counted_on, its month the month it counts in);
-- nothing once undone, refused or withdrawn.
-A contest freezes the clock: another account's later published row giving another value to
-the same line, or a pending deletion signal on the camera, received by the day it would
-count. Only a confirmation counts it then. A contest that comes after that day changes
-nothing: a counted point is never taken back but by an undo.
+A row that earns is a contribution received in `live` mode (`points` > 0, written at publish by
+lacarte.api.game.award; NULL on every legacy row). Its points count from the day it is received,
+its month the month they count in, as long as it stands: published, or a deletion request the
+team has yet to decide on. Undone, refused or withdrawn, it earns nothing; published again, it
+earns what it did, on the same day. Nothing waits: no confirmation, no delay (2026-12-31).
 
 Legacy rows (points NULL) keep the old scale (rules/leaderboard.yaml through
 lacarte.api.leaderboard.awards), counted once accepted (validated, applied, superseded; an
 old queue's row the team published since counts as accepted, in the month decided).
-Score = legacy points + counted new points; pending ones are shown apart and count for
-nothing else (tier, badges, ranking).
+Score = legacy points + new points, all of them in the tier, the badges and the ranking.
 """
 
 from __future__ import annotations
 
 from collections import Counter, defaultdict
 from dataclasses import dataclass, replace
-from datetime import date, timedelta
+from datetime import date
 
-from lacarte.api import auth, leaderboard, state
+from lacarte.api import auth, leaderboard, state, written
 from lacarte.api.places import communes
 from lacarte_jeu import badges, rules
 
 LINE_KINDS = ("move", "shape", "direction", "operator", "height", "tilt")
 NO_ANSWER = ("unknown", "not_visible", "unsure")
-CONTESTED_KINDS = ("shape", "operator", "height", "tilt", "direction")
 
-
-def pending_days() -> int:
-    return int(rules.game()["pending"]["days"])
-
-
-# A row that earns, with its confirmation's day and whether a contest froze it. {f}: more
-# conditions on c (an author, or there being one: a deleted account's row earns nobody anything,
-# and lacarte.api.asked alone reads it, anyone's confirmation then being someone else's).
-ROWS_SQL = """
-SELECT c.uuid::text, c.author_id::text, c.camera_id, c.kind, c.answer, c.status,
-       c.published_on, c.points, c.payload->'game',
-       least(
-        (SELECT min(o.published_on) FROM contributions o
-         WHERE o.camera_id = c.camera_id AND o.kind = 'verify' AND o.status = 'published'
-           AND o.published_on >= c.published_on AND o.answer = 'present'
-           AND (o.author_id IS DISTINCT FROM c.author_id OR c.author_id IS NULL)),
-        (SELECT min(o.published_on) FROM contributions o
-         WHERE c.kind IN ('shape', 'operator', 'height', 'tilt', 'direction')
-           AND o.camera_id = c.camera_id AND o.kind = c.kind AND o.status = 'published'
-           AND o.published_on >= c.published_on
-           AND (o.author_id IS DISTINCT FROM c.author_id OR c.author_id IS NULL)
-           AND o.answer IS NOT DISTINCT FROM c.answer
-           AND o.direction_deg IS NOT DISTINCT FROM c.direction_deg),
-        -- What a merge brought (lacarte.api.merging): counted already, it stays so.
-        (c.payload->'merged'->>'counted')::date),
-       EXISTS (SELECT FROM contributions o
-        WHERE o.camera_id = c.camera_id AND o.status = 'published'
-          AND o.published_on BETWEEN c.published_on AND c.published_on + %(days)s
-          AND o.published_seq > c.published_seq
-          AND o.author_id IS DISTINCT FROM c.author_id
-          AND o.kind = (CASE c.kind WHEN 'add' THEN 'move' ELSE c.kind END)
-          AND o.kind IN ('move', 'shape', 'operator', 'height', 'tilt', 'direction')
-          AND coalesce(o.answer, '') NOT IN ('unknown', 'not_visible')
-          AND (o.kind = 'move' OR (o.answer, o.direction_deg)
-                                  IS DISTINCT FROM (c.answer, c.direction_deg)))
-       OR EXISTS (SELECT FROM contributions o
-        WHERE o.camera_id = c.camera_id AND o.status = 'pending' AND o.kind = 'verify'
-          AND o.answer = 'not_found' AND o.author_id IS DISTINCT FROM c.author_id
-          AND o.received_on <= coalesce(c.published_on + %(days)s, current_date))
-       -- Deleted by the team meanwhile (018), or by a request it granted: it waits as long as its
-       -- camera is off the map, but for the request itself. Counted the last of these days, it
-       -- stays, deleted that same day or not. A camera whose add is undone was not taken off: the
-       -- list, whatever it says of it, changes nothing.
-       OR (NOT (c.kind = 'verify' AND c.answer IS NOT DISTINCT FROM 'not_found') AND (EXISTS (
-          SELECT FROM hidden_cameras h WHERE h.camera_id = c.camera_id
-          AND h.added_on < coalesce(c.published_on + %(days)s, current_date + 1)
-          AND NOT EXISTS (SELECT FROM contributions a WHERE a.camera_id = c.camera_id
-                          AND a.kind = 'add' AND a.status = 'undone'))
-        OR EXISTS (SELECT FROM contributions o WHERE o.camera_id = c.camera_id
-          AND o.status = 'published' AND o.kind = 'verify' AND o.answer = 'not_found'
-          AND o.published_on < coalesce(c.published_on + %(days)s, current_date + 1)))),
-       coalesce(c.published_seq, 0)
+# A row that stands, on `contributions c`: published, or a deletion request that waits for the
+# team, put back to decide after it was granted included (undone then, its last word « waits »).
+STANDS = (
+    "(c.status IN ('published', 'pending') OR (c.status = 'undone' AND c.kind = 'verify'"
+    f" AND c.answer = 'not_found' AND coalesce({written.LAST_WAITS}, false)))"
+)
+# {f}: an author, or there being one (a deleted account's row earns nobody anything). The day is
+# the one it was received: a request granted later was published that later day.
+ROWS_SQL = f"""
+SELECT c.uuid::text, c.author_id::text, c.camera_id, c.kind, c.answer, c.points,
+       c.payload->'game', coalesce(least(c.received_on, c.published_on), c.day)
 FROM contributions c
-WHERE c.points > 0 AND c.status IN ('published', 'pending') {f}
+WHERE c.points > 0 AND {STANDS} {{f}}
+ORDER BY 8, c.published_seq NULLS LAST, 1
 """
 
 
 @dataclass(frozen=True)
 class Earned:
-    """What one row earns (or one legacy award): `counted` with its day, or pending with the
-    day it will count (None: it waits for a confirmation or the team)."""
+    """What one row earns (or one legacy award), and the day it counts from."""
 
     uuid: str
     account: str
@@ -103,48 +53,29 @@ class Earned:
     kind: str
     answer: str | None
     points: int
-    counted: bool
-    day: date | None  # counted: the day it counted; pending: the day it will (or None)
-    month: str | None  # counted: YYYY-MM
+    day: date
+    month: str  # YYYY-MM, the one it counts in
     legacy: bool = False
-    published_on: date | None = None
-    waits: str | None = None  # pending: confirmation, contest or team
     game: dict | None = None  # payload.game: step, lines, commune
 
 
-def judged(row: tuple, today: date) -> Earned:
-    (uid, account, cam, kind, answer, status, published_on, pts, game, confirmed_on,
-     contested, _) = row  # fmt: skip
-    if status == "pending":
-        return Earned(uid, account, cam, kind, answer, pts, False, None, None,
-                      waits="team", game=game)  # fmt: skip
-    due = published_on + timedelta(days=pending_days())
-    days = [d for d in (confirmed_on, None if contested else due) if d is not None and d <= today]
-    if days:
-        on = min(days)
-        return Earned(uid, account, cam, kind, answer, pts, True, on, on.strftime("%Y-%m"),
-                      published_on=published_on, game=game)  # fmt: skip
-    return Earned(uid, account, cam, kind, answer, pts, False, None if contested else due,
-                  None, published_on=published_on,
-                  waits="contest" if contested else "confirmation", game=game)  # fmt: skip
-
-
-def new_rows(conn, today: date, account: str | None = None) -> list[Earned]:
+def new_rows(conn, account: str | None = None) -> list[Earned]:
     f, args = "AND c.author_id IS NOT NULL", {}
     if account:
         f, args = "AND c.author_id = %(who)s", {"who": account}
-    rows = conn.execute(ROWS_SQL.format(f=f), {"days": pending_days(), **args}).fetchall()
-    return once(sorted(((judged(r, today), r[-1]) for r in rows),
-                       key=lambda p: (not p[0].counted, p[1])))  # fmt: skip
+    return once([
+        Earned(uid, who, cam, kind, answer, pts, day, day.strftime("%Y-%m"), game=split)
+        for uid, who, cam, kind, answer, pts, split, day in
+        conn.execute(ROWS_SQL.format(f=f), args)])  # fmt: skip
 
 
-def once(items: list[tuple[Earned, int]]) -> list[Earned]:
+def once(items: list[Earned]) -> list[Earned]:
     """A line of a camera pays its author once (lacarte.api.game.paid_lines says it at the
     send): when an answer taken back and sent again is published again, or a merge brings it
-    back, beside the one paid since, the first counted keeps the points."""
+    back, beside the one paid since, the first received keeps the points."""
     paid: dict[tuple[str, str], set[str]] = defaultdict(set)
     out = []
-    for e, _ in items:
+    for e in items:
         lines = {k: v for k, v in ((e.game or {}).get("lines") or {}).items() if v}
         had = paid[(e.account, e.camera)]
         points = e.points - sum(v for k, v in lines.items() if k in had)
@@ -152,15 +83,6 @@ def once(items: list[tuple[Earned, int]]) -> list[Earned]:
         if points > 0:
             out.append(e if points == e.points else replace(e, points=points))
     return out
-
-
-def counted_on(conn, uuids: list[str], today: date | None = None) -> dict[str, date]:
-    """uuid -> the day its points counted, for those of these changes whose points do."""
-    rows = conn.execute(ROWS_SQL.format(f="AND c.author_id IS NOT NULL"
-                                        " AND c.uuid = ANY(%(uuids)s::uuid[])"),
-                        {"days": pending_days(), "uuids": uuids}).fetchall()  # fmt: skip
-    judges = [judged(r, today or date.today()) for r in rows]
-    return {e.uuid: e.day for e in judges if e.counted}
 
 
 # The legacy rows as the old scale reads them: an old queue's row the team published since
@@ -190,14 +112,14 @@ def legacy_earned(conn, account: str | None = None) -> list[Earned]:
             continue
         r = by_uuid[a.uuid]
         out.append(Earned(a.uuid, a.account, a.camera_id, "bonus" if a.bonus else r.kind,
-                          r.answer, a.points, True, r.decided_on or r.day, a.month,
+                          r.answer, a.points, r.decided_on or r.day, a.month,
                           legacy=True))  # fmt: skip
     return out
 
 
 # What everyone's earned items depend on, read in one cheap pass: a new publication, an undo
-# or « rétablir » (an event), a deletion signal received or decided, a decision, a camera
-# deleted by the team or put back, an account deleted (its rows without author) change it.
+# or « rétablir » (an event), a deletion request received or decided, a decision, an account
+# deleted (its rows without author) change it.
 # Everyone's items are kept for the last one (per process), so the leaderboard, the dashboards
 # and the profiles read them once per change, not once per request.
 FINGERPRINT_SQL = (
@@ -205,20 +127,19 @@ FINGERPRINT_SQL = (
     " count(*) FILTER (WHERE status = 'pending'), count(*) FILTER (WHERE status = 'undone'),"
     " count(*) FILTER (WHERE status IN ('validated', 'applied', 'superseded')),"
     " max(decision_seq), sum(published_on - DATE '2000-01-01'),"
-    " sum(received_on - DATE '2000-01-01'), (SELECT max(seq) FROM contribution_events),"
-    " (SELECT md5(string_agg(camera_id || added_on, ' ' ORDER BY camera_id)) FROM hidden_cameras)"
+    " sum(received_on - DATE '2000-01-01'), (SELECT max(seq) FROM contribution_events)"
     " FROM contributions"
 )
 _everyone: list = [None]  # (key, items), replaced whole
 
 
-def earned(conn, today: date, account: str | None = None) -> list[Earned]:
+def earned(conn, account: str | None = None) -> list[Earned]:
     if account is not None:
-        return [*legacy_earned(conn, account), *new_rows(conn, today, account)]
-    key = (today, pending_days(), *conn.execute(FINGERPRINT_SQL).fetchone())
+        return [*legacy_earned(conn, account), *new_rows(conn, account)]
+    key = conn.execute(FINGERPRINT_SQL).fetchone()
     cached = _everyone[0]
     if cached is None or cached[0] != key:
-        cached = (key, [*legacy_earned(conn), *new_rows(conn, today)])
+        cached = (key, [*legacy_earned(conn), *new_rows(conn)])
         _everyone[0] = cached
     return list(cached[1])
 
@@ -228,12 +149,12 @@ def this_month(today: date) -> str:
 
 
 def total(items: list[Earned], month: str | None = None) -> int:
-    return sum(e.points for e in items if e.counted and (month is None or e.month == month))
+    return sum(e.points for e in items if month is None or e.month == month)
 
 
-def score(conn, account: str, today: date | None = None) -> int:
-    """Legacy points and counted new points: what the tier reads."""
-    return total(earned(conn, today or date.today(), account))
+def score(conn, account: str) -> int:
+    """Legacy points and new ones: what the tier reads."""
+    return total(earned(conn, account))
 
 
 # --- where a camera stands -------------------------------------------------------------------
@@ -267,6 +188,12 @@ def ranked_accounts(conn) -> dict[str, str]:
     ).fetchall())  # fmt: skip
 
 
+def board_shown(ranked: dict[str, str]) -> bool:
+    """Whether there is a leaderboard: enough accounts to rank (rules/game.yaml `leaderboard`).
+    Without one, no answer says a rank."""
+    return len(ranked) >= rules.game()["leaderboard"]["from_accounts"]
+
+
 @dataclass
 class Line:
     account: str
@@ -280,11 +207,11 @@ class Line:
 
 def lines(items: list[Earned], tabs, where: dict, month: str | None,
           area: str | None) -> dict[str, Line]:  # fmt: skip
-    """Per account: its counted points in the period (and the area), the cameras and the
+    """Per account: its points in the period (and the area), the cameras and the
     towns they were earned on."""
     out: dict[str, Line] = {}
     for e in items:
-        if not e.counted or (month is not None and e.month != month):
+        if month is not None and e.month != month:
             continue
         code = where.get(e.camera)
         if not in_area(tabs, code, area):
@@ -326,10 +253,10 @@ def rank_of(account: str, points: dict[str, int], names: dict[str, str]) -> int 
 
 def counters(conn, tabs, account: str, items: list[Earned], where: dict,
              states: dict) -> tuple[dict[str, int], list[str]]:  # fmt: skip
-    """rules/game.yaml `badges`' seven counters for the account, from its counted rows
-    (legacy accepted ones too), and the shapes it met. `states`: the effective state of
+    """rules/game.yaml `badges`' seven counters for the account, from its rows that
+    earn (legacy accepted ones too), and the shapes it met. `states`: the effective state of
     every camera of `items` (removed, kind, owner now)."""
-    mine = [e for e in items if e.account == account and e.counted and e.kind != "bonus"]
+    mine = [e for e in items if e.account == account and e.kind != "bonus"]
 
     def standing(cam):
         st = states.get(cam)
@@ -361,7 +288,7 @@ def counters(conn, tabs, account: str, items: list[Earned], where: dict,
 
 
 def pioneered(conn, tabs, account: str, mine: list[Earned], where: dict, states: dict) -> int:
-    """The communes the account opened: its counted adds placed in a unit where the served
+    """The communes the account opened: its adds placed in a unit where the served
     build has no camera and no standing add came before (a legacy add first, then by
     publication)."""
     if tabs is None:

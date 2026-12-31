@@ -24,8 +24,9 @@ import { locale, t } from "./i18n";
 import { GO_TAG_PREFIX, MARKS, pictoImage, TAG_PREFIX } from "./icons";
 import { lite } from "./lite";
 import { SEA_FADE } from "./mapedge";
-import { PUNK_PORTION_WIDTH, streetWidth } from "./streetwidth";
+import { asWideAs, PUNK_PORTION_WIDTH, streetWidth } from "./streetwidth";
 import { palette, themeAreaOpacity, ui, waterOverFields } from "./theme";
+import { TUNNEL } from "./tunnels";
 
 /** Surveillance Go's map (theme/go/map.css, go/stickers.ts): the layers read the theme in
  * force when they are built (theme.ts ui()) and draw the boards' map where it differs from
@@ -1042,13 +1043,48 @@ const PARENT_ZOOMS = 2;
 const shownFrom = (value: unknown, z: number): ExpressionSpecification | null =>
   typeof value === "number" ? (["step", ["zoom"], 0, z, value] as ExpressionSpecification) : null;
 const liftedFrom = (l: LayerSpecification) =>
-  /^roads_(bridges_)?other(_casing)?$/.test(l.id) ? PATHS_MIN : DETAIL_MIN;
+  /^roads_(bridges_)?other(_casing)?$/.test(l.id) ? PATHS_MIN : go() ? STREETS_FROM : DETAIL_MIN;
 const lifts = (l: LayerSpecification) =>
   l.type === "line" &&
   l["source-layer"] === "roads" &&
   !/^roads_(tunnels_|rail|runway|taxiway)/.test(l.id) &&
   // Drawn past the street level (the flavour's `_casing_early` stop at z12).
   (l.maxzoom ?? Number.POSITIVE_INFINITY) > DETAIL_MIN;
+
+/** Go: our streets, whose tiles do not say which are under the ground or go through a building, are
+ * one full line; the basemap says it. From where they are drawn, over each of its tunnels
+ * (tunnels.ts: one dashed line), the ground's colour then the dashes, as wide as our
+ * line; the open roads, lifted from there too, pass above (`stacked`). */
+const STREETS_FROM = 14;
+const TUNNEL_GROUND = "-ground";
+function tunnelsOver(basemap: LayerSpecification[]): LayerSpecification[] {
+  const page = basemap.find((l) => l.type === "background")?.paint as Record<string, unknown>;
+  const ground = page?.["background-color"];
+  const over = basemap.flatMap((l) => {
+    const kind = TUNNEL.exec(l.id)?.[1];
+    if (!go() || !kind || l.type !== "line" || typeof ground !== "string") return [];
+    const wide = asWideAs(punkStreetWidth(), kind, l.paint?.["line-width"]);
+    const paint = {
+      "line-width": wide,
+      "line-opacity": shownFrom(1, STREETS_FROM) as ExpressionSpecification,
+    };
+    const line = { ...l, minzoom: Math.max(l.minzoom ?? 0, STREETS_FROM - PARENT_ZOOMS) };
+    const { "line-dasharray": dash, "line-color": colour } = l.paint ?? {};
+    return [
+      { ...line, id: `${l.id}${TUNNEL_GROUND}`, paint: { ...paint, "line-color": ground } },
+      {
+        ...line,
+        id: `${l.id}${LIFTED}`,
+        paint: { ...paint, "line-color": colour, ...(dash ? { "line-dasharray": dash } : {}) },
+      },
+    ] as LayerSpecification[];
+  });
+  // Every ground first: where two meet, the dashes of neither are cut.
+  return [
+    ...over.filter((l) => l.id.endsWith(TUNNEL_GROUND)),
+    ...over.filter((l) => l.id.endsWith(LIFTED)),
+  ];
+}
 
 /** Punk: the basemap's water drawn again over the fields from the street level, where the
  * fields are (product owner, 2026-10-15: the halftone hid the Seine and the canals), see
@@ -1142,6 +1178,7 @@ export function drawnBasemap(basemap: LayerSpecification[]): LayerSpecification[
       .flatMap(atBorder),
     ...basemap.flatMap(placeNames).flatMap(insideNames),
     ...waterOver(basemap),
+    ...tunnelsOver(basemap),
     ...copies,
   ];
 }
@@ -1289,7 +1326,11 @@ export function stacked(
   const drawn = drawnBasemap(basemap);
   const labels = drawn.filter((l) => l.type === "symbol");
   const water = drawn.filter((l) => l.id === WATER_OVER || l.id === WATER_SHORE);
-  const lifted = drawn.filter((l) => ABOVE_FIELDS.has(l.id) || l.id.endsWith(LIFTED));
+  // Go: the tunnels' dashes over our full lines, then the open roads over them (tunnelsOver).
+  const under = drawn.filter((l) => /^roads_tunnels_.*(-ground|-lifted)$/.test(l.id));
+  const roads = drawn.filter((l) => l.id.endsWith(LIFTED) && !under.includes(l));
+  const buildings = drawn.filter((l) => ABOVE_FIELDS.has(l.id));
+  const lifted = [...buildings, ...under, ...roads];
   const ground = drawn.filter(
     (l) => l.type !== "symbol" && !lifted.includes(l) && !water.includes(l),
   );
@@ -1306,8 +1347,10 @@ export function stacked(
   return [
     ...ground,
     ...below.slice(0, streets),
-    ...lifted,
-    ...below.slice(streets, areas),
+    ...(under.length
+      ? [...buildings, ...below.slice(streets, streets + 1), ...under, ...roads]
+      : lifted),
+    ...below.slice(under.length ? streets + 1 : streets, areas),
     ...labels.filter((l) => !PLACE_LABELS.test(l.id)),
     ...below.slice(areas),
     franceTowns(),

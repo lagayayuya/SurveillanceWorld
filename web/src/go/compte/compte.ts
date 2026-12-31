@@ -1,13 +1,13 @@
 // The account's page (boards G-Compte, G-Compte-droits, G-Compte-badge): who is signed in,
-// this month's rank, points, cameras and communes, the tier with its pending share and the
-// next right, the seven badges; « mes droits » and a badge as dialogs over the page (wide)
+// this month's rank, points, cameras and communes, the tier, the seven badges; « les niveaux »
+// and a badge as dialogs over the page (wide)
 // or the page itself (phone), at ?compte=droits and ?compte=badges&badge=<family>, so that
 // Back closes them. One mounted page for the three addresses (update(params)): the figures
 // are asked once (GET /api/me/dashboard). Signed out, the address is the sign-in window's.
 
 import { loadSession, type Me, session, settled } from "../../account/session";
 import { loadConfig } from "../../config";
-import { has, t } from "../../i18n";
+import { t } from "../../i18n";
 import { DETAIL_MIN } from "../../layers";
 import { PHONE_QUERY } from "../../layout";
 import { endFirstLoad } from "../../loading";
@@ -46,14 +46,11 @@ import {
 import {
   bigName,
   type Dashboard,
-  day,
   dayAdded,
   INV_LIMIT,
   type Inventory,
   month,
   n,
-  nextKey,
-  type Pending,
   tierBar,
   WHICH,
   type Which,
@@ -64,31 +61,7 @@ import { mountReglages } from "./reglages.ts";
 // --- the words ------------------------------------------------------------------------------
 
 export const tierName = (tier: string): string => t(`go.tiers.${tier}`);
-export const rightName = (right: string): string => t(`go.rights.${right}`);
 export const familyName = (family: string): string => t(`go.badges.family.${family}`);
-
-/** What a pending row changed: « forme », « ajout », « toujours là ? »… (« Méduse Sage » alone
- * three times told nothing), as the camera's sheet names its lines. */
-export function changedWord(p: Pending): string {
-  const lines = Object.keys(p.lines ?? {});
-  const key = p.kind === "add" ? "add" : (lines[0] ?? p.line ?? p.kind);
-  return key && has(`go.compte.what.${key}`) ? t(`go.compte.what.${key}`) : "";
-}
-
-/** The pending row's line: what changed, the day published, what it waits for, the day it
- * counts. */
-export function waitLine(p: Pending): string {
-  const from = [changedWord(p), day(p.published_on)].filter(Boolean).join(" · ");
-  const what =
-    p.waits === "team"
-      ? t("go.compte.droits.waits_team")
-      : p.waits === "contest"
-        ? t("go.compte.droits.waits_contest")
-        : p.counts_on
-          ? t("go.compte.droits.waits_until", { day: day(p.counts_on) })
-          : t("go.compte.droits.waits_confirmation");
-  return from ? `${from} · ${what}` : what;
-}
 
 /** The longest word a tile holds at 10 px, the smallest its name is written; longer (a name written
  * by hand, never drawn), its camera takes two tiles. */
@@ -425,9 +398,9 @@ class Compte extends View<Props, State> {
       badges: t("go.compte.badges"),
       badgesAll: t("go.compte.badges_all"),
       close: t("go.compte.close"),
-      droits: { title: t("go.compte.droits.title") },
+      droits: { title: t("go.compte.droits.title"), text: t("go.compte.droits.text") },
       reglagesTitle: t("go.reglages.title"),
-      seeDroits: t("go.compte.see_droits"),
+      levels: t("go.compte.levels"),
       seeBadge: t("go.compte.see_badge"),
       inv: { title: t("go.compte.inv.title"), filter: t("go.compte.inv.filter") },
       near: {
@@ -456,6 +429,8 @@ class Compte extends View<Props, State> {
             cls: `${s.notice.warn ? " warn" : ""}${s.leaving ? " bye9" : ""}`,
           }
         : null,
+      // Too few accounts for a leaderboard: no way to it (the API says so; an older one does not).
+      board: d?.rank.board !== false,
       hrefClassement: ctx.href({ classement: "" }),
       toClassement: nav({ classement: "" }),
       hrefReglages: ctx.href({ compte: "reglages" }),
@@ -491,11 +466,6 @@ class Compte extends View<Props, State> {
   private figures(d: Dashboard) {
     const ctx = this.props.ctx;
     const tier = d.tier;
-    const bar = tierBar(d.points.total, d.points.pending, tier);
-    const next = tier.next;
-    // The next right, or at the top all of them.
-    const nextRight = next ? t(nextKey(next)) : t("go.compte.top");
-    const pending = d.points.pending ? t("go.compte.pending", { n: n(d.points.pending) }) : "";
     return {
       since: d.since ? t("go.compte.since", { month: month(d.since, "long") }) : t("go.compte.tag"),
       title: t("go.compte.title", { name: d.pseudonym }),
@@ -513,12 +483,13 @@ class Compte extends View<Props, State> {
         name: tierName(tier.tier),
         points: n(d.points.total),
         unit: t("go.compte.points", { n: d.points.total }),
-        pending,
-        done: bar.done,
-        wait: bar.wait,
-        at: next ? t("go.compte.next_at", { points: n(next.points) }) : "",
-        nextRight,
-        nextLink: t("go.compte.next_link", { right: nextRight }),
+        done: tierBar(d.points.total, tier),
+        missing: tier.next
+          ? t("go.compte.droits.missing", {
+              n: n(tier.next.missing),
+              tier: tierName(tier.next.tier),
+            })
+          : null,
       },
       badgesCount: t("go.compte.badges_count", { n: d.badges.earned, of: d.badges.of }),
       badges: FAMILIES.map((f) => {
@@ -587,7 +558,6 @@ class Compte extends View<Props, State> {
   }
 
   private droits(d: Dashboard) {
-    const ctx = this.props.ctx;
     const tiers = RULES.tiers;
     const got = (i: number) => d.points.total >= tiers[i].points || i === 0;
     const cur = tiers.findIndex((x) => x.tier === d.tier.tier);
@@ -597,18 +567,7 @@ class Compte extends View<Props, State> {
         cur: i === cur ? "true" : null,
         points: String(x.points), // the boards write the thresholds bare (« 1000 »)
         name: tierName(x.tier),
-        rights: x.rights.map(rightName).join(", "),
       })),
-      pendingTitle: t("go.compte.droits.pending", { n: n(d.points.pending) }),
-      pending: d.pending.length
-        ? d.pending.map((p) => ({
-            name: p.name ?? t("go.compte.unnamed"),
-            points: `+${n(p.points)}`,
-            when: waitLine(p),
-            href: ctx.href({ cam: p.camera }),
-            open: this.nav({ cam: p.camera }),
-          }))
-        : null,
     };
   }
 
@@ -620,15 +579,13 @@ class Compte extends View<Props, State> {
     const lv = f.level;
     const goal = f.next ?? rule.thresholds[rule.thresholds.length - 1];
     const cameraphile = family === "cameraphile";
-    const counter = t(`go.badges.counter.${family}`);
     const met = new Set(d.badges.shapes);
     return {
       cls: cameraphile ? " cph" : "",
       label: t("go.badges.dialog_label", { name }),
       medals: [medal(family, lv, 96)],
       title: lv ? `${name} ${roman(lv)}` : name,
-      // What waits is beside the total (« +6 190 en attente ») and in « mes caméras »: not here.
-      counter: d.points.pending ? t("go.badges.counted", { counter }) : counter,
+      counter: t(`go.badges.counter.${family}`),
       pct: Math.min(100, Math.round((f.count / Math.max(1, goal)) * 100)),
       value: f.next === null ? n(f.count) : `${n(f.count)} / ${n(f.next)}`,
       more:

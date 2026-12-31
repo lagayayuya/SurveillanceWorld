@@ -237,32 +237,10 @@ class Reglages extends View<Props, State> {
     if (this.state.busy || this.state.s?.[flag] === on) return;
     this.setState({ busy: flag, failed: null });
     try {
-      // « public » chosen under its sentence (renderVals' note): the profile may say where.
-      const said = flag === "public" && on && { places_said: true };
-      const s = await this.props.ctx.call<Settings>("POST", "/api/me/settings", {
-        [flag]: on,
-        ...said,
-      });
+      const s = await this.props.ctx.call<Settings>("POST", "/api/me/settings", { [flag]: on });
       if (this.live) this.setState({ s, busy: null });
     } catch (e) {
       if (this.live && !this.expired(e)) this.setState({ busy: null, failed: flag });
-    }
-  }
-
-  /** « montrer le plan »: the plan shown without going private. */
-  private async showPlaces(): Promise<void> {
-    if (this.state.busy) return;
-    this.setState({ busy: "public", failed: null });
-    try {
-      const s = await this.props.ctx.call<Settings>("POST", "/api/me/settings", {
-        show_places: true,
-      });
-      if (!this.live) return;
-      // Its button goes: the focus on the choice it was beside.
-      this.focus = "reglages.public";
-      this.setState({ s, busy: null });
-    } catch (e) {
-      if (this.live && !this.expired(e)) this.setState({ busy: null, failed: "public" });
     }
   }
 
@@ -542,18 +520,10 @@ class Reglages extends View<Props, State> {
     const off = s.s?.public === false;
     const value = (f: Flag) => (f === "leaderboard" && off ? false : s.s?.[f]);
     // What the choice shows is said beside it, before it is made: what « public » would do, what
-    // it does, or that it does not yet (public from before the sentence), with « montrer le plan ».
-    // An older API says nothing of the places: no word of a public profile's.
-    const unshown = s.s?.public === true && s.s.places === false;
-    const where = !s.s?.public
-      ? "go.reglages.public_would"
-      : unshown
-        ? "go.reglages.public_unshown"
-        : s.s.places
-          ? "go.reglages.public_where"
-          : null;
+    // it does.
+    const where = s.s?.public ? "go.reglages.public_where" : "go.reglages.public_would";
     const notes: Partial<Record<Flag, string>> = {
-      ...(where && { public: t(where) }),
+      public: t(where),
       ...(off && { leaderboard: t("go.reglages.board_private") }),
     };
     const flag = (
@@ -577,14 +547,6 @@ class Reglages extends View<Props, State> {
       })),
       note: notes[f] ?? null,
       noteId: notes[f] ? `go-rg-note-${f}` : null,
-      show:
-        f === "public" && unshown
-          ? {
-              text: t("go.reglages.show_places"),
-              busy: s.busy === f,
-              run: () => void this.showPlaces(),
-            }
-          : null,
       error: s.failed === f ? t("go.reglages.failed") : null,
     });
     const modes: ModeChoice[] = ["sombre", "clair", "auto"];

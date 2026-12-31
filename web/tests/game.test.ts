@@ -63,6 +63,24 @@ test(`${cases.names.length} drawn names are Python's`, () => {
   );
 });
 
+test("10,000 ids of every form are named as Python names them, 24 signs at most", () => {
+  assert.equal(cases.many.length, 10);
+  for (const { block, first, mix: digest } of cases.many) {
+    const texts: string[] = [];
+    for (let i = block * 1000; i < (block + 1) * 1000; i++) {
+      // tests/test_game_cases.py many_names: the same ids.
+      const h = mix(`case:${i}`);
+      const hex = (n: number, w: number) => n.toString(16).padStart(w, "0");
+      const id = i % 4 === 3 ? `c${hex(h, 8)}${hex(i, 4)}` : `${"nwr"[i % 4]}${h}`;
+      const kinds = RULES.rarity.kinds;
+      texts.push(cameraName(id, kinds[i % kinds.length], i % 3).text);
+    }
+    assert.equal(texts[0], first);
+    assert.ok(texts.every((x) => [...x].length <= 24));
+    assert.equal(mix(texts.join("\n")), digest, `block ${block}`);
+  }
+});
+
 test("the hash and the draw are Python's, counts that are not prime included", () => {
   const enc = new TextEncoder();
   const hashes = cases.draws.filter((d: Any) => "text" in d);
@@ -215,9 +233,9 @@ test("tiers and badges at their boundaries", () => {
       cases.tiers,
       (c: Any) => {
         const t = tierOf(c.at);
-        return [t.tier, t.points, t.rights, t.allRights, t.next];
+        return [t.tier, t.points, t.next];
       },
-      (c: Any) => [c.tier.tier, c.tier.points, c.tier.rights, c.tier.all_rights, c.tier.next],
+      (c: Any) => [c.tier.tier, c.tier.points, c.tier.next],
     ),
     [],
   );
