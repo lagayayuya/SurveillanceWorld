@@ -1282,8 +1282,9 @@ try {
             JSON.stringify(["step", ["zoom"], 0, shows(l), own(l).paint["line-opacity"] ?? 1]),
       ),
       fromOurStreets: lifted.every((l) => shows(l) >= 14 && !(l.maxzoom <= 14)),
-      // In the tiles of the two zooms below (a loading zoom draws its parent's tiles).
-      inParents: lifted.every((l) => l.minzoom === shows(l) - 2),
+      // In the tiles of the two zooms below (a loading zoom draws its parent's tiles), or from
+      // where the flavour itself has it (the casings of service roads and slip roads: z13).
+      inParents: lifted.every((l) => l.minzoom === Math.max(own(l)?.minzoom ?? 0, shows(l) - 2)),
       // The paths' lines (the flavour's `other`) from z16, where their portions start.
       pathsFrom16: lifted.every(
         (l) => /^roads_(bridges_)?other(_casing)?-lifted$/.test(l.id) === (shows(l) === 16),
