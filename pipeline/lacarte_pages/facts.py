@@ -6,8 +6,8 @@ Two are worked out here, from the streets (edges.parquet) and the outlines, and 
 streets most cameras film, and a commune's neighbours. Kept in <work>/facts.json with the build's
 id: the next deploy of the same build reads them.
 
-    streets   the named streets of a commune, by how many cameras film them in the standard
-              estimate (a camera counts once a street): five at most
+    streets   the named streets of a commune, by how many cameras film them in the cautious
+              estimate, the share's own (a camera counts once a street): five at most
     around    the communes that touch it, by their cameras: three at most, a city held by
               arrondissement counting as one commune for those outside it
 """
@@ -30,11 +30,13 @@ import shapely
 from lacarte_pages import places
 from lacarte_pages.draw_data import share_text
 
-VERSION = 1
+VERSION = 2
 LEAST = 5  # cameras: under that a commune's page would have nothing to say
 STREETS = 5
 AROUND = 3
-STANDARD = 1  # the estimate the map opens on; a camera's band is the surest that films the street
+# The estimate of the share said just above them (filmed_ratio_cautious, the panel's); a camera's
+# band is the surest that films the street.
+CAUTIOUS = 2
 KINDS = ("fixed", "dome", "ptz", "multidome", "panorama", "alpr", "doorbell", "unknown")
 NUMBERS = ("camera_count", "n_public", "n_private_outdoor", "n_private_indoor", "n_unknown",
            "road_m", "filmed_m_cautious", *(f"n_kind_{k}" for k in KINDS))  # fmt: skip
@@ -78,7 +80,7 @@ def _part_streets(folder: Path, codes: np.ndarray, shapes: np.ndarray) -> dict[s
     for e, u in zip(edge, unit, strict=True):
         if not names[e]:
             continue
-        films = [c for c, _, b in (x.rpartition(":") for x in bands[e]) if int(b) <= STANDARD]
+        films = [c for c, _, b in (x.rpartition(":") for x in bands[e]) if int(b) <= CAUTIOUS]
         if films:
             seen[codes[u], names[e]].update(films)
     out: dict[str, list] = defaultdict(list)

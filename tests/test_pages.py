@@ -142,11 +142,11 @@ def test_one_thing_under_two():
     assert catalogue.t("lieu.per_1000", n=1.4) == "Cela fait 1,4 caméra pour 1\xa0000\xa0habitants."
 
 
-def test_the_streets_most_filmed_in_the_standard_estimate(it):
-    """A camera counts once a street, one that films it in the cautious estimate alone does not;
-    two of the same count by name, five at most."""
+def test_the_streets_most_filmed_in_the_share_s_own_estimate(it):
+    """The cautious one, as the share of streets filmed: a camera counts once a street; two of the
+    same count by name, five at most."""
     assert it["communes"]["51513"]["streets"] == [
-        ["Rue D", 3], ["Rue A", 2], ["Rue B", 1], ["Rue É", 1], ["Rue F", 1]]  # fmt: skip
+        ["Rue D", 3], ["Rue A", 2], ["Rue B", 1], ["Rue C", 1], ["Rue É", 1]]  # fmt: skip
 
 
 def test_the_neighbours_with_cameras(it):

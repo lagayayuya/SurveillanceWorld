@@ -235,7 +235,7 @@ browser profiles kept on the disk); tests `tests/offline-worker.test.ts`, `tests
   département and per commune of five cameras or more; under that the map's page, whose canonical
   address is the welcome's; a code of nothing, 404. `sitemap.xml` and `robots.txt` go with them. An
   operator that reads as a person's name is written nowhere. The figures are the panels' own, the
-  streets those that most cameras film in the standard estimate.
+  streets those that most cameras film in the cautious estimate, the share's own.
 - **The text and the map** (`go/texte.ts`, `texte.css`, `public/carte-chargement.js`): the text is
   read at once in place of « Chargement »; when the map is there it leaves the screen, and stays for
   a screen reader as long as the address is its own. Without scripts it reads whole, with its links.
