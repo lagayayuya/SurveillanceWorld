@@ -79,9 +79,10 @@ export const CI = {
     second: [2.243, 48.8992],
   },
   p19: { spot: [2.2414, 48.9009], points: 400 },
+  // Away from p17's, which land some 45 m from where they are asked for beside a wide panel.
   p20: {
     first: [2.2434, 48.8996],
-    second: [2.2424, 48.8989],
+    second: [2.2434, 48.9004],
   },
   p21: { camera: cam("n1877495266", 48.8955, 2.23656) },
   p17: {

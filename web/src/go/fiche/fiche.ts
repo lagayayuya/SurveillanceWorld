@@ -1706,6 +1706,21 @@ export function mount(host: HTMLElement, params: Params, ctx: Ctx): Mounted {
     heard = true;
     let asked = 0;
     let told: string | null = null;
+    // What a page before left on the device, leaving now: its points are played as it goes. Asked
+    // again of each piece gone: the queue may not have been read yet when the sheet opened.
+    const collectLeft = () => {
+      const left = [
+        ...[...queue.taken(id)].map(([uuid, body]) => ({ uuid, body })),
+        ...queue.waiting(id),
+      ].filter((i) => !APART.includes(i.body.kind) && !isCollected(i.uuid));
+      if (left.length)
+        collectSent(
+          queue,
+          [...new Set(left.map((i) => i.uuid))],
+          id,
+          left.some((i) => i.body.kind === "add"),
+        );
+    };
     // Once for the pieces of a send, a moment after the last.
     const read = () => {
       clearTimeout(asked);
@@ -1751,6 +1766,7 @@ export function mount(host: HTMLElement, params: Params, ctx: Ctx): Mounted {
       }),
       queue.onSent((uuid, body) => {
         if (!queue.taken(id).has(uuid)) return;
+        collectLeft();
         if (body.kind === "verify" && (body.answer === "present" || body.answer === "not_found"))
           fm.view.taken(uuid, body.answer);
         view.followQueue(queue);
@@ -1771,18 +1787,7 @@ export function mount(host: HTMLElement, params: Params, ctx: Ctx): Mounted {
       }),
     );
     follow();
-    // What a page before left on the device, leaving now: its points are played as it goes.
-    const left = [
-      ...[...queue.taken(id)].map(([uuid, body]) => ({ uuid, body })),
-      ...queue.waiting(id),
-    ].filter((i) => !APART.includes(i.body.kind) && !isCollected(i.uuid));
-    if (left.length)
-      collectSent(
-        queue,
-        [...new Set(left.map((i) => i.uuid))],
-        id,
-        left.some((i) => i.body.kind === "add"),
-      );
+    collectLeft();
   };
   hear();
 
