@@ -165,6 +165,9 @@ test("a request that is not the shell's goes past the worker", () => {
     assert.equal(w.ask(path), null, path);
   for (const path of ["/revue", "/revue.html", "/registre/commune/1", "/licences.txt", "/og.jpg"])
     assert.equal(w.ask(path, NAV), null, path);
+  // No place's, no camera's: the server's own 404, and a camera's picture is no page.
+  for (const path of ["/commune/", "/camera/n1/image.png", "/partage/ab.png", "/communes"])
+    assert.equal(w.ask(path, NAV), null, path);
   assert.equal(w.ask("/", { ...NAV, method: "POST" }), null);
   assert.equal(w.ask("/assets/main-1.js", { method: "HEAD" }), null);
   assert.equal(w.ask("/assets/main-1.js", { headers: new Headers({ range: "bytes=0-1" }) }), null);
@@ -231,6 +234,17 @@ test("the page is the network's, whatever it answers; the kept one without it or
   assert.equal(((await broken.ask("/", NAV)) as Response).status, 502);
   const cut = worker(V1, store, dead);
   assert.match(await ((await cut.ask("/?insee=1", NAV)) as Response).text(), /data-kept.*one/);
+  // At a place's, a camera's or a text's own address too: the kept page opens the same screen.
+  for (const path of [
+    "/commune/villeurbanne-69266",
+    "/commune/69266?forme=dome",
+    "/departement/corse-du-sud-2A",
+    "/camera/n998633844",
+    "/projet",
+    "/vos-donnees",
+    "/sources",
+  ])
+    assert.match(await ((await cut.ask(path, NAV)) as Response).text(), /data-kept.*one/, path);
   assert.equal(await ((await cut.ask("/assets/main-1.js")) as Response).text(), "one");
   assert.equal(await ((await cut.ask("/carte-prepaint.js?v=2")) as Response).text(), "paint one");
   const waits: number[] = [];

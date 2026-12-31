@@ -329,6 +329,62 @@ test("the loading's colours are the tokens', in light and dark", () => {
       assert.equal(value(ld, mine), value(tk, token), `${mode} ${mine} = ${token}`);
 });
 
+test("the page's text: its colours are the tokens', in light and dark", () => {
+  const css = readFileSync(new URL("../src/go/texte.css", import.meta.url), "utf8");
+  const tokens = readFileSync(new URL("../src/theme/go/tokens.css", import.meta.url), "utf8");
+  const after = (src: string, sel: string) => {
+    const i = src.indexOf(`${sel} {`);
+    assert.ok(i >= 0, sel);
+    return src.slice(i, src.indexOf("}", i));
+  };
+  const value = (src: string, name: string) =>
+    new RegExp(`${name}:\\s*([^;]+);`).exec(src)?.[1].trim().toLowerCase();
+  const dark = after(tokens, ':root[data-ui="go"][data-mode="dark"]');
+  for (const [mode, mine, theirs] of [
+    ["light", after(css, ".txt"), after(tokens, ':root[data-ui="go"]')],
+    ["dark, no script", after(css, "html:not([data-js]) .txt"), dark],
+    ["dark", after(css, "html[data-dark] .txt"), dark],
+  ])
+    for (const name of ["bg", "line", "text", "text-2", "action"])
+      assert.equal(value(mine, `--tx-${name}`), value(theirs, `--${name}`), `${mode} --${name}`);
+});
+
+// The page's text stands in for « Chargement » where it is the address's own: never both, never
+// neither.
+test("the page's text is read where it is the address's, « Chargement » elsewhere", () => {
+  const visit = (at: string, pathname: string, search = "") => {
+    const root = { dataset: {} as Record<string, string> };
+    const text = { dataset: { at } as Record<string, string>, hidden: false };
+    let waits = 0;
+    runInNewContext(SCRIPT, {
+      window: {},
+      document: {
+        documentElement: root,
+        getElementById: (id: string) => (id === "texte" ? text : { dataset: {} }),
+      },
+      location: { search, pathname },
+      localStorage: { getItem: () => null },
+      performance: { now: () => 0 },
+      setTimeout: () => waits++,
+      URLSearchParams,
+    });
+    return { text: !text.hidden, loading: waits > 0, told: root.dataset.texte === "" };
+  };
+  const read = { text: true, loading: false, told: true };
+  const wait = { text: false, loading: true, told: true };
+  assert.deepEqual(visit("/commune/69266", "/commune/villeurbanne-69266"), read);
+  assert.deepEqual(visit("/commune/69266", "/commune/un-autre-nom-69266/"), read);
+  assert.deepEqual(visit("/departement/2A", "/departement/corse-du-sud-2A"), read);
+  assert.deepEqual(visit("/camera/n12", "/camera/n12"), read);
+  assert.deepEqual(visit("/sources", "/sources"), read);
+  // The welcome's text, served or kept, is no other screen's; nor its own with the scripts.
+  assert.deepEqual(visit("/", "/"), wait);
+  assert.deepEqual(visit("/", "/commune/villeurbanne-69266"), wait);
+  assert.deepEqual(visit("/commune/69266", "/commune/bron-69029"), wait);
+  // Back from OpenStreetMap: the account is waited for, whatever the page.
+  assert.deepEqual(visit("/sources", "/sources", "?osm=1"), wait);
+});
+
 // Without the index a register path is unknown: the browser leaves for « / » by a real
 // navigation; with it, the register opens: no wait.
 test("a register path: a real navigation to « / » without the index, nothing with it", () => {
