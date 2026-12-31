@@ -192,10 +192,27 @@ ${GATE_ACCOUNTS}
 	# Errors (the 401 first) bypass the handlers above, so their Server header survives
 	# `-Server`: answer them again here, empty, with the same status; without the cache
 	# headers set above (a 401 kept a year would hide an asset once the password is given).
+	#
+	# A camera's page while the API is away (each deploy starts it again): the map's own page, which
+	# opens the camera from its address, with the error's status. Its picture stays an empty error.
 	handle_errors {
 		header -Server
-		header -Cache-Control
-		respond "" {err.status_code}
+		@fiche {
+			path /camera/*
+			not path *.png
+			expression `{err.status_code} in [502, 503, 504]`
+		}
+		handle @fiche {
+			header Cache-Control "no-store"
+			rewrite * /index.html
+			file_server {
+				status {err.status_code}
+			}
+		}
+		handle {
+			header -Cache-Control
+			respond "" {err.status_code}
+		}
 	}
 }
 

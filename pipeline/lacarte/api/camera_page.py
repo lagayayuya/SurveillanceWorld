@@ -15,7 +15,8 @@ The page and the streets are the served release's (SITE_ROOT, written by deploy/
 again when it changes. The service writes nowhere: a bounded number of pictures is kept in memory,
 under what each one says, so a change of the camera draws it again. AT_ONCE requests are worked
 on at a time (each holds a database connection and may draw), QUEUE more wait at most WAIT_S; past
-that the answer is 503 with Retry-After, and the rest of the API keeps its threads.
+that the answer is 503 with Retry-After (the page: the map's own, saying nothing of the camera), and
+the rest of the API keeps its threads.
 """
 
 from __future__ import annotations
@@ -266,17 +267,18 @@ def install(api: ModuleType) -> None:
         page = release.page()
         if page is None:
             return later()
+        more = {}
         try:
             with gate.turn():
                 status, facts = read(camera)
-        except Busy:
-            return later()
+        except Busy:  # the map opens all the same, and its sheet asks again
+            status, facts, more = 503, None, {"Retry-After": RETRY_S}
         known = camera if CAMERA_ID.fullmatch(camera) else ""
         site = api.settings.origin or "http://localhost"
         return HTMLResponse(
             written(page, site, known, facts),
             status_code=status,
-            headers={"Cache-Control": "no-store", **NOINDEX},
+            headers={"Cache-Control": "no-store", **NOINDEX, **more},
         )
 
     @r.api_route("/camera/{camera}/image.png", methods=["GET", "HEAD"])

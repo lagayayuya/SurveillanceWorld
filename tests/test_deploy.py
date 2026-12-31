@@ -118,6 +118,9 @@ class Echo(http.server.BaseHTTPRequestHandler):
     body it read)."""
 
     def do_GET(self):  # noqa: N802
+        if self.path.startswith("/camera/away"):  # an API gone: nothing answered (Caddy: 502)
+            self.close_connection = True
+            return
         got = dict(self.headers.items())
         if self.command == "POST":
             got["read"] = str(len(self.rfile.read(int(self.headers.get("Content-Length", 0)))))
@@ -315,6 +318,20 @@ def test_a_place_s_page_is_served_by_its_code_whatever_the_name(public_server, t
                  "/commune/69", "/departement/00", "/departement/69266", "/commune/villeurbanne",
                  "/commune/69266/x", "/departement/69.html", "/projet"):  # fmt: skip
         assert authed(public_server + path, None)[0] == 404, path
+
+
+@needs_caddy
+def test_a_camera_s_page_opens_the_map_while_the_api_is_away(public_server):
+    """Each deploy starts the API again, and the address of an open camera is /camera/<id>: read
+    again then, the map's page, with the error's status; nothing else changes its error."""
+    status, headers, body = authed(public_server + "/camera/away", None)
+    assert status == 502 and body == (b"<title>la-carte</title>example-brand")
+    assert headers["Cache-Control"] == "no-store" and "Server" not in headers
+    assert headers["Content-Security-Policy"] == site.CSP
+    status, headers, body = authed(public_server + "/camera/away/image.png", None)
+    assert (status, body) == (502, b"") and "Cache-Control" not in headers
+    status, _, body = authed(public_server + "/commune/nowhere", None)
+    assert (status, body) == (404, b"")
 
 
 @needs_caddy
@@ -1808,6 +1825,26 @@ def test_rollback_swaps_the_tables_back_before_the_releases():
     assert "deploy/site.py check" in text and "lacarte.lock acquire" in text
     # Not twice: the tables kept back must be the release before's build.
     assert text.index("SELECT build_id FROM meta_prev") < text.index("db/rollback.sh '$DB_DSN'")
+    # The answers that API does not know, before it starts.
+    assert text.index("current.new") < text.index("answers_aside.sql")
+    assert text.index("answers_aside.sql") < text.index("systemctl restart preview-api")
+
+
+def test_the_deploy_draws_the_living_fields_again_and_puts_the_answers_back():
+    """In the release's folder: answers_back.sql before the build is settled, the fields after the
+    tables and before the API that serves them."""
+    text = (ROOT / "deploy" / "deploy.sh").read_text()
+    back = text.index("-f db/answers_back.sql")
+    assert text.index("db/migrate.sh '$DB_DSN'") < back < text.index("db/load.sh '$API/exports")
+    fields = text.index("-m lacarte.api.fields '$DB_DSN'")
+    assert text.index("db/settle.sh '$API/exports/$STAMP'") < fields
+    assert fields < text.index("systemctl restart preview-api")
+
+
+def test_the_deploy_asks_the_page_of_a_camera_nobody_took_off():
+    text = (ROOT / "deploy" / "deploy.sh").read_text()
+    line = next(x for x in text.splitlines() if x.startswith("CAMERA="))
+    assert "hidden_cameras" in line and "contributions" in line
 
 
 # --- deploy/collecte-bootstrap.sh: the collection's user, unit and timer, in a dry run ------

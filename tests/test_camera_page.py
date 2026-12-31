@@ -201,3 +201,18 @@ def test_past_the_queue_the_others_are_sent_back(client, cams):
     t.join()
     with gate.turn():
         pass
+
+
+def test_past_the_queue_a_page_opens_the_map_all_the_same(client, cams, monkeypatch):
+    """The page is asked again by its sheet; its picture has nothing else to show."""
+
+    def full(_self):
+        raise camera_page.Busy
+
+    monkeypatch.setattr(camera_page.Gate, "turn", full)
+    r = page(client, cams[0].camera_id)
+    assert (r.status_code, r.headers["retry-after"], r.headers["cache-control"]) == (
+        503, camera_page.RETRY_S, "no-store")  # fmt: skip
+    assert "<h1>Caméra</h1>" in r.text and "og:image" not in r.text
+    r = picture(client, cams[0].camera_id)
+    assert (r.status_code, r.content) == (503, b"")
