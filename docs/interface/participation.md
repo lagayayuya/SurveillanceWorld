@@ -68,7 +68,7 @@ the answers about the camera it creates naming it by its id.
   a line is open on the map, else « envoyer » once something is answered.
   Each line shows its choices as buttons (`aria-pressed`), « je ne sais pas » first, then the
   rules' values: the shape with its stickers, three by three in the boards' order (tube, demi-boule,
-  grosse boule, multi-boules, panoramique; « Multi-boules » then its « nombre de boules »),
+  grosse boule, multi-boules, panoramique, LAPI; « Multi-boules » then its « nombre de boules »),
   the height (« vers 2 m », « vers 4 m », « 6 m et + »), the tilt (drawn), who films (« publique »,
   « commerce ou entreprise », « particulier »), then « exploitant »: a field, the names it finds
   (a list of eight at most), and « proposer « <nom> » » for a name not in the list once a public or
@@ -288,7 +288,8 @@ aussi sur OpenStreetMap ».
   direction or tilt to ask), « relevés » n/6. Its field is computed when a change is
   published, undone or restored (`live_fields`), never on read; the row keeps the fingerprint
   of what it was drawn from, and stays while its camera is off the map: put back as it was, a
-  camera is not computed again.
+  camera is not computed again. A deploy draws again those another build's buildings or rules gave
+  (`lacarte.api.fields`).
 - Read by everyone, signed in or not, `no-store`: `GET /api/camera?camera=` (the state, the
   stored field when it differs from the tiles', the game's extras, the history; 404 unknown
   or hidden, 410 removed), `GET /api/camera/history?camera=`, `GET /api/live?bbox=` (`&points=1`: without the fields)
@@ -954,6 +955,7 @@ a time of day, nor an author who does not sign.
 | « modifier », the phone's position: the camera drawn off the map's centre | at the middle of the free part, the map sliding under it | a finger would hide the point it moves; the board says no gesture |
 | « modifier » and « ajouter », the tilts on a phone: four in a row | two by two | « fortement vers le sol » touched its tile's borders (the board writes degrees) |
 | « ajouter », the lines on a phone (G-Ajouter-infos-tel, drawn on a sheet 827 px high): the camera over them, all six lines in view | the camera over them, the sheet at half the screen, or as high as the open line needs with 90 px of free map kept; under some 600 px of visible height (320 × 568, an iPhone SE with Safari's bars) full, but for a line answered on the map; held sideways, 60 % of the height | a question opened takes 272 px with its row, the sheet's head and foot 150: with the strip of map they do not fit lower; the map is one gesture away |
+| The six shapes in two rows (G-Ajouter-infos) | the same, « je ne sais pas » on a low row of its own above them | the board has no such answer; a seventh tile stood alone |
 | « ajouter », the foot on one row (G-Ajouter-infos-tel) | the same from 375 px wide; its count over its buttons under that, or when it says « points calculés à l’envoi » | the three do not fit one row |
 | « ajouter »: a pin (G-Ajouter, G-Ajouter-infos) | the camera taken up, « ? » | one object for a move and an add (the board of the move, drawn after them) |
 | « ajouter », « déjà sur la carte ? »: the window beside the point | the board's window, at the right of the map beside its buttons; a phone's as on the board | a window set on a map point must go through the shared overlay (`participate/overlay.ts`; production bug no. 1) and would hide the cameras it compares; the place is brought to the middle of what it leaves |

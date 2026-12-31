@@ -482,7 +482,7 @@ async function phoneChecks(page, what) {
 }
 
 /** A line's choices (G-Ajouter-infos .ops): `columns` to a row, none alone on the last, all of one
- * size, no word against its borders. */
+ * size, no word against its borders; the first across them all where one would be left. */
 async function tiles(page, what, field, columns) {
   await settle(page, 200);
   const m = await page.$$eval(`[data-go='modifier.choice'][data-field='${field}']`, (all) =>
@@ -498,11 +498,15 @@ async function tiles(page, what, field, columns) {
       };
     }),
   );
+  const across = m.length % columns === 1 ? m[0] : null;
+  const rest = across ? m.slice(1) : m;
+  const wide = (t) => Number(t.size.split("x")[0]);
   check(
     `${what}: ${columns} to a row, none alone, one size, their words off the borders`,
-    new Set(m.map((t) => t.x)).size === columns &&
-      m.length % columns === 0 &&
-      new Set(m.map((t) => t.size)).size === 1 &&
+    new Set(rest.map((t) => t.x)).size === columns &&
+      rest.length % columns === 0 &&
+      new Set(rest.map((t) => t.size)).size === 1 &&
+      (!across || (across.x === rest[0].x && wide(across) > columns * wide(rest[0]))) &&
       m.every((t) => t.room >= 4),
     JSON.stringify(m),
   );
