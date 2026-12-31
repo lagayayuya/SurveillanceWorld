@@ -2059,7 +2059,7 @@ try {
         `${mode}: the breadcrumb's links say where they lead, at the map's place`,
         leads.length === 2 &&
           !/insee|dep/.test(leads[0]) &&
-          leads[1].includes(`dep=${DEP}`) &&
+          new RegExp(`^/departement/[a-z-]+-${DEP}\\b`).test(leads[1]) &&
           leads.every((l) => l.endsWith(hash)),
         JSON.stringify({ leads, hash }),
       );

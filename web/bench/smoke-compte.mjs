@@ -1032,7 +1032,7 @@ try {
       near.asks > 0 &&
         near.rows.length > 0 &&
         near.rows.every((r) => /^\S.* \d+ m (TOUJOURS LÀ \?|À COMPLÉTER)$/.test(r.text)) &&
-        near.rows.every((r) => /[?&]cam=/.test(r.href)),
+        near.rows.every((r) => /\/camera\//.test(r.href)),
       JSON.stringify(near),
     );
     const lat = String(HERE.latitude);
@@ -1106,7 +1106,7 @@ try {
       "its three cameras: the one apart a link named with its name, the two a few metres apart one pin that counts them",
       v.pins.length === 1 &&
         v.pins[0].label === "Pie Vive, votre caméra" &&
-        /[?&]cam=n3/.test(v.pins[0].href) &&
+        /\/camera\/n3\b/.test(v.pins[0].href) &&
         v.pins[0].sticker &&
         v.groups.length === 1 &&
         v.groups[0].count === "2" &&
@@ -1115,7 +1115,7 @@ try {
     );
     check(
       "« ouvrir sur la carte → »: the commune shown",
-      /[?&]insee=92026/.test(v.map ?? ""),
+      /\/commune\/([a-z-]+-)?92026\b/.test(v.map ?? ""),
       v.map,
     );
     const order = await page.evaluate(() => ({
@@ -1157,7 +1157,7 @@ try {
       return {
         focus: box.contains(document.activeElement),
         rows: [...box.querySelectorAll("[data-go='compte.plan-list-row']")].map(
-          (a) => `${a.textContent.trim()}|${/[?&]cam=(\w+)/.exec(a.getAttribute("href"))?.[1]}`,
+          (a) => `${a.textContent.trim()}|${/\/camera\/(\w+)/.exec(a.getAttribute("href"))?.[1]}`,
         ),
         open: document.querySelector("[data-go='compte.plan-group']").getAttribute("aria-expanded"),
       };
@@ -1189,7 +1189,7 @@ try {
         JSON.stringify(v.pins.map((p) => p.cam).sort()) === JSON.stringify(["n4", "n5"]) &&
         v.pins.some((p) => p.label === "caméra sans nom, votre caméra") &&
         /^Vue 3D de Asnières-sur-Seine/.test(v.label) &&
-        /insee=92004/.test(v.map),
+        /\/commune\/([a-z-]+-)?92004\b/.test(v.map),
       `${v.name} ${v.said} ${JSON.stringify(v.pins)}`,
     );
     await press(page.locator(hook("compte.plan-prev")));
@@ -1339,7 +1339,7 @@ try {
     await settle(page, 600);
     check(
       "a pin opens its camera's sheet",
-      /[?&]cam=n3/.test(await search(page)),
+      /\/camera\/n3\b/.test(await search(page)),
       await search(page),
     );
     check("no page error", errors.length === 0, errors.join(" | "));
@@ -2588,7 +2588,7 @@ try {
     check(
       "Paris is one town on the plan as in the figures: one edge, two lines inside, three numbers",
       said[0] === "Paris" &&
-        /insee=75056/.test(said[1]) &&
+        /\/commune\/([a-z-]+-)?75056\b/.test(said[1]) &&
         said[2] === "1" &&
         said[3] === 0 &&
         paris.lines.in === 2 &&
@@ -3115,7 +3115,7 @@ try {
     const rows = async () =>
       page.evaluate(() =>
         [...document.querySelectorAll("[data-go='compte.plan-list-row']")].map((a) =>
-          Number(/cam=n(\d+)/.exec(a.getAttribute("href"))[1]),
+          Number(/\/camera\/n(\d+)/.exec(a.getAttribute("href"))[1]),
         ),
       );
     await box.dispatchEvent("click");
@@ -3474,7 +3474,7 @@ try {
         its.todo === 0 &&
         its.add === 0 &&
         its.zoom === 2 &&
-        /insee=92026/.test(its.map ?? "") &&
+        /\/commune\/([a-z-]+-)?92026\b/.test(its.map ?? "") &&
         its.days === 0 &&
         its.name === "Courbevoie" &&
         /Courbevoie.*ses caméras/.test(its.said ?? ""),

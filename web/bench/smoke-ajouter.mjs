@@ -2500,7 +2500,7 @@ try {
     await startAdd(page, FREE);
     await tap(page, hook("modifier.map-ok"));
     await page.waitForSelector(hook("ajouter.lines"), { timeout: 10000 });
-    const dep = page.locator(`${hook("shell.crumbs")} a[href*='dep=']`);
+    const dep = page.locator(`${hook("shell.crumbs")} a[href*='/departement/']`);
     await dep.waitFor({ timeout: 10000 });
     await dep.click();
     await page.waitForFunction(() => window.__map.getZoom() < 13, null, { timeout: 15000 });

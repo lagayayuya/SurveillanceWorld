@@ -604,7 +604,7 @@ try {
     check(
       "« elle me concerne »: a message with its subject and the camera's link, the address to read, nothing sent",
       /^mailto:[^?]*\?subject=Demande de suppression d’une caméra&body=/.test(mail) &&
-        mail.includes(`?cam=${CAM}#18/48.89`) &&
+        mail.includes(`/camera/${CAM}#18/48.89`) &&
         /^si rien ne s’ouvre, écrivez à \S/.test(said ?? "") &&
         !posts.length &&
         at.join() === "fiche.delete-mail,true",
