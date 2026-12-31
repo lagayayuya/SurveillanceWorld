@@ -76,10 +76,12 @@ def _digest(path: Path) -> str:
 
 
 def _code_digest() -> str:
-    """Of what draws: the drawing's sources, fonts and pictures. Changed, all is drawn again."""
+    """Of what draws a place's picture: its sources, fonts and mark. Changed, all is drawn again
+    (the camera's drawing is none of them)."""
     h = hashlib.sha256()
     here = kit.HERE
-    for path in sorted([*here.glob("draw*.py"), *here.glob("fonts/*"), *here.glob("*/*.png")]):
+    sources = [here / f"draw_{n}.py" for n in ("area", "data", "kit", "words")]
+    for path in [*sources, *sorted([*here.glob("fonts/*"), *here.glob("images/*")])]:
         h.update(path.name.encode() + _digest(path).encode())
     return h.hexdigest()
 
