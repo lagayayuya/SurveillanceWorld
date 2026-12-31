@@ -945,7 +945,11 @@ try {
       const css = getComputedStyle(e);
       const undo = e.querySelector("a").getBoundingClientRect();
       return {
-        said: e.innerText.replace(/\s+/g, " ").trim(),
+        // The words that take room on the page (WebKit's innerText is at times empty there).
+        said: [...e.querySelectorAll("b, a > span")]
+          .filter((x) => x.getBoundingClientRect().width > 0)
+          .map((x) => x.textContent.trim())
+          .join(" "),
         frame: css.borderTopWidth + css.borderLeftWidth + css.backgroundColor,
         undo: [undo.height, e.getBoundingClientRect().height],
         controls: e.querySelectorAll("a, button, summary").length,
