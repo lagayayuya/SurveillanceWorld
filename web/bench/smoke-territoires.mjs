@@ -198,7 +198,9 @@ async function underTheFinger(z) {
           const places = () => {
             const top = document.querySelector("#go-filtres > h2").getBoundingClientRect().top;
             const own = document.querySelector("#go-filtres").getBoundingClientRect().top;
-            const all = [...document.querySelectorAll("#go-filtres :is(h3, button, input)")];
+            // The legend's title, whose words change, grows where it stands: from its middle.
+            const what = "#go-filtres :is(h3:not([data-go='filters.legend-title']), button, input)";
+            const all = [...document.querySelectorAll(what)];
             const at = all.map((e) => {
               const r = e.getBoundingClientRect();
               return [r.left, r.top - top];
