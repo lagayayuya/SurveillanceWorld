@@ -908,12 +908,16 @@ a time of day, nor an author who does not sign.
   /api/area/cameras counts them, `dep_name` and `population` null (`jeu/places/` is the site's,
   not the API release's; the browser reads them there). Cameras: by their name now (a drawn name, a published rename,
   an add's), {camera, name, kind, street, insee, commune, position}; a renamed camera by
-  its new name only; not by its street. Places: a commune's street from the build
-  (`cameras.street`), {name, insee, commune, position (its cameras' centroid), cameras,
-  match},
-  without its hidden or removed cameras; a house number in front of the street is left out, and
-  when nothing holds the whole query its end is read as the commune's name or postal code
-  (« 10 rue de rivoli paris »). The build cameras' drawn names and the streets
+  its new name only; not by its street. Places: every named street of the build's extract (the
+  `streets` table, migration 042, made by `lacarte-jeu tables` and loaded at the deploy; without
+  it, the streets the build's cameras stand by), {name, insee, commune, position (its cameras'
+  centroid, else its own middle), cameras (the build's, without the hidden and removed ones; 0
+  too), match (null when its words stand apart)}. A name in two places of a commune, two streets.
+  A house number in front of the street is left out, and when nothing holds the whole query it is
+  read as a street and its commune, in either order, the commune by its name, its postal code or
+  both (« 10 rue de rivoli paris », « 75004 rue de rivoli »). The very name first, then by cameras,
+  then by length. A word as common as « rue » or « avenue » alone, or its first letters, is looked
+  for among the cameras' streets only. The build cameras' drawn names and the streets
   are indexed in memory once per served tables (France: about 0.7 s and 30 MB, a query a
   few ms); no tables: nothing found.
 

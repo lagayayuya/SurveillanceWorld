@@ -152,7 +152,7 @@ TEST_LIST="$(uv run python -c 'from lacarte import contrib; print(",".join(contr
 # /data/jeu/ (fetch-assets.sh links them), the rest goes to the API below. Same build as the
 # tiles, every file, or stop.
 uv run lacarte-jeu tables --region "$REGION"
-JEU_FILES=("data/build/$REGION/jeu/tables.json" "data/build/$REGION/jeu/cameras.json")
+JEU_FILES=("data/build/$REGION/jeu/"{tables,cameras,streets}.json)
 for f in "data/build/$REGION/jeu/places/"*.json; do [ ! -e "$f" ] || JEU_FILES+=("$f"); done
 [ "$(uv run python -c 'import json, sys
 print(" ".join(sorted({json.load(open(f))["build_id"] for f in sys.argv[1:]})))' \
@@ -184,7 +184,7 @@ else
   SKIP_PUBLIC=(-path ./data/registre -prune -o)
 fi
 # The API's game files never in the site (fetch-assets.sh links tables.json and places/ alone).
-for f in web/dist/data/jeu/cameras.json web/dist/data/jeu/units.wkb; do
+for f in web/dist/data/jeu/{cameras.json,units.wkb,streets.json,streets.tsv.gz}; do
   [ ! -e "$f" ] || { echo "refused: $f in the site's build" >&2; exit 1; }
 done
 # Vite copies public/ with the build's time: each copy gets its source's back, or rsync's
@@ -220,6 +220,16 @@ SKIP=()
 if [ -n "$WANT" ] && [ "$WANT" = "$HAVE" ]; then
   SKIP=(--exclude buildings.tsv.gz)
   echo "buildings unchanged on the server (${WANT:0:8}): not sent"
+fi
+# Every street's name for the search (migration 042, made with the game's tables above): 40 MB
+# for France, sent when the server's table was loaded from another file (its comment, the digest).
+STREETS="$(uv run python -c 'import json, sys; print(json.load(open(sys.argv[1]))["sha256"])' \
+  "data/build/$REGION/jeu/streets.json")"
+rm -f "$EXPORT/streets.tsv.gz"
+if [ "$(ssh "$DEPLOY_TARGET" "psql -XAt '$DB_DSN' -c \"SELECT obj_description(to_regclass('streets'))\" 2>/dev/null" || true)" = "$STREETS" ]; then
+  echo "streets unchanged on the server (${STREETS:0:8}): not sent"
+else
+  cp "data/build/$REGION/jeu/streets.tsv.gz" "$EXPORT/"
 fi
 rsync -az --delete $DRY ${SKIP[@]+"${SKIP[@]}"} "$EXPORT/" "$DEPLOY_TARGET:$API/exports/$STAMP/"
 if [ -n "$DRY" ]; then
@@ -262,6 +272,7 @@ ssh "$DEPLOY_TARGET" "set -e
   db/migrate.sh '$DB_DSN'
   db/test_authors.sh '$TEST_LIST' '$DB_DSN'
   db/load.sh '$API/exports/$STAMP' '$DB_DSN'
+  db/load_streets.sh '$API/exports/$STAMP/streets.tsv.gz' '$STREETS' '$DB_DSN'
   if [ '$SITE_INDEX' = on ]; then
     db/load_registre.sh '$API/exports/$STAMP/registre-recherche.tsv.gz' '$DB_DSN'
   fi

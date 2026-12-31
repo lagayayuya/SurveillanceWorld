@@ -20,7 +20,9 @@ everyone, `no-store`.
 
 from __future__ import annotations
 
+import bisect
 import functools
+import math
 import re
 import threading
 import unicodedata
@@ -427,7 +429,7 @@ LIGATURES = {"œ": "oe", "æ": "ae", "ß": "ss"}
 @functools.lru_cache(maxsize=8192)
 def fold_char(ch: str) -> str:
     low = ch.lower()
-    if ch in SEPARATORS or ch.isspace():
+    if ch in SEPARATORS or ch.isspace() or not ch.isprintable():
         return " "
     if low in LIGATURES:
         return LIGATURES[low]
@@ -532,6 +534,8 @@ class Index:
     postcodes: dict[str, list[str]] = field(default_factory=dict)
     names: list[tuple[Folded, list[str]]] = field(default_factory=list)
     places: list[tuple[Folded, str, list[str]]] = field(default_factory=list)
+    # Each commune's folded name from each of its words on, sorted: (« denis », its code, False).
+    towns: list[tuple[str, str, bool]] = field(default_factory=list)
 
 
 def base_index(tabs: gametables.Tables) -> Index:
@@ -547,6 +551,11 @@ def base_index(tabs: gametables.Tables) -> Index:
         units.sort()
     every = {**tabs.index.get("parent_names", {}), **idx.unit_names}
     idx.communes = [(code, Folded.of(name)) for code, name in sorted(every.items())]
+    idx.towns = sorted(
+        (f.folded[at:], code, at == 0)
+        for code, f in idx.communes
+        for at in (0, *(m.end() for m in re.finditer(" ", f.folded)))
+    )
     idx.cities = {code: f.folded for code, f in idx.communes if code in idx.children}
     idx.deps = [(c, Folded.of(n)) for c, n in tabs.index.get("departements", {}).items()]
     idx.postcodes = tabs.index.get("postcodes", {})
@@ -641,35 +650,194 @@ def code_and_town(queries: list[str]) -> tuple[str, list[str]]:
     return parts[0]["code"] or parts[0]["code_"], [m["town"] or m["town_"] for m in parts]
 
 
-def places_of(idx: Index, queries: list[str], alone: bool) -> list[tuple]:
-    """The streets whose name holds the query, or its beginning when the rest is their commune's
-    name or postal code (« rue de rivoli paris », « rue de rivoli 75004 »): the longest street
-    name answers; not when `alone`. (tier, start, length, street, commune, cameras)."""
+# --- the streets (« lieux ») ---------------------------------------------------------------
+# Every named street of the build's extract (migration 042, lacarte_jeu.streets), and those the
+# build's cameras stand by, which the index holds: the only ones when the table is empty.
 
-    def named(qs: list[str], units: set[str] | None) -> list[tuple]:
-        return [(*m, f, code, ids) for f, code, ids in idx.places
-                if (units is None or code in units) and (m := best(f.folded, qs))]  # fmt: skip
+# Words too common to look for alone among two million streets (their first letters too).
+COMMON = ("a", "allee", "avenue", "boulevard", "chemin", "d", "de", "des", "du", "impasse", "l",
+          "la", "le", "les", "place", "route", "rue", "saint", "sainte")  # fmt: skip
+WORD = re.compile(r"\w+")
+# At most this many words read as a street and its town, this many streets read of the table.
+WORDS_MAX = 14
+STREETS_READ = 200
+STREETS_SQL = """
+SELECT name, words, insee, x, y, metres, count(*) OVER () FROM streets
+WHERE terms @@ to_tsquery('simple', %(terms)s) AND (%(loose)s OR strpos(words, %(q)s) > 0)
+  AND (%(units)s::text[] IS NULL OR insee = ANY(%(units)s))
+ORDER BY words <> %(q)s, NOT starts_with(words, %(q)s), metres DESC, words, insee, x, y LIMIT %(n)s
+"""
+SAME_STREETS_SQL = """
+SELECT words, insee, x, y FROM streets
+WHERE (words, insee) IN (SELECT * FROM unnest(%s::text[], %s::text[])) ORDER BY 1, 2, 3, 4
+"""
 
-    # As typed first (« 8 mai 1945 »), then without its house number.
-    queries = [*queries, *(HOUSE.sub("", q, count=1) for q in queries if HOUSE.match(q))]
-    found = named(queries, None)
-    words = queries[-1].split(" ")
-    for k in range(len(words) - 1, 0, -1):
-        if found or alone:
+
+@dataclass(frozen=True, slots=True)
+class Asked:
+    """One reading of what is typed: a street's name, the units it is looked for in (None: all of
+    them), whether its words may stand apart, whether its town's name is written whole."""
+
+    street: str
+    units: frozenset[str] | None = None
+    loose: bool = False
+    whole_town: bool = True
+
+
+def towns_named(idx: Index, town: str, typing: bool) -> list[tuple[bool, frozenset[str]]]:
+    """The units of the communes of that very name (True); then, `typing`, of those whose name, or
+    a word of it, begins so (False: « maisons al », « denis »)."""
+    lo = bisect.bisect_left(idx.towns, (town,))
+    whole, begun = set(), set()
+    for name, code, start in idx.towns[lo:]:
+        if not name.startswith(town):
             break
-        units: set[str] | None = None
-        rest = words[k:]
-        codes = [w for w in rest if POSTCODE.fullmatch(w)]
-        town = " ".join(w for w in rest if w not in codes)
-        if codes:
-            units = {u for c in codes for u in idx.postcodes.get(c, ())}
-        if town:
-            own = {u for code, f in idx.communes if (m := best(f.folded, [town])) and m[0] < 2
-                   for u in idx.children.get(code, [code])}  # fmt: skip
-            units = own if units is None else units & own
-        if units:
-            found = named([" ".join(words[:k])], units)
-    return found
+        units = idx.children.get(code, [code])
+        (whole if start and name == town else begun).update(units)
+    found = [(True, whole), (False, begun - whole if typing else set())]
+    return [(w, frozenset(units)) for w, units in found if units]
+
+
+def readings(idx: Index, queries: list[str], alone: bool) -> list[list[Asked]]:
+    """What the query may ask for, the likeliest first; the first list that finds a street
+    answers. As typed, with or without its house number; then, unless `alone` (a commune or a
+    département is so named), a street and its town, by name, by postal code or by both, in
+    either order, the longest street name first; at last its words, wherever they stand."""
+
+    def doors(street: str) -> list[str]:
+        """The name as typed (« 8 mai 1945 »), then without a house number."""
+        bare = HOUSE.sub("", street, count=1) if HOUSE.match(street) else ""
+        return [street, bare] if bare else [street]
+
+    typed = list(dict.fromkeys(s for q in queries for s in doors(q)))
+    out = [[Asked(s)] for s in typed]
+    if alone:
+        return out
+    for q in reversed(queries):
+        every = q.split(" ")[:WORDS_MAX]
+        codes = [w for w in every if POSTCODE.fullmatch(w) and w in idx.postcodes]
+        served = frozenset(u for c in codes for u in idx.postcodes[c]) if codes else None
+        words = [w for w in every if w not in codes]
+        if served is not None and words:
+            out += [[Asked(s, served)] for s in doors(" ".join(words))]
+        # The town last, then first; each cut a level, the longest street name before.
+        for within in (served, None) if served is not None else (None,):
+            for k in range(len(words) - 1, 0, -1):
+                level = []
+                for street, town, typing in (
+                    (words[:k], words[k:], every[-1] == words[-1]),
+                    (words[-k:], words[:-k], False),
+                ):
+                    names = doors(" ".join(street))
+                    for whole, units in towns_named(idx, " ".join(town), typing):
+                        if units := units if within is None else units & within:
+                            level += [Asked(s, units, whole_town=whole) for s in names]
+                out += [level] if level else []
+    out += [[Asked(a.street, a.units, True, a.whole_town) for a in level] for level in out]
+    return out
+
+
+def telling(street: str) -> bool:
+    """A word that tells a street among all of France's: not one of COMMON, nor three letters of
+    one, being typed."""
+    *words, last = WORD.findall(street)
+    return any(w not in COMMON for w in words) or (
+        len(last) >= 3 and not any(c.startswith(last) for c in COMMON)
+    )
+
+
+def streets_named(conn, idx: Index, ask: Asked) -> tuple[int, dict[tuple[str, str], tuple]]:
+    """How many streets answer, and the first of them: (folded name, unit) -> (tier, start,
+    length, name, metres, cameras). Tiers as `matched`'s, after the very name (-1); 3, its words
+    apart."""
+    words = WORD.findall(ask.street)
+    if not words:
+        return 0, {}
+    found: dict[tuple[str, str], tuple] = {}
+
+    def keep(name: Folded, code: str, metres: int, ids: list[str]) -> None:
+        m = matched(name.folded, ask.street)
+        if m is None and not ask.loose:
+            return
+        tier, start = m if m else (3, 0)
+        if name.folded == ask.street:
+            tier = -1
+        had = found.get((name.folded, code))
+        if had is None or had[4] < metres:
+            found[name.folded, code] = (tier, start, len(ask.street) if m else 0, name, metres,
+                                        ids or (had[5] if had else []))  # fmt: skip
+
+    def begins(name: str) -> bool:
+        have = name.split(" ")
+        return all(w in have for w in words[:-1]) and any(h.startswith(words[-1]) for h in have)
+
+    for name, code, ids in idx.places:
+        if (ask.units is None or code in ask.units) and (
+            ask.street in name.folded or (ask.loose and begins(name.folded))
+        ):
+            keep(name, code, 0, ids)
+    mine, total = len(found), 0
+    if ask.units is not None or telling(ask.street):
+        terms = " & ".join(f"'{w}'" for w in words[:-1])
+        rows = conn.execute(STREETS_SQL, {
+            "terms": f"{terms} & '{words[-1]}':*" if terms else f"'{words[-1]}':*",
+            "loose": ask.loose, "q": ask.street, "n": STREETS_READ,
+            "units": None if ask.units is None else sorted(ask.units),
+        }).fetchall()  # fmt: skip
+        known = {k: v[5] for k, v in found.items()}
+        for name, folded, code, _, _, metres, n in rows:
+            total = n
+            keep(Folded(name, folded), code, metres, known.get((folded, code), []))
+    return max(total, mine, len(found) if total <= STREETS_READ else 0), found
+
+
+def places_answer(conn, idx: Index, queries: list[str], alone: bool, gone: set[str],
+                  limit: int) -> dict:  # fmt: skip
+    """The streets that answer: name, commune, how many build cameras stand by it (0 too), where
+    the map opens: the middle of its cameras, else of the street. A name two villages of a commune
+    share is two streets, each with its own cameras."""
+    total, best_ = 0, {}
+    for level in readings(idx, queries, alone):
+        for ask in level:
+            n, found = streets_named(conn, idx, ask)
+            total += n
+            for key, row in found.items():
+                rank = (not ask.whole_town, row[0])
+                if key not in best_ or rank < best_[key][0]:
+                    best_[key] = (rank, row)
+        if best_:
+            break
+    hits = []
+    for (folded, code), (rank, row) in best_.items():
+        kept = [c for c in row[5] if c not in gone]
+        if kept or row[4]:
+            hits.append(((rank, -len(kept), -row[4], folded, code), row, code, kept))
+        else:
+            total -= 1  # known by its cameras alone, all of them gone
+    hits.sort(key=lambda h: h[0])
+    hits = hits[:limit]
+    where: dict[tuple[str, str], list[tuple[int, int]]] = {}
+    if hits:
+        keys = [(row[3].folded, code) for _, row, code, _ in hits]
+        for folded, code, x, y in conn.execute(
+            SAME_STREETS_SQL, ([k[0] for k in keys], [k[1] for k in keys])
+        ):
+            where.setdefault((folded, code), []).append((x, y))
+    rows = []
+    for _, (_, start, length, name, _, _), code, kept in hits:
+        spots = where.get((name.folded, code), [])
+        near: list[list[str]] = [[] for _ in spots or [None]]
+        for cam in kept:
+            _, _, x, y, _ = idx.camera[cam]
+            near[min(range(len(spots)), key=lambda i: math.dist(spots[i], (x, y)))
+                 if spots else 0].append(cam)  # fmt: skip
+        for i, cams in sorted(enumerate(near), key=lambda n: -len(n[1])):
+            xs, ys = [idx.camera[c][2] for c in cams], [idx.camera[c][3] for c in cams]
+            at = (sum(xs) / len(xs), sum(ys) / len(ys)) if cams else spots[i]
+            rows.append({"name": name.text, "insee": code, "commune": idx.tabs.name(code),
+                         "position": lonlat(at), "cameras": len(cams),
+                         "match": name.span(start, length) if length else None})  # fmt: skip
+    return {"total": max(total, len(rows[:limit])), "rows": rows[:limit]}
 
 
 def search_answer(conn, idx: Index | None, q: str, limit: int) -> dict:
@@ -728,8 +896,9 @@ def search_answer(conn, idx: Index | None, q: str, limit: int) -> dict:
         hits = [h for h in named(town, served) if h[0][0] < 2]
     # The streets, with their commune only when nothing holds the whole query (« Saint-Denis » is
     # no street « saint » of Saint-Denis).
-    streets = places_of(idx, queries, alone=bool(out["departements"]["total"] or hits))
-    if POSTCODE.fullmatch(code) and not hits and not streets:
+    alone = bool(out["departements"]["total"] or hits)
+    out["places"] = places_answer(conn, idx, queries, alone, gone, limit)
+    if POSTCODE.fullmatch(code) and not hits and not out["places"]["total"]:
         # Not this town's code: the town all the same.
         served, hits = {}, [h for h in named(town) if h[0][0] < 2]
     hits.sort(key=lambda h: h[0])
@@ -769,22 +938,6 @@ def search_answer(conn, idx: Index | None, q: str, limit: int) -> dict:
                      "insee": code, "commune": tabs.name(code), "position": lonlat((x, y)),
                      "match": f.span(start, len(fq))})  # fmt: skip
     out["cameras"] = {"total": total, "rows": rows}
-    # Places: a commune's street, its build cameras less the hidden and removed ones.
-    hits = []
-    for tier, start, length, f, code, ids in streets:
-        kept = [c for c in ids if c not in gone] if gone else ids
-        if not kept:
-            continue
-        hits.append(((tier, -len(kept), f.folded, code), f, code, kept, (start, length)))
-    hits.sort(key=lambda h: h[0])
-    prows = []
-    for _, f, code, kept, at in hits[:limit]:
-        xs = [idx.camera[c][2] for c in kept]
-        ys = [idx.camera[c][3] for c in kept]
-        prows.append({"name": f.text, "insee": code, "commune": tabs.name(code),
-                      "position": lonlat((sum(xs) / len(xs), sum(ys) / len(ys))),
-                      "cameras": len(kept), "match": f.span(*at)})  # fmt: skip
-    out["places"] = {"total": len(hits), "rows": prows}
     return out
 
 
@@ -855,7 +1008,8 @@ def install(api: ModuleType) -> None:
         limit: Annotated[int, Query(ge=1, le=SEARCH_MAX)] = SEARCH_LIMIT,
     ):
         """Départements (also by number), communes (also by postal code), cameras (by their
-        name now) and streets (« lieux », the site's own data; also followed by their commune)
+        name now) and streets (« lieux », every one of the build's extract; also with their commune,
+        before or after, by name or postal code)
         whose name starts with q, has a word starting with it, or holds it, accents and case
         aside, « st » for « saint »; `match` the span in the name, null when found by its
         number. Fewer than 2 characters: nothing."""

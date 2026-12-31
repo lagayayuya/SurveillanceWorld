@@ -826,6 +826,99 @@ def test_search_places_are_streets_of_a_commune(client, pg_dsn):
     assert (got[0]["cameras"] if got else 0) == len(ids) - 1
 
 
+@pytest.fixture
+def streets(pg_dsn, client):
+    """Streets of the table (migration 042), over those the build's cameras stand by; a street
+    of 99101 its cameras name, in the table twice: two villages, each with its own cameras."""
+    with psycopg.connect(pg_dsn) as conn:
+        street, ids = conn.execute(
+            "SELECT street, array_agg(camera_id) FROM cameras WHERE street IS NOT NULL"
+            " AND camera_id = ANY(%s) GROUP BY 1 ORDER BY count(*) DESC, 1 LIMIT 1",
+            (client.by["99101"],)).fetchone()  # fmt: skip
+        x, y = conn.execute("SELECT avg(ST_X(geom)), avg(ST_Y(geom)) FROM cameras"
+                            " WHERE camera_id = ANY(%s)", (ids,)).fetchone()  # fmt: skip
+        x, y = int(x), int(y)
+        rows = [("Rue Zoé Bulot", "98002", x + 40, y + 40, 400),
+                ("Rue Zoé Bulot", "98001", x + 90, y, 90),
+                ("Rue Zoé Bulot Prolongée", "98001", x + 95, y, 900),
+                ("Avenue Zoé", "98001", x + 99, y, 5000), ("Rue Zoé", "99102", x + 9, y, 10),
+                ("Rue du 8 Mai 1945", "98002", x, y + 9, 100),
+                (street, "99101", x, y, 300), (street, "99101", x + 9000, y, 200)]  # fmt: skip
+        for name, insee, *rest in rows:
+            conn.execute("INSERT INTO streets (name, words, insee, x, y, metres)"
+                         " VALUES (%s, %s, %s, %s, %s, %s)",
+                         (name, areas.fold_query(name), insee, *rest))  # fmt: skip
+    yield street, sorted(ids)
+    sql(pg_dsn, "TRUNCATE streets")
+
+
+def places(client, q, **params):
+    return [(p["name"], p["insee"], p["cameras"])
+            for p in search(client, q, **{"limit": 20, **params})["places"]["rows"]]  # fmt: skip
+
+
+@pytest.mark.parametrize("q", [
+    "10 rue Zoé Bulot Hameau Vide", "Hameau Vide 10 rue Zoé Bulot",
+    "hameau vide, 10 bis rue zoe bulot", "RUE ZOE BULOT HAMEAU V", "zoe bulot hameau",
+])  # fmt: skip
+def test_search_an_address_whose_street_has_no_camera(client, streets, q):
+    """An address typed on the first screen answered nothing (2026-12-31)."""
+    assert places(client, q) == [("Rue Zoé Bulot", "98002", 0)]
+    row = search(client, q)["places"]["rows"][0]
+    assert row["commune"] == UNITS["98002"] and row["match"] and len(row["position"]) == 2
+
+
+def test_search_a_street_everywhere_the_very_name_first(client, streets):
+    assert places(client, "rue zoé bulot") == [
+        ("Rue Zoé Bulot", "98002", 0), ("Rue Zoé Bulot", "98001", 0),
+        ("Rue Zoé Bulot Prolongée", "98001", 0)]  # fmt: skip
+    # with a postal code, before or after; another town's code: the town's street all the same
+    by_code = [("Rue Zoé Bulot", "98002", 0), ("Rue Zoé Bulot", "98001", 0),
+               ("Rue Zoé Bulot Prolongée", "98001", 0)]  # fmt: skip
+    assert places(client, "3 rue zoé bulot 98000") == by_code
+    assert places(client, "98000 rue zoé bulot") == by_code
+    assert places(client, "rue zoé bulot 99010 hameau vide") == by_code[:1]
+    # its words apart, once nothing holds them together
+    assert places(client, "rue bulot hameau vide") == by_code[:1]
+    assert search(client, "rue bulot hameau vide")["places"]["rows"][0]["match"] is None
+    # a number that is the name's own
+    assert places(client, "8 mai 1945 hameau vide") == [("Rue du 8 Mai 1945", "98002", 0)]
+    assert places(client, "14 rue du 8 mai 1945 hameau vide")[0][1] == "98002"
+    assert places(client, "rue zoé bulot villetest") == []
+    body = search(client, "rue zoé", limit=1)["places"]
+    assert len(body["rows"]) == 1 and body["total"] == 4  # « avenue zoé » does not hold it
+
+
+def test_search_a_common_word_alone_reads_no_table(client, streets):
+    """« rue » is in a million streets: the build cameras' answer, as before; the town is enough."""
+    for q in ("rue", "avenue", "rue de", "rue de la pla"):
+        assert not {"98002"} & {code for _, code, _ in places(client, q)}, q
+    assert ("Avenue Zoé", "98001", 0) in places(client, "avenue écluse-sur-témoin")
+    assert not areas.telling("rue de la") and not areas.telling("che")
+    assert areas.telling("rue zoe") and areas.telling("rue de la rep")
+
+
+def test_search_two_streets_of_one_name_share_no_camera(client, streets, pg_dsn):
+    """Each village's own: the cameras of the build are the nearest one's; none counted twice, a
+    hidden one not at all, and the street stays when its last camera goes."""
+    street, ids = streets
+    mine = [p for p in places(client, f"{street} villetest") if p[:2] == (street, "99101")]
+    assert mine == [(street, "99101", len(ids)), (street, "99101", 0)]
+    for cam in ids:
+        hide(pg_dsn, cam)
+    mine = [p for p in places(client, f"{street} villetest") if p[:2] == (street, "99101")]
+    assert mine == [(street, "99101", 0)] * 2
+
+
+@pytest.mark.parametrize("q", [
+    "'", "''; DROP TABLE streets; --", "rue & | ! :* zoé", "\\", "rue zoé\x00", "%", "__", "zoé:*",
+    "a " * 50, "rue de la " * 10, "é" * 100,
+])  # fmt: skip
+def test_search_takes_any_text(client, streets, q):
+    r = client.get("/api/search", params={"q": q})
+    assert r.status_code == 200, r.text
+
+
 def test_fold_maps_offsets_back_to_the_original():
     for text in ("Œuvre-Été", "L’Haÿ-les-Roses", "Straße Ünter", "Saint-Étienne"):
         folded, where = areas.fold_chars(text)

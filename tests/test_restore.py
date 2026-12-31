@@ -126,8 +126,9 @@ def listed(script: str) -> set[str]:
 
 
 # What a backup leaves out, each for its reason: what every deploy loads (cameras, buildings, the
-# register's index), the extension's own, the sessions (nobody stays signed in through a restore).
-LEFT = {"cameras", "buildings", "spatial_ref_sys", "sessions"}
+# streets' names, the register's index), the extension's own, the sessions (nobody stays signed in
+# through a restore).
+LEFT = {"cameras", "buildings", "streets", "spatial_ref_sys", "sessions"}
 
 
 def test_every_table_is_in_the_backups_and_in_what_a_restore_counts(in_service):
