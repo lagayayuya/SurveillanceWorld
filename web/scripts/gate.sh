@@ -39,6 +39,9 @@ ONLY=("$@")
 LOCK_TOKEN="$(cd "$ROOT" && uv run --quiet python -m lacarte.lock acquire --pid $$ --what "make smoke $*")" ||
   exit
 export LACARTE_LOCK_TOKEN="$LOCK_TOKEN"
+# The browsers' own files in an empty home: Firefox does not start where macOS keeps the user's
+# from the shell that runs this.
+export CFFIXED_USER_HOME="${CFFIXED_USER_HOME:-$(mktemp -d)}"
 trap '(cd "$ROOT" && uv run --quiet python -m lacarte.lock release --token "$LOCK_TOKEN")' EXIT
 
 missing() {
