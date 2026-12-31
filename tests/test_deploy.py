@@ -263,6 +263,92 @@ def test_a_record_s_address_serves_its_entry_page_else_the_map_s(public_server, 
         assert status == 200 and b"la-carte" in body, path
 
 
+def written_pages(web: Path, base: str) -> None:
+    """A release's written pages (lacarte-pages), two places and a text, small."""
+    from lacarte_pages import pages, shell
+
+    plain = (
+        "<html><head><title>la-carte</title></head>"
+        '<body><main id="texte" data-at="/"></main></body></html>'
+    )
+
+    def page(path, at, image=None):
+        return shell.page(plain, site=base, path=path, at=at, title=f"title of {at}",
+                          description="d", body="<h1>h</h1>", image=image)  # fmt: skip
+
+    (web / "index.html").write_text(page("/", "/"))
+    for folder in ("commune", "departement", "partage"):
+        (web / folder).mkdir()
+    image = ("/partage/0123.png", 1200, 630, "image/png", "words")
+    (web / "partage" / "0123.png").write_bytes(b"png")
+    place = page("/commune/villeurbanne-69266", "/commune/69266", image)
+    (web / "commune" / "69266.html").write_text(place)
+    (web / "commune" / "69001.none").touch()
+    (web / "departement" / "69.html").write_text(
+        page("/departement/rhone-69", "/departement/69", image)
+    )
+    (web / "sources.html").write_text(page("/sources", "/sources"))
+    (web / "robots.txt").write_text(pages.robots(base))
+    dated = ["/", "/departement/rhone-69", "/commune/villeurbanne-69266"]
+    (web / "sitemap.xml").write_text(pages.sitemap(base, dated, ["/sources"], "2026-10-15"))
+
+
+@needs_caddy
+def test_a_place_s_page_is_served_by_its_code_whatever_the_name(public_server, tmp_path):
+    """The code decides: its file for any name, the map's page for a commune that has none (its
+    mark), 404 for a code of nothing and for the files' own addresses."""
+    written_pages(tmp_path / "web", public_server)
+    for path, said in {
+        "/commune/villeurbanne-69266": b"title of /commune/69266",
+        "/commune/lyon-69266/": b"title of /commune/69266",
+        "/commune/69266?est=2": b"title of /commune/69266",
+        "/departement/rhone-69": b"title of /departement/69",
+        "/departement/69": b"title of /departement/69",
+        "/commune/affoux-69001": b"title of /<",
+        "/sources": b"title of /sources",
+    }.items():
+        status, headers, body = authed(public_server + path, None)
+        assert status == 200 and said in body, (path, status)
+        assert headers["Cache-Control"] == "no-cache" and "X-Robots-Tag" not in headers, path
+        assert headers["Content-Security-Policy"] == site.CSP
+    for path in ("/commune/00000", "/commune/69266.html", "/commune/69001.none", "/commune/",
+                 "/commune/69", "/departement/00", "/departement/69266", "/commune/villeurbanne",
+                 "/commune/69266/x", "/departement/69.html", "/projet"):  # fmt: skip
+        assert authed(public_server + path, None)[0] == 404, path
+
+
+@needs_caddy
+def test_a_camera_s_page_is_the_api_s_and_knows_nobody(public_server):
+    """/camera/<id> goes to the API, without the session nor the password's name."""
+    headers = {"Cookie": "session=abc", "X-Author": "x"}
+    status, _, body = authed(public_server + "/camera/n1", "reviewer", headers)
+    said = body.decode().lower()
+    assert status == 200 and '"via"' in said  # the API's echo
+    assert "session=abc" not in said and "authorization" not in said and "x-author" not in said
+
+
+@needs_caddy
+def test_the_check_reads_the_written_pages(public_server, tmp_path):
+    def check(**more):
+        return site.check(public_server, mode="public", resolve=lambda *_: ["unused"],
+                          pages=True, **more)  # fmt: skip
+
+    assert "/sitemap.xml: status 404, expected 200" in check()
+    written_pages(tmp_path / "web", public_server)
+    assert check() == []
+    (tmp_path / "web" / "partage" / "0123.png").unlink()
+    (tmp_path / "web" / "sources.html").write_text("<title>la-carte</title>")
+    assert check() == [
+        "/partage/0123.png: status 404, expected 200",
+        "/partage/0123.png: not a picture",
+        "/partage/0123.png: status 404, expected 200",
+        "/partage/0123.png: not a picture",
+        "/sources: canonical address is not /sources",
+    ]
+    # The tests' API answers everything alike: no page of a camera there.
+    assert "/camera/n1: canonical address is not /camera/n1" in check(camera="n1")
+
+
 def unfollowed(url: str, who: str | None = None) -> tuple[int, dict[str, str]]:
     """A GET whose redirect is not followed: its status and headers."""
     parts = urlsplit(url)
@@ -903,6 +989,10 @@ def test_deploy_without_the_index_needs_builds_and_sends_none_of_the_register(tm
     assert r.returncode == 0 and "dry run: nothing changed" in r.stdout, r.stderr + log
     assert "lacarte-registre" not in log, log
     assert "npm --prefix web run build VITE_SITE_INDEX=off" in log
+    lines = log.splitlines()
+    written = next(i for i, x in enumerate(lines) if x.startswith("uv run lacarte-pages ecrire"))
+    assert lines.index("npm --prefix web run build VITE_SITE_INDEX=off") < written
+    assert written < next(i for i, x in enumerate(lines) if x.startswith("rsync"))
     assert not (export / "registre-recherche.tsv.gz").exists()
     assert (root / "web" / "dist" / "og.jpg").exists()
     assert not (root / "web" / "dist" / "data" / "registre").exists()
@@ -1701,7 +1791,7 @@ def test_rollback_checks_the_site_as_the_release_it_serves_was_built():
     text = (ROOT / "deploy" / "rollback.sh").read_text()
     probe = "current/data/registre/index.json' ] && echo on || echo off"
     assert probe in text
-    assert text.index(probe) < text.index('SITE_INDEX="$INDEX" uv run python deploy/site.py check')
+    assert text.index(probe) < text.index('SITE_INDEX="$INDEX" SITE_PAGES=')
     assert text.count("deploy/site.py check") == 1
 
 

@@ -7,7 +7,7 @@ template, two modes (SITE_MODE, default preview):
            so does every address the site had before (OLD_HOSTS), but for /sw.js.
 
     python deploy/site.py render            # site file on stdout
-    python deploy/site.py check <base-url> [--builds SERVED DATABASE]
+    python deploy/site.py check <base-url> [--builds SERVED DATABASE] [--camera ID]
         # anonymous requests; exit 1 on any leak (preview: anything but a generic 401;
         # public: a missing header, a password asked outside the review paths or not on
         # them, www.<host> or an address of OLD_HOSTS not redirecting permanently to the host
@@ -15,8 +15,10 @@ template, two modes (SITE_MODE, default preview):
         # record for any of these names, an A record other than SITE_IP when set; both: an
         # answer without the site's Content-Security-Policy; public
         # without the index, SITE_INDEX not `on`: the register's data or search served, or
-        # /registre/ not the map's page), or when the build id of the served
-        # tiles/meta.json differs from the database's
+        # /registre/ not the map's page; public with the written pages, SITE_PAGES=on: a
+        # commune, a département, a page of text, the sitemap, robots.txt, a picture,
+        # --camera's page not served under its canonical address), or when the build id of
+        # the served tiles/meta.json differs from the database's
 The site file is the same with or without the index (SITE_INDEX): a register path is the
 map's page either way, which opens the register only in a build with it.
 """
@@ -99,6 +101,11 @@ PROBES = (
     ("GET", "/api/review/export.csv"),
     ("GET", "/revue"),
     ("GET", "/registre/"),
+    ("GET", "/commune/69266"),
+    ("GET", "/departement/69"),
+    ("GET", "/camera/n1"),
+    ("GET", "/sitemap.xml"),
+    ("GET", "/robots.txt"),
     ("GET", "/no-such-file"),
 )
 # Public mode: what anyone reads, never a 401 (the page, a tile file, the API's reads, the
@@ -374,13 +381,60 @@ def header_problems(mode: str, path: str, status: int, headers: dict[str, str]) 
     want = {k.lower(): v for k, v in HEADERS.items()}
     if mode == "public":
         want["strict-transport-security"] = "max-age=31536000"
-        if "x-robots-tag" in headers:
+        if path.startswith("/camera/"):  # a page to share, never listed
+            want["x-robots-tag"] = "noindex"
+        elif "x-robots-tag" in headers:
             problems.append(f"{path}: X-Robots-Tag {headers['x-robots-tag']!r} (not indexable)")
     else:
         want["x-robots-tag"] = "noindex, nofollow, noarchive"
     for name, value in want.items():
         if headers.get(name) != value:
             problems.append(f"{path}: {name} {headers.get(name)!r}, expected {value!r}")
+    return problems
+
+
+def page_problems(base: str, camera: str | None, fetch=anonymous) -> list[str]:
+    """The written pages (lacarte-pages) as an engine reads them: robots.txt leads to the sitemap,
+    the sitemap to a département's and a commune's page, each under the canonical address it says,
+    whatever name its code is asked with; its picture comes; a camera's page too, not listed."""
+    problems = []
+
+    def get(path: str, want: int = 200) -> tuple[dict[str, str], str]:
+        status, raw, body = fetch(base + path, "GET")
+        headers = {k.lower(): v for k, v in raw.items()}
+        if status != want:
+            problems.append(f"{path}: status {status}, expected {want}")
+        problems.extend(header_problems("public", path, status, headers))
+        return headers, body.decode("utf-8", "replace")
+
+    def canonical(path: str, asked: str | None = None) -> str:
+        _, page = get(asked or path)
+        if f'<link rel="canonical" href="{base}{path}" />' not in page:
+            problems.append(f"{asked or path}: canonical address is not {path}")
+        return page
+
+    _, robots = get("/robots.txt")
+    if f"Sitemap: {base}/sitemap.xml" not in robots or "revue" in robots:
+        problems.append("/robots.txt: no sitemap, or names /revue")
+    _, sitemap = get("/sitemap.xml")
+    listed = re.findall(rf"<loc>{re.escape(base)}(/[^<]*)</loc>", sitemap)
+    for kind in ("departement", "commune"):
+        path = next((p for p in listed if p.startswith(f"/{kind}/")), None)
+        if path is None:
+            problems.append(f"/sitemap.xml: no {kind}")
+            continue
+        page = canonical(path)
+        canonical(path, f"/{kind}/autre-nom-{path.rpartition('-')[2]}")
+        get(f"/{kind}/{'00' if kind == 'departement' else '00000'}", 404)
+        picture = re.search(rf'og:image" content="{re.escape(base)}(/[^"]+)"', page)
+        if picture is None:
+            problems.append(f"{path}: no picture")
+        elif get(picture[1])[0].get("content-type") != "image/png":
+            problems.append(f"{picture[1]}: not a picture")
+    canonical("/sources")
+    canonical("/")
+    if camera:
+        canonical(f"/camera/{camera}")
     return problems
 
 
@@ -393,13 +447,16 @@ def check(
     fetch=anonymous,
     index: bool = True,
     old: tuple[str, ...] | list[str] = (),
+    pages: bool = False,
+    camera: str | None = None,
 ) -> list[str]:
     """Problems seen by someone without the password, and a build mismatch between the
     served tiles and the participation database; empty when all is well. `resolve(host,
     family)` gives the host's addresses, `fetch(url, method)` makes a request (tests pass
     their own: no network, a local Caddy). `index`: the site holds the index (SITE_INDEX);
     in public mode its register is then open, otherwise nothing of it is served. `old`: the
-    addresses the site had (OLD_HOSTS), public mode only."""
+    addresses the site had (OLD_HOSTS), public mode only. `pages`: the release has its written
+    pages (page_problems), `camera` one whose page is asked for."""
     base = base.rstrip("/")
     problems = []
     if builds is not None and builds[0] != builds[1]:
@@ -435,6 +492,8 @@ def check(
         elif status == 401 or "www-authenticate" in headers:
             # The site itself is open: a password asked here would lock everyone out.
             problems.append(f"{path}: status {status}, a password asked outside /revue")
+    if mode == "public" and pages:
+        problems += page_problems(base, camera, fetch)
     if mode == "public" and not index:
         for _, path in NO_INDEX_GONE:
             if answers[path][0] != 404:
@@ -448,11 +507,15 @@ def main(argv: list[str]) -> int:
     if argv[:1] == ["render"]:
         sys.stdout.write(render())
         return 0
+    camera = None
+    if argv[:1] == ["check"] and argv[-2:-1] == ["--camera"]:
+        camera, argv = argv[-1] or None, argv[:-2]
     if argv[:1] == ["check"] and len(argv) in (2, 5) and (len(argv) == 2 or argv[2] == "--builds"):
         mode = site_mode(dict(os.environ))
         problems = check(argv[1], (argv[3], argv[4]) if len(argv) == 5 else None, mode,
                          os.environ.get("SITE_IP") or None,
                          index=os.environ.get("SITE_INDEX") == "on",
+                         pages=os.environ.get("SITE_PAGES") == "on", camera=camera,
                          old=old_hosts(dict(os.environ)))  # fmt: skip
         for p in problems:
             print(p, file=sys.stderr)

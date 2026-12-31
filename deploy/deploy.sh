@@ -183,6 +183,11 @@ else
   done
   SKIP_PUBLIC=(-path ./data/registre -prune -o)
 fi
+# The written pages: a page per commune of five cameras or more and per département, the pages of
+# text, their pictures, the sitemap (pipeline/lacarte_pages/), put into the map's page as built.
+# What takes time is kept in data/pages/, under the build's id: a second deploy redoes none of it.
+VITE_SITE_INDEX="$SITE_INDEX" VITE_CONTACT_EMAIL="$CONTACT_EMAIL" \
+  uv run lacarte-pages ecrire --region "$REGION" --dist web/dist --site "https://$PREVIEW_HOST"
 # The API's game files never in the site (fetch-assets.sh links tables.json and places/ alone).
 for f in web/dist/data/jeu/{cameras.json,units.wkb,streets.json,streets.tsv.gz}; do
   [ ! -e "$f" ] || { echo "refused: $f in the site's build" >&2; exit 1; }
@@ -324,9 +329,14 @@ echo "caddy reloaded"
 SERVED="$(ssh "$DEPLOY_TARGET" "grep -o '\"build_id\": \"[^\"]*\"' '$DEPLOY_PATH/current/tiles/meta.json'" |
   sed 's/.*: "\(.*\)"/\1/')"
 IN_DB="$(ssh "$DEPLOY_TARGET" "psql -XAt '$DB_DSN' -c 'SELECT build_id FROM meta'")"
+export SITE_PAGES=on
+# A camera of the build, whose page is asked for.
+CAMERA="$(ssh "$DEPLOY_TARGET" "psql -XAt '$DB_DSN' -c 'SELECT camera_id FROM cameras ORDER BY camera_id LIMIT 1'")"
 for _ in $(seq 12); do
-  uv run python deploy/site.py check "https://$PREVIEW_HOST" --builds "$SERVED" "$IN_DB" 2>/dev/null &&
-    break
+  uv run python deploy/site.py check "https://$PREVIEW_HOST" --builds "$SERVED" "$IN_DB" \
+    --camera "$CAMERA" 2>/dev/null && break
   sleep 10
 done
-uv run python deploy/site.py check "https://$PREVIEW_HOST" --builds "$SERVED" "$IN_DB"
+uv run python deploy/site.py check "https://$PREVIEW_HOST" --builds "$SERVED" "$IN_DB" --camera "$CAMERA"
+# The engines told of the changed addresses, once the site is there: by hand, from this machine
+#   uv run lacarte-pages prevenir --region <region> --site https://<host>

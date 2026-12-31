@@ -61,4 +61,6 @@ IN_DB="$(ssh "$DEPLOY_TARGET" "psql -XAt '$DB_DSN' -c 'SELECT build_id FROM meta
 # register's data (a release from before SITE_INDEX, or one deployed with it on), without
 # otherwise — not as this shell's SITE_INDEX says, which is the next deploy's.
 INDEX="$(ssh "$DEPLOY_TARGET" "[ -e '$DEPLOY_PATH/current/data/registre/index.json' ] && echo on || echo off")"
-SITE_INDEX="$INDEX" uv run python deploy/site.py check "https://$PREVIEW_HOST" --builds "$SERVED" "$IN_DB"
+# So for its written pages (a release from before them has no sitemap).
+PAGES="$(ssh "$DEPLOY_TARGET" "[ -e '$DEPLOY_PATH/current/sitemap.xml' ] && echo on || echo off")"
+SITE_INDEX="$INDEX" SITE_PAGES="$PAGES" uv run python deploy/site.py check "https://$PREVIEW_HOST" --builds "$SERVED" "$IN_DB"
