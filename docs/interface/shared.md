@@ -144,7 +144,7 @@ The theme of the design « Surveillance Go » (2026-12-17), the map page's.
   on screen (France, a commune, the street, the light mode): the map has no « légende » button. At
   the bottom one row, « + ajouter » at the left and « me localiser » at the right, at the same place
   whatever is said above. Over a sheet or a page what waits to be sent is a line under the bar, not
-  a box over the content.
+  a box over the content. Checked by journey 22.
 - **The router** (`go/router.ts`): query parameters only, each screen one step of the history
   (`history.state.go`), none for the address she is at already (a tap on the open camera); a deep
   link mounts its screen at start. **Two ways back.** The browser's Back gives the screen before and
