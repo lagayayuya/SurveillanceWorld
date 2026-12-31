@@ -293,6 +293,15 @@ Le registre, ses drones et son graphe ne sont construits, envoyés et servis qu'
 `SITE_INDEX=on` ; sans ce réglage (le défaut, celui du site public), le déploiement n'en
 demande, n'en construit ni n'en sert rien, et le fichier Caddy reste le même.
 
+**Les pages écrites.** Après la construction du site, `lacarte-pages ecrire` écrit une page par
+département et par commune d'au moins cinq caméras, les pages de texte, les images de partage,
+`sitemap.xml` et `robots.txt` ; elles partent avec la version et reviennent avec elle
+(`deploy/rollback.sh`). Les calculs et les dessins restent dans `data/pages/<région>` : le
+déploiement suivant ne refait que ce qui a changé. Prévenir les moteurs des adresses changées
+(IndexNow) est une commande à part, jamais lancée par un déploiement :
+`uv run lacarte-pages prevenir --region <région> --site https://<adresse>` (`--essai` dit lesquelles
+sans rien envoyer).
+
 **Changer d'adresse.** `PREVIEW_HOST` prend la nouvelle, `OLD_HOSTS` garde l'ancienne : elle et
 son `www` redirigent alors vers la même page de la nouvelle, tant qu'elle y figure. L'URI de
 retour des applications OSM est à ajouter avant ; les clés d'accès de l'équipe, liées au nom du

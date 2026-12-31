@@ -220,7 +220,46 @@ deploy changes nothing to it.
 Benches `smoke-horsligne.mjs` (a server really cut, mute for 20 s, deployed over, stopped, in
 browser profiles kept on the disk); tests `tests/offline-worker.test.ts`, `tests/test_deploy.py`.
 
+### 1.6 Addresses, written pages and sharing
+
+- **An address of its own** (`go/paths.ts`): a commune `/commune/villeurbanne-69266`, a département
+  `/departement/rhone-69`, a camera `/camera/<id>`, and `/projet`, `/vos-donnees`,
+  `/mentions-legales`, `/conditions`, `/sources`. The code decides; the name before it is put right in
+  the bar once it is read. Behind it the router reads the same parameters as ever (`url.ts` turns one
+  form into the other), so `?insee=`, `?dep=`, `?cam=`, `?page=` and `?projet` open the same screens,
+  alone or with the filters, which stay in the query. `sw/sw.js` answers these addresses with the kept
+  page when there is no network.
+- **What is served there** (`pipeline/lacarte_pages/`, run by each deploy after the site's build):
+  the map's page with the place's title, description, canonical address, picture and place in the site
+  (`application/ld+json`, data that no browser runs), and its text in `<main id="texte">`. A page per
+  département and per commune of five cameras or more; under that the map's page, whose canonical
+  address is the welcome's; a code of nothing, 404. `sitemap.xml` and `robots.txt` go with them. An
+  operator that reads as a person's name is written nowhere. The figures are the panels' own, the
+  streets those that most cameras film in the standard estimate.
+- **The text and the map** (`go/texte.ts`, `texte.css`, `public/carte-chargement.js`): the text is
+  read at once in place of « Chargement »; when the map is there it leaves the screen, and stays for
+  a screen reader as long as the address is its own. Without scripts it reads whole, with its links.
+- **A camera's page and picture** (`api/camera_page.py`, `/camera/<id>` and
+  `/camera/<id>/image.png`): written by the API from what the sheet says to a stranger; « ajoutée
+  par » only when she signs; the reach of the standard estimate, none where the sheet says none. Off
+  the map 410, unknown 404. No engine lists it. Two are worked on at a time, a few wait, the
+  others get 503 and « come back »; the pictures are kept in memory.
+- **« Partager »** (`go/share.ts`), at the left of ✕ on a camera, a commune and a département: the
+  phone's own menu, elsewhere the link copied and « lien copié ». The link is the canonical address:
+  no filter, no tab, no place of the map.
+
+Tests `test_pages.py`, `test_camera_page.py`, `go-paths.test.ts`, `loading.test.ts`; journey 24
+(`web/bench/parcours/p24-address.mjs`); the policy with these pages, `smoke-policy.mjs`.
+
 ## Deviations from the mockup (« Écarts à la maquette »)
+
+### Sharing pictures (boards 2.34, 2.35)
+
+| Board | Code | Reason |
+|---|---|---|
+| 2.34: a commune in part, two pills on it | the commune framed whole, without the pills | data that does not fit: an outline of any shape and size in one frame |
+| 2.34: every street in grey | the largest cities without their smallest unfilmed streets | data that does not fit: 60 KB a picture |
+| 2.35: the buildings round the camera | none | `draw.camera` reads the streets alone; the field's outline shows where walls stop it |
 
 ### All screens
 
