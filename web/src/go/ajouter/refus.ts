@@ -10,7 +10,7 @@ const { min_signs: min, max_signs: max } = RULES.names;
 export const whyName = (reason: NonNullable<NameCheck["reason"]>): string =>
   t(`go.ajouter.name.why.${reason}`, { min, max });
 
-const REASONS = ["link", "number", "characters", "too_short", "too_long"] as const;
+const REASONS = ["link", "number", "characters", "too_short", "too_long", "word"] as const;
 /** The API's `name_<reason>` in the same words; null: not about the name. */
 export function whyNameCode(code: string): string | null {
   const reason = REASONS.find((r) => code === `name_${r}`);

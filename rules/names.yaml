@@ -1,135 +1,146 @@
 # Surveillance Go: the cameras' names (board « Noms »). A camera's default name is drawn
-# from its id: the creature of its shape and an adjective agreed with the creature's
-# gender (« Méduse Patiente », « Périscope Bavard »); « ↻ un autre » draws again; a
-# hand-written name is checked here. Read by pipeline/lacarte_jeu and, through
-# web/src/go/game/rules.json, by the browser. These names label real cameras that belong to
-# identifiable operators: nothing here insults or mocks (DECISIONS 2026-10-11).
-version: 1
+# from its id: one of the three creatures of its shape and an adjective agreed with the
+# creature's gender (« Gargouille Bavarde », « Héron Patient »); a hand-written name is checked
+# here. Read by pipeline/lacarte_jeu and, through web/src/go/game/rules.json, by the browser.
+# These names label real cameras that belong to identifiable operators: nothing here insults or
+# mocks, nor judges who put the camera there (DECISIONS 2026-10-11).
+version: 2
 
 creatures:
-  id: rule:names@1:creatures
+  id: rule:names@2:creatures
   by_kind:
-    fixed: {word: périscope, gender: m}
-    dome: {word: méduse, gender: f}
-    ptz: {word: cyclope, gender: m}
-    multidome: {word: hydre, gender: f}
-    panorama: {word: chouette, gender: f}
-    alpr: {word: douanier, gender: m}
-    doorbell: {word: concierge, gender: f}
-    unknown: {word: fantôme, gender: m}
+    fixed:  # tube
+      - {word: gargouille, gender: f}
+      - {word: héron, gender: m}
+      - {word: basilic, gender: m}
+    dome:  # small dome
+      - {word: caméléon, gender: m}
+      - {word: gecko, gender: m}
+      - {word: araignée, gender: f}
+    ptz:  # big ball
+      - {word: cyclope, gender: m}
+      - {word: faucon, gender: m}
+      - {word: girouette, gender: f}
+    multidome:  # multi-dome
+      - {word: hydre, gender: f}
+      - {word: pieuvre, gender: f}
+      - {word: cerbère, gender: m}
+    panorama:  # panoramic
+      - {word: chouette, gender: f}
+      - {word: mouche, gender: f}
+      - {word: argus, gender: m}
+    alpr:  # plate reader
+      - {word: douanier, gender: m}
+      - {word: pie, gender: f}
+      - {word: limier, gender: m}
+    doorbell:  # doorbell
+      - {word: concierge, gender: f}
+      - {word: portier, gender: m}
+      - {word: perroquet, gender: m}
+    unknown:  # unknown
+      - {word: fantôme, gender: m}
+      - {word: sphinx, gender: m}
+      - {word: ombre, gender: f}
   rationale: >-
-    One creature per kind of the build, read from the boards' pictograms beside the names
-    (« Profil », « Compte · badge »): the tube is a périscope, the small dome a méduse, the
-    big ball (PTZ, one eye that turns) a cyclope, the multi-dome a hydre (several heads),
-    the LAPI a douanier (it reads every plate that passes), the unknown shape a fantôme.
-    Read from a pictogram only: the panorama is the chouette (the « ??? » shape's
-    pictogram, a round fisheye; « Chouette Grand-Angle »), the doorbell the concierge (an
-    upright box with its lens, « Concierge Insomniaque »). A camera's creature follows its
-    kind: when a shape is surveyed, a fantôme becomes what it is. Concierge is epicene: its
-    adjectives are the feminine ones (« la concierge »), so that four creatures are
-    feminine and four masculine.
+    Three creatures per kind of the build (owner's list, 2026-12-31; one before, 83 names a
+    shape instead of 219): animals and figures that watch, hide or keep a door, each recalling
+    its shape where it can (the big ball a cyclope, one eye that turns, the multi-dome a hydre,
+    several heads, the plate reader a douanier, the unknown shape a fantôme). A camera's
+    creatures follow its kind: when a shape is surveyed, a fantôme becomes what it is.
+    Concierge is epicene: its adjectives are the feminine ones (« la concierge »).
 
 adjectives:
-  id: rule:names@1:adjectives
+  id: rule:names@2:adjectives
   # [masculine, feminine]; lower case, as written inside a sentence.
   values:
+    # words and secrets
     - [bavard, bavarde]
-    - [patient, patiente]
-    - [distrait, distraite]
-    - [têtu, têtue]
-    - [timide, timide]
-    - [curieux, curieuse]
-    - [zélé, zélée]
-    - [lunatique, lunatique]
-    - [insomniaque, insomniaque]
-    - [rêveur, rêveuse]
-    - [ponctuel, ponctuelle]
-    - [grand-angle, grand-angle]
-    - [attentif, attentive]
-    - [discret, discrète]
-    - [pensif, pensive]
-    - [songeur, songeuse]
-    - [matinal, matinale]
-    - [nocturne, nocturne]
-    - [frileux, frileuse]
-    - [sage, sage]
-    - [calme, calme]
-    - [poli, polie]
-    - [prudent, prudente]
-    - [vigilant, vigilante]
-    - [fidèle, fidèle]
-    - [solitaire, solitaire]
-    - [tranquille, tranquille]
-    - [rieur, rieuse]
-    - [joyeux, joyeuse]
-    - [espiègle, espiègle]
-    - [farceur, farceuse]
-    - [gourmand, gourmande]
-    - [jovial, joviale]
     - [loquace, loquace]
-    - [sérieux, sérieuse]
-    - [studieux, studieuse]
-    - [appliqué, appliquée]
-    - [méticuleux, méticuleuse]
-    - [perplexe, perplexe]
-    - [étonné, étonnée]
-    - [émerveillé, émerveillée]
-    - [enjoué, enjouée]
-    - [flegmatique, flegmatique]
-    - [imperturbable, imperturbable]
-    - [stoïque, stoïque]
-    - [nostalgique, nostalgique]
-    - [romantique, romantique]
-    - [lyrique, lyrique]
-    - [bohème, bohème]
-    - [méditatif, méditative]
-    - [voyageur, voyageuse]
-    - [aventureux, aventureuse]
-    - [intrépide, intrépide]
-    - [obstiné, obstinée]
-    - [infatigable, infatigable]
-    - [enthousiaste, enthousiaste]
-    - [éveillé, éveillée]
-    - [pressé, pressée]
-    - [ému, émue]
-    - [sensible, sensible]
-    - [aimable, aimable]
-    - [courtois, courtoise]
-    - [bienveillant, bienveillante]
-    - [serviable, serviable]
-    - [paisible, paisible]
-    - [serein, sereine]
-    - [taquin, taquine]
-    - [radieux, radieuse]
-    - [inventif, inventive]
-    - [pointilleux, pointilleuse]
-    - [minutieux, minutieuse]
-    - [attentionné, attentionnée]
+    - [discret, discrète]
+    - [indiscret, indiscrète]
     - [silencieux, silencieuse]
-    - [contemplatif, contemplative]
+    - [taiseux, taiseuse]
+    - [cachottier, cachottière]
+    - [mystérieux, mystérieuse]
+    - [énigmatique, énigmatique]
+    - [secret, secrète]
+    - [évasif, évasive]
+    # the look
+    - [curieux, curieuse]
+    - [attentif, attentive]
+    - [distrait, distraite]
     - [observateur, observatrice]
-    - [panoramique, panoramique]
-    - [infrarouge, infrarouge]
-    - [pivotant, pivotante]
+    - [contemplatif, contemplative]
+    - [scrutateur, scrutatrice]
+    - [clairvoyant, clairvoyante]
+    - [ébloui, éblouie]
+    - [hypnotisé, hypnotisée]
+    - [absorbé, absorbée]
+    - [rêveur, rêveuse]
+    - [songeur, songeuse]
+    - [pensif, pensive]
+    - [perplexe, perplexe]
+    - [fureteur, fureteuse]
+    # the watch
+    - [insomniaque, insomniaque]
+    - [noctambule, noctambule]
+    - [vigilant, vigilante]
+    - [patient, patiente]
+    - [infatigable, infatigable]
+    - [imperturbable, imperturbable]
+    - [impassible, impassible]
+    - [immobile, immobile]
+    - [stoïque, stoïque]
+    - [flegmatique, flegmatique]
+    - [tapi, tapie]
+    - [furtif, furtive]
+    - [camouflé, camouflée]
+    - [invisible, invisible]
+    - [embusqué, embusquée]
     - [perché, perchée]
-    - [orientable, orientable]
-    - [lumineux, lumineuse]
-    - [pixelisé, pixelisée]
-    - [souriant, souriante]
+    # the care
+    - [bienveillant, bienveillante]
+    - [prévenant, prévenante]
+    - [rassurant, rassurante]
+    - [protecteur, protectrice]
+    - [attentionné, attentionnée]
+    - [zélé, zélée]
+    - [scrupuleux, scrupuleuse]
+    - [pointilleux, pointilleuse]
+    - [méticuleux, méticuleuse]
+    - [insistant, insistante]
+    - [tenace, tenace]
+    - [obstiné, obstinée]
+    - [têtu, têtue]
+    # the mood
+    - [espiègle, espiègle]
+    - [malicieux, malicieuse]
+    - [taquin, taquine]
+    - [facétieux, facétieuse]
+    - [rusé, rusée]
+    - [capricieux, capricieuse]
+    - [lunatique, lunatique]
+    - [susceptible, susceptible]
+    - [boudeur, boudeuse]
+    - [grognon, grognonne]
+    - [timide, timide]
+    - [impatient, impatiente]
+    - [philosophe, philosophe]
+    - [sceptique, sceptique]
+    - [méfiant, méfiante]
+    - [cérémonieux, cérémonieuse]
+    - [théâtral, théâtrale]
+    - [solitaire, solitaire]
   rationale: >-
-    83 adjectives (a prime number: « ↻ un autre » then runs through every one of them
-    before coming back, whatever the step; the draw does not depend on it). Those of the
-    boards (bavard, patient, distrait, têtu, timide, curieux, zélé, lunatique, insomniaque,
-    rêveur, ponctuel, grand-angle), then harmless character traits and camera puns
-    (panoramique, infrarouge, pivotant, orientable, pixelisé…). Nothing on honesty,
-    intelligence, laziness, looks, health or drink, no word that mocks and none that
-    reads otherwise beside « douanier » or « concierge » (no mutin, muet, somnolent,
-    casanier, coquet, élégant): the name stays on a real operator's camera. None is a
-    French first name (clément, constant, modeste, placide,
-    candide are left out), so that a drawn name never looks like a person's.
+    73 adjectives (owner's list, 2026-12-31), a prime number: the draws kept as a number
+    (`name_draw`) then run through every one of them before coming back, whatever the step; the
+    draw does not depend on it. What a camera does, or would, if it were someone: it looks, it
+    keeps quiet, it watches over, it sulks. Left out, for they judge who put it there:
+    envahissant, soupçonneux, jaloux, intrusif. None is a French first name (clément, constant,
+    modeste, placide, candide are left out), so that a drawn name never looks like a person's.
 
 draw:
-  id: rule:names@1:draw
+  id: rule:names@2:draw
   hash: fnv1a32+fmix32
   rationale: >-
     Deterministic, identical in Python (lacarte_jeu.names) and TypeScript
@@ -137,14 +148,14 @@ draw:
     bits: fnv1a32 starts at 0x811c9dc5 and for each byte xors it in then multiplies by
     0x01000193 (mod 2^32); fmix32 (MurmurHash3's finaliser, which spreads FNV's weak low
     bits) does h ^= h >> 16; h *= 0x85ebca6b; h ^= h >> 13; h *= 0xc2b2ae35; h ^= h >> 16.
-    With N adjectives: start = mix("adjective:" + id) mod N; step = 1 + mix("step:" + id)
+    The creature is the kind's number mix("creature:" + id) mod 3, whatever the draw. With N
+    adjectives: start = mix("adjective:" + id) mod N; step = 1 + mix("step:" + id)
     mod (N − 1), then, while gcd(step, N) ≠ 1, step = step mod (N − 1) + 1. Draw n ≥ 0 (0
-    the default name, n the n-th « ↻ un autre ») takes adjective (start + (n mod N) × step)
-    mod N: N consecutive draws never repeat one. The creature is the kind's; the gender
-    picks the form. Display: each part of a word (after a space or a hyphen) starts with a
-    capital (« Chouette Grand-Angle »). Every drawn name passes
-    `validation` (the longest, « Concierge Imperturbable », is 23 signs): « garder » in the
-    names' window sends it as a chosen one.
+    the default name; n, the number an add of 2026-12 may carry) takes adjective
+    (start + (n mod N) × step) mod N: N consecutive draws never repeat one. The creature's
+    gender picks the form. Display: each part of a word (after a space or a hyphen) starts with
+    a capital. Every drawn name passes `validation` (the longest, « Gargouille
+    Imperturbable », is 24 signs) and can be sent as a chosen one.
 
 validation:
   id: rule:names@1:validation
@@ -160,7 +171,7 @@ validation:
     [0x2000, 0x200A], [0x2028, 0x2029], [0x202F, 0x202F], [0x205F, 0x205F], [0x3000, 0x3000],
     [0xFEFF, 0xFEFF]]
   rationale: >-
-    24 signs since 2026-12-27 (16 before): the names drawn are up to 23, and the one drawn can
+    24 signs since 2026-12-27 (16 before): the names drawn are up to 24, and the one drawn can
     be kept and corrected in the field; the names given before are not touched.
     « 3 à 24 signes : ni lien, ni numéro, ni nom de personne » (board « Noms »). The text is
     put in NFC, every run of `whitespace` becomes one space, and the ends are trimmed;
@@ -169,11 +180,38 @@ validation:
     letters, as « exemple.fr »); `number` (any digit 0-9: a creature's name needs none, and
     a run of digits is a phone, a plate or a street number); `characters` (a sign outside
     `letters` and `others`); `too_short` (an empty name too); `too_long`; `characters`
-    again when no sign is a letter (« --- »). Reason codes, closed: link, number,
-    characters, too_short, too_long; the interface words them. A person's name
+    again when no sign is a letter (« --- »); `word` (see `refused_words`). Reason codes,
+    closed: link, number, characters, too_short, too_long, word; the interface words them. A person's name
     cannot be decided by a rule: `maybe_person` only raises an alert for the team page,
     never a refusal (see `first_names`). « Sainte Vigilance » (16 signs) and « Madame
     Coupole » are valid and raise no alert.
+
+refused_words:
+  id: rule:names@1:refused_words
+  # Whole words: between spaces, hyphens and apostrophes.
+  values: [
+    connard, connards, connarde, connardes, connasse, connasses, enculé, enculés, enculée,
+    enculées, enculer, pute, putes, putain, putains, salope, salopes, salopard, salopards,
+    salaud, salauds, pétasse, pétasses, pouffiasse, pouffiasses, poufiasse, poufiasses,
+    enfoiré, enfoirés, enfoirée, enfoirées, branleur, branleurs, branleuse, branleuses,
+    trouduc, fdp, ntm, niquer, couille, couilles, bite, bites, merde, merdes, merdeux, merdeuse,
+    pédé, pédés, gouine, gouines, tarlouze, tarlouzes, tafiole, tafioles, nègre, nègres,
+    négresse, négresses, négro, négros, bougnoule, bougnoules, bougnoul, bougnouls, youpin,
+    youpins, youpine, youpines, chinetoque, chinetoques, niakoué, niakoués,
+    bamboula, bamboulas, nazi, nazis, nazie, nazies, hitler, fuck, fucking, bitch, nigger, nigga
+  ]
+  # Between spaces and apostrophes alone: they stand in compounds that say nothing of the kind
+  # (« Cons-la-Grandville », « Conne-de-Labarde », « Pique-Nique »).
+  alone: [con, cons, conne, connes, nique]
+  rationale: >-
+    Insults and slurs a camera's name may not say (2026-12-31: everyone may add a camera), folded
+    (lower case, accents removed) when compared: refused at once, as it is typed and by the API,
+    and nothing goes to the team. A short list of whole words, never a part of one: « Bitche »,
+    « Constance », « Député » pass, and so do the names of the 34,791 communes and all but 192 of
+    the 909,565 names of streets, 156 of them for one slur that is also an old word for black
+    (« Chemin du Bos Nègre »): kept, for what it says of a person. Words that are also ordinary
+    ones are left out (cul, garce, crétin, chatte, tapette, bordel, bâtard). It stops what is
+    written without thinking; who writes around it is undone by the team.
 
 first_names:
   id: rule:names@1:first_names

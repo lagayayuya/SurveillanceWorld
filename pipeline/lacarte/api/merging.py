@@ -20,10 +20,8 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass
-from datetime import date
 
 from lacarte.api import game, state
-from lacarte.api import score as scoring
 
 WHY = "merge"
 TAKEN = ("shape", "owner", "height", "direction", "tilt")  # in the order they are asked
@@ -93,20 +91,18 @@ def merge(conn, actor_id: str, keep: dict, drop: dict, answers: bool,
         "SELECT uuid::text FROM contributions WHERE camera_id = %s AND status = 'undone'",
         (gone,))]).items() if living(f) is None and any(m.uuid == u and m.camera == gone
                                                         for m in f))  # fmt: skip
-    counted = scoring.counted_on(conn, [u for _, u in taken])
     undone = sorted(lifecycle.undo(conn, actor_id, published, WHY))
     refused = lifecycle.decide_pending(conn, actor_id, waiting, "rejected")
-    carried = [{"line": ln, "from": uid, "uuid": copy(conn, cam, uid, counted.get(uid))}
-               for ln, uid in taken]  # fmt: skip
+    carried = [{"line": ln, "from": uid, "uuid": copy(conn, cam, uid)} for ln, uid in taken]
     if carried:
         state.store_field(conn, cam)
     return {"undone": undone, "refused": refused, "carried": carried,
             **({"away": away} if away else {})}  # fmt: skip
 
 
-def copy(conn, camera_id: str, uid: str, counted: date | None) -> str:
+def copy(conn, camera_id: str, uid: str) -> str:
     """The change `uid` says on `camera_id` from now on. Its points: what it earned, but the
-    lines its author was paid for there already; counted since the day they were."""
+    lines its author was paid for there already, from the same day."""
     st = state.effective(conn, camera_id)
     kind, author, points, split, source = conn.execute(
         "SELECT kind, author_id::text, points, payload->'game', coalesce(merged_from, uuid)::text"
@@ -115,8 +111,7 @@ def copy(conn, camera_id: str, uid: str, counted: date | None) -> str:
         paid = game.paid_lines(conn, author, camera_id)
         lines = {k: v for k, v in ((split or {}).get("lines") or {}).items() if k not in paid}
         split, points = {**(split or {}), "lines": lines}, sum(lines.values())
-    payload = {"merged": {"from": uid, **({"counted": counted.isoformat()} if counted else {})},
-               **({"game": split} if split else {})}  # fmt: skip
+    payload = {"merged": {"from": uid}, **({"game": split} if split else {})}  # fmt: skip
     x, y = st["lines"]["position"]["value"]
     new = game.new_uuid()
     conn.execute(COPY_SQL, {

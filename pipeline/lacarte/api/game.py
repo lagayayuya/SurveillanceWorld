@@ -1,8 +1,8 @@
 """Surveillance Go's game on the server (spec section 4, migration 029): what a change is worth,
-what an account's tier allows, what a camera's sheet adds for its reader, a name's check, and
-the account's screens — its dashboard, its settings, the public profile and the leaderboard.
-The rules are rules/game.yaml and rules/names.yaml, computed by the package `lacarte_jeu`
-(the browser has the same functions); the tables a rarity needs are the served build's
+what a camera's sheet adds for its reader, a name's check, and the account's screens — its
+dashboard, its settings, the public profile and the leaderboard. The rules are rules/game.yaml
+and rules/names.yaml, computed by the package `lacarte_jeu` (the browser has the same
+functions); the tables a rarity needs are the served build's
 (lacarte.api.gametables); what an account has earned is read by lacarte.api.score.
 
 The lifecycle (lacarte.api.lifecycle, lacarte.api.state) and post_contribution call the
@@ -14,13 +14,11 @@ hooks:
   once), written as `points`; the split, the rarity step and the camera's commune in
   `payload.game`, fixed then (the tables may change, the points written do not). Never NULL
   in `live` mode: NULL is a legacy row.
-- `allows(conn, account_id, right)`: the tier from the account's score (legacy points and
-  counted new ones), staff included: the team page has its own routes.
+- `score(conn, account_id)`: the account's points (legacy and new ones), its tier's.
 - `camera_extras(conn, camera_id, state, who)`: merged into GET /api/camera.
 - `check_name(text)`: rules/names.yaml's check; a name perhaps a person's is held for the
   team when its « noms » switch is on (site_thresholds names_hold), else published and
   flagged (payload.name_alert). The team's gesture is lacarte.api.suivi's.
-- `score(conn, account_id)`: the account's points (legacy and counted new ones).
 
 Routes (install()): GET /api/me/dashboard, GET and POST /api/me/settings (signed in),
 GET /api/profile and GET /api/classement (anyone; the caller's own row when signed in).
@@ -41,11 +39,6 @@ from lacarte.api import auth, gametables, live, state, written
 from lacarte.api import score as scoring
 from lacarte_jeu import names, points, rarity, rules, tiers
 
-# The rights a tier unlocks, as the lifecycle asks them (spec section 1), and their names in
-# rules/game.yaml `tiers`.
-RIGHTS = ("rename", "move_other", "request_removal")
-RIGHT_OF = {"rename": "rename_modified", "move_other": "move_others",
-            "request_removal": "request_deletion"}  # fmt: skip
 # The line a contribution of a kind answers (a sighting: « toujours là ? »).
 LINE_OF = {"add": "position", "move": "position", "shape": "shape", "operator": "owner",
            "height": "height", "direction": "direction", "tilt": "tilt",
@@ -61,29 +54,15 @@ PAGE_MAX = 100
 TOP = 10  # the leaderboard's page
 
 
-def threshold_of(right: str) -> int:
-    """The points the tier that brings `right` (one of RIGHTS) starts at."""
-    want = RIGHT_OF[right]
-    return next(t["points"] for t in rules.game()["tiers"] if want in t["rights"])
-
-
 def score(conn, account_id: str) -> int:
-    """The account's points: its legacy ones (the old scale, accepted rows) and its counted
-    new ones, never pending ones (lacarte.api.score)."""
+    """The account's points: its legacy ones (the old scale, accepted rows) and its new ones,
+    those of its changes that stand (lacarte.api.score)."""
     return scoring.score(conn, account_id)
-
-
-def allows(conn, account_id: str, right: str) -> bool:
-    """Whether the account's tier allows `right` (one of RIGHTS): its score (legacy points
-    and counted new ones, never pending ones) at the tier's threshold. Staff are not exempt."""
-    if right not in RIGHTS:
-        raise ValueError(right)
-    return tiers.has_right(score(conn, account_id), RIGHT_OF[right])
 
 
 def changed(conn, camera_id: str, account_id: str) -> bool:
     """Whether the account has a published (not undone) change on the camera: what a rename
-    needs besides the tier (« renommer une caméra après l'avoir modifiée »)."""
+    needs (« renommer une caméra après l'avoir modifiée »)."""
     return conn.execute(
         "SELECT EXISTS (SELECT FROM contributions WHERE camera_id = %s AND author_id = %s"
         " AND status = 'published' AND kind = ANY(%s)"
@@ -250,13 +229,14 @@ LEGACY_LINES = {"add": "position", "move": "position", "shape": "shape", "operat
 
 def paid_lines(conn, account_id: str, camera_id: str) -> set[str]:
     """The lines the account was already paid for on the camera: its rows that earn and
-    stand (published, or a deletion signal waiting) by their split, its accepted legacy rows
+    stand (lacarte.api.score STANDS) by their split, its accepted legacy rows
     by their kind."""
     paid: set[str] = set()
     for kind, answer, status, pts, lines in conn.execute(
-        "SELECT kind, answer, status, points, payload->'game'->'lines' FROM contributions"
-        " WHERE author_id = %s AND camera_id = %s AND kind NOT IN ('agree', 'disagree')"
-        " AND (status IN ('published', 'pending') OR (points IS NULL AND status IN"
+        "SELECT c.kind, c.answer, c.status, c.points, c.payload->'game'->'lines'"
+        " FROM contributions c"
+        " WHERE c.author_id = %s AND c.camera_id = %s AND c.kind NOT IN ('agree', 'disagree')"
+        f" AND ({scoring.STANDS} OR (c.points IS NULL AND c.status IN"
         " ('validated', 'applied', 'superseded')))",
         (account_id, camera_id),
     ):
@@ -351,31 +331,24 @@ def still_there(conn, camera_id: str, account_id: str | None, step: str) -> int:
     return points.still_there_points(step)
 
 
-def rights_of(conn, camera_id: str, account_id: str, st: dict, points_now: int) -> dict:
-    """What the reader may do on this camera, and the points still missing when her tier
-    does not allow it: rename (after a change of hers), move (her own add, or the tier),
-    ask for a deletion."""
-
-    def right(name: str, allowed: bool) -> dict:
-        need = threshold_of(name)
-        return {"allowed": allowed, "missing": 0 if points_now >= need else need - points_now}
-
-    own = added_by(conn, camera_id, account_id)
-    has = {r: tiers.has_right(points_now, RIGHT_OF[r]) for r in RIGHTS}
+def rights_of(conn, camera_id: str, account_id: str) -> dict:
+    """What the reader may do on this camera: everything, but a rename before a change of hers.
+    `missing` (points) and `own` are read by pages opened before 2026-12-31 alone, when a right
+    waited for a tier."""
     did = changed(conn, camera_id, account_id)
     return {
-        "rename": {**right("rename", has["rename"] and did), "needs_change": not did},
-        "move": {**right("move_other", has["move_other"] or own), "own": own},
-        "request_removal": right("request_removal", has["request_removal"]),
+        "rename": {"allowed": did, "missing": 0, "needs_change": not did},
+        "move": {"allowed": True, "missing": 0, "own": added_by(conn, camera_id, account_id)},
+        "request_removal": {"allowed": True, "missing": 0},
     }
 
 
 def asked_of_team(conn, camera_id: str, account_id: str) -> list[dict]:
     """What the account asked of the team on this camera and that it has not decided yet: the
     camera's deletion (`removal`; `request` for « fausse ou en double », asked for in so many
-    words, and not « toujours là ? non ») and the names held (`name`, the newest first), whatever
-    they earn. Her own sheet says them, hers to take back (POST /api/contributions/withdraw); no
-    other answer does."""
+    words, and not « toujours là ? non ») and the names held (`name`, the newest first). Her own
+    sheet says them, hers to take back (POST /api/contributions/withdraw); no other answer
+    does."""
     rows = conn.execute(
         "SELECT c.uuid::text, c.kind, c.answer, c.day::text,"
         " coalesce(c.payload->>'request' = 'remove', false) FROM contributions c"
@@ -389,45 +362,13 @@ def asked_of_team(conn, camera_id: str, account_id: str) -> list[dict]:
             for u, k, a, d, r in rows]  # fmt: skip
 
 
-def pending_box(conn, items: list[scoring.Earned], camera_id: str,
-                asked: list[dict]) -> dict | None:  # fmt: skip
-    """« Après l'envoi »: the reader's points still pending on this camera, the day they
-    count (the latest of her rows; None when one waits for a confirmation only), the lines
-    they answer (none for « toujours là ? »: « modifier » opens the first), and the sends she
-    may undo: her later corrections of the same lines too, which earn nothing —
-    left out, « annuler » took back the first answer and the second stood for good. A
-    deletion she asked for is said on its own (`asked`): no confirmation nor day counts it."""
-    apart = {a["uuid"] for a in asked}
-    mine = [e for e in items if e.camera == camera_id and not e.counted and e.uuid not in apart]
-    if not mine:
-        return None
-    sent = {e.uuid for e in mine}
-    again = conn.execute(
-        "SELECT uuid::text FROM contributions WHERE camera_id = %s AND author_id = %s"
-        " AND status = 'published' AND kind = ANY(%s) AND coalesce(points, 0) = 0"
-        " AND published_seq > (SELECT min(published_seq) FROM contributions"
-        " WHERE uuid = ANY(%s::uuid[]))",
-        (camera_id, mine[0].account, sorted({e.kind for e in mine}), sorted(sent)),
-    ).fetchall()
-    days = [e.day for e in mine]
-    lines = {"position" if e.kind == "add" else state.LINE_OF.get(e.kind) for e in mine}
-    return {
-        "points": sum(e.points for e in mine),
-        "lines": [k for k in state.LINES if k in lines],
-        "counts_on": None if None in days else max(days).isoformat(),
-        "waits": sorted({e.waits for e in mine}),
-        "uuids": sorted(sent | {r[0] for r in again}),
-        "undo": any(e.published_on is not None for e in mine),
-    }
-
-
 def camera_extras(conn, camera_id: str, st: dict, who) -> dict:
     """What GET /api/camera adds for its reader (`who`: the session's account or None): the
     camera's rarity (step, multiplier) and commune, the points each line and « toujours
     là ? » are worth now (to anyone not signed in; to the reader, 0 on a line she was already
-    paid for), her rights here, her pending points box, and what she asked of the team that
-    waits (`asked`, her answer alone), and whether « toujours là ? » is put to her (`still`:
-    lacarte.api.asked)."""
+    paid for), what she may do here, what she asked of the team that waits (`asked`, her answer
+    alone), and whether « toujours là ? » is put (`still`: lacarte.api.asked). `pending_points`:
+    none any more, read by pages opened before 2026-12-31."""
     from lacarte.api import asked  # it imports this module
 
     tabs = gametables.get(conn)
@@ -442,9 +383,8 @@ def camera_extras(conn, camera_id: str, st: dict, who) -> dict:
         "rights": None,
         "pending_points": None,
         "asked": [],
-        "still": asked.asked(conn, camera_id, who.id if who else None,
-                              added_by(conn, camera_id, who.id if who else None)),
-    }  # fmt: skip
+        "still": asked.asked(conn, camera_id),
+    }
     if who is None:
         return out
     paid = paid_lines(conn, who.id, camera_id)
@@ -452,10 +392,8 @@ def camera_extras(conn, camera_id: str, st: dict, who) -> dict:
     if added_by(conn, camera_id, who.id):
         out["points"]["still_there"] = own_still_there(step or COMMON)
     out["paid"] = sorted(paid)
-    items = scoring.earned(conn, date.today(), who.id)
-    out["rights"] = rights_of(conn, camera_id, who.id, st, scoring.total(items))
+    out["rights"] = rights_of(conn, camera_id, who.id)
     out["asked"] = asked_of_team(conn, camera_id, who.id)
-    out["pending_points"] = pending_box(conn, items, camera_id, out["asked"])
     return out
 
 
@@ -468,26 +406,22 @@ def place_answer(tabs, code: str | None) -> dict | None:
 
 def sent_answer(conn, uid: str, who) -> dict:
     """What « après l'envoi » shows of one contribution just sent: its points and their
-    split, its rarity, pending or counted and the day it counts, the camera's name and its
-    n / 6 now, and the account's score and pending total."""
+    split, its rarity, the camera's name and its n / 6 now, and the account's points.
+    `pending` and `counts_on`: read by pages opened before 2026-12-31, when points waited."""
     row = conn.execute(
         "SELECT camera_id, points, payload->'game' FROM contributions WHERE uuid = %s", (uid,)
     ).fetchone()
     if row is None or row[1] is None:
         return {}
     cam, pts, g = row
-    items = scoring.earned(conn, date.today(), who.id)
-    mine = next((e for e in items if e.uuid == uid), None)
     st = state.effective(conn, cam)
     return {"game": {
         "points": pts, "lines": (g or {}).get("lines", {}),
         "rarity": rarity_answer((g or {}).get("step")),
-        "pending": mine is not None and not mine.counted,
-        "counts_on": mine.day.isoformat() if mine and not mine.counted and mine.day else None,
+        "pending": False, "counts_on": None,
         "camera": {"name": st["name"]["value"] if st else None,
                    "surveyed": {"n": st["surveyed"], "of": len(state.LINES)} if st else None},
-        "account": {"points": scoring.total(items),
-                    "pending": sum(e.points for e in items if not e.counted)},
+        "account": {"points": score(conn, who.id), "pending": 0},
     }}  # fmt: skip
 
 
@@ -508,24 +442,22 @@ WHERE c.author_id = %s
 GROUP BY c.camera_id
 """
 # To its owner, the last she added first: the day of her first change of it that counts, then the
-# order they were published in. To anyone else, the last changed first, as it always was: her
-# order of adding is hers to know. Both end on the id, so that no page repeats nor skips one.
+# order they were published in. To anyone else, their ids' order, which says nothing: when she
+# added or changed one is hers to know. Both end on the id: no page repeats nor skips one.
 ADDED_ORDER = "ORDER BY 3 DESC, min(c.published_seq) DESC NULLS LAST, 1"
-CHANGED_ORDER = "ORDER BY max(coalesce(c.published_on, c.decided_on, c.day)) DESC, 1"
+PLAIN_ORDER = "ORDER BY 1"
 
 
 def inventory(conn, tabs, account_id: str, which: str, offset: int, limit: int,
-              where: dict | None = None, *, with_at: bool = False,
-              own: bool = False) -> dict:  # fmt: skip
+              where: dict | None = None, *, own: bool = False) -> dict:  # fmt: skip
     """The account's cameras: those it created (its add stands) and those it modified (a
     published or accepted change of a line, not its own add) — disjoint —, how many of each,
-    and a page of `which` (all, created, modified): name, kind, rarity step, commune, n / 6.
-    Never an address. `own` (the account's page, never a public profile): the last added
-    first, each with the day it was, `added`; else the last changed first, and no day.
-    `with_at` (the plan of the account's page, and of the public profile of an account that
-    chose so): each camera's point as the map draws it, `at` [lon, lat]. A camera taken off
+    and a page of `which` (all, created, modified): name, kind, rarity step, commune, n / 6,
+    and its point as the map draws it, `at` [lon, lat]. Never an address. `own` (the account's
+    page, never a public profile): the last added first, each with the day it was, `added`;
+    else by their ids, and no day. A camera taken off
     the map, or whose add is undone, is neither listed nor counted."""
-    order = ADDED_ORDER if own else CHANGED_ORDER
+    order = ADDED_ORDER if own else PLAIN_ORDER
     rows = conn.execute(INVENTORY_SQL + order, (account_id,)).fetchall()
     added = {c: day for c, _, day in rows}
     created = [c for c, add, _ in rows if add]
@@ -544,9 +476,8 @@ def inventory(conn, tabs, account_id: str, which: str, offset: int, limit: int,
             "rarity": step_of(tabs, st, code), "commune": place_answer(tabs, code),
             "surveyed": {"n": st["surveyed"], "of": len(state.LINES)},
             "created": cam in created,
+            "at": list(live.to_lonlat(*st["lines"]["position"]["value"])),
         })  # fmt: skip
-        if with_at:
-            items[-1]["at"] = list(live.to_lonlat(*st["lines"]["position"]["value"]))
         if own:
             items[-1]["added"] = added[cam].isoformat()
     return {
@@ -577,56 +508,43 @@ def places_of(tabs, where: dict, cameras: list[str]) -> tuple[list[dict], list[d
 
 def board_of(conn, tabs, account_id: str, today: date, items_all: list[scoring.Earned],
              names_ranked: dict[str, str]) -> dict:  # fmt: skip
-    """The figures the dashboard and the profile share: points (counted in total and this
-    month, pending), ranks (overall and this month), tier, badges."""
+    """The figures the dashboard and the profile share: points (in total and this
+    month), ranks (overall and this month; `board`: whether there is a leaderboard), tier,
+    badges."""
     month = scoring.this_month(today)
     mine = [e for e in items_all if e.account == account_id]
     totals: dict[str, int] = {}
     monthly: dict[str, int] = {}
     for e in items_all:
-        if e.counted:
-            totals[e.account] = totals.get(e.account, 0) + e.points
-            if e.month == month:
-                monthly[e.account] = monthly.get(e.account, 0) + e.points
+        totals[e.account] = totals.get(e.account, 0) + e.points
+        if e.month == month:
+            monthly[e.account] = monthly.get(e.account, 0) + e.points
     sc = totals.get(account_id, 0)
     cams = {e.camera for e in mine}
     where = scoring.communes(conn, tabs, cams)
-    states = state.effective_many(conn, [e.camera for e in mine if e.counted])
+    states = state.effective_many(conn, sorted(cams))
     counts, shapes = scoring.counters(conn, tabs, account_id, mine, where, states)
     tier = tiers.tier_of(sc)
+    shown = scoring.board_shown(names_ranked)
+
+    def rank(points: dict[str, int]) -> int | None:
+        return scoring.rank_of(account_id, points, names_ranked) if shown else None
+
     return {
         "points": {"total": sc, "month": monthly.get(account_id, 0),
                    "legacy": scoring.total([e for e in mine if e.legacy]),
-                   "pending": sum(e.points for e in mine if not e.counted)},
-        "rank": {"month": scoring.rank_of(account_id, monthly, names_ranked),
-                 "all": scoring.rank_of(account_id, totals, names_ranked), "period": month,
-                 "listed": account_id in names_ranked},
+                   "pending": 0},  # read by pages opened before 2026-12-31
+        "rank": {"month": rank(monthly), "all": rank(totals), "period": month,
+                 "listed": shown and account_id in names_ranked, "board": shown},
         "tier": tier,
         "badges": scoring.badge_board(counts, shapes),
-        "mine": mine,
-        "where": where,
     }  # fmt: skip
 
 
-def pending_rows(conn, tabs, mine: list[scoring.Earned]) -> list[dict]:
-    """The rows whose points are pending, newest first: the camera's name, the line, the
-    points, the day it was published and the day it counts (None: a confirmation, or the
-    team's decision, is waited for)."""
-    waiting = sorted((e for e in mine if not e.counted),
-                     key=lambda e: (e.published_on or date.max, e.uuid), reverse=True)  # fmt: skip
-    states = state.effective_many(conn, [e.camera for e in waiting])
-    out = []
-    for e in waiting:
-        st = states.get(e.camera)
-        out.append({
-            "uuid": e.uuid, "camera": e.camera,
-            "name": st["name"]["value"] if st and not st["removed"] else None,
-            "kind": e.kind, "line": LINE_OF.get(e.kind), "lines": (e.game or {}).get("lines", {}),
-            "points": e.points,
-            "published_on": e.published_on.isoformat() if e.published_on else None,
-            "counts_on": e.day.isoformat() if e.day else None, "waits": e.waits,
-        })  # fmt: skip
-    return out
+def as_it_was(tier: dict) -> dict:
+    """The tier as pages opened before 2026-12-31 read it: with the rights it brought, none."""
+    nxt = tier["next"] and {**tier["next"], "rights": []}
+    return {**tier, "rights": [], "all_rights": [], "next": nxt}
 
 
 # --- routes ----------------------------------------------------------------------------------
@@ -639,26 +557,20 @@ class SettingsIn(BaseModel):
     public: bool | None = None
     history_pseudonym: bool | None = None
     leaderboard: bool | None = None
-    # The page had beside « public » the sentence that says a public profile has the plan of the
-    # cameras (go/compte/reglages.ts, go/connexion): without it, no point for that plan.
-    places_said: bool = False
-    # « montrer le plan », of an account public since before that sentence: the places shown without
-    # going private, so without leaving the leaderboard. Sent by that button alone.
-    show_places: bool = False
 
 
 def settings_of(conn, account_id: str) -> dict:
     """What GET /api/me/settings answers; 401 session, the account deleted since it was read."""
     row = conn.execute(
-        "SELECT pseudonym, public, history_pseudonym, leaderboard, places_public_on IS NOT NULL"
-        " FROM accounts WHERE id = %s",
+        "SELECT pseudonym, public, history_pseudonym, leaderboard FROM accounts WHERE id = %s",
         (account_id,),
     ).fetchone()
     if row is None:
         raise HTTPException(401, "session")
-    pseudonym, public, signs, board, places = row
+    pseudonym, public, signs, board = row
+    # `places`: read by pages opened before 2026-12-31, when the plan was agreed to apart.
     return {"pseudonym": pseudonym, "public": public, "history_pseudonym": signs,
-            "leaderboard": board, "places": places}  # fmt: skip
+            "leaderboard": board, "places": public}  # fmt: skip
 
 
 def install(api: ModuleType) -> None:
@@ -676,20 +588,17 @@ def install(api: ModuleType) -> None:
         offset: Annotated[int, Query(ge=0, le=100_000)] = 0,
         limit: Annotated[int, Query(ge=1, le=PAGE_MAX)] = PAGE,
     ):
-        """« Mon compte »: points (counted overall and this month, pending apart), ranks,
-        tier and the next one, the pending rows with the day each counts, how many changes
-        of the old queue the team has yet to read (`reviewing`: in no list nor count until
-        then), badges, the account's cameras (a page) and their communes. Signed in."""
+        """« Mon compte »: points (overall and this month), ranks, tier and the next one, how
+        many changes of the old queue the team has yet to read (`reviewing`: in no list nor
+        count until then), badges, the account's cameras (a page) and their communes. Signed in."""
         today = date.today()
         with pool().connection() as conn:
             tabs = gametables.get(conn)
-            items = scoring.earned(conn, today)
+            items = scoring.earned(conn)
             b = board_of(conn, tabs, who.id, today, items, scoring.ranked_accounts(conn))
-            inv = inventory(conn, tabs, who.id, which, *page(offset, limit), with_at=True,
-                            own=True)  # fmt: skip
+            inv = inventory(conn, tabs, who.id, which, *page(offset, limit), own=True)  # fmt: skip
             where = scoring.communes(conn, tabs, inv["ids"])
             units, towns = places_of(tabs, where, inv["ids"])
-            pending = pending_rows(conn, tabs, b["mine"])
             since = conn.execute("SELECT to_char(created_month, 'YYYY-MM') FROM accounts"
                                  " WHERE id = %s", (who.id,)).fetchone()[0]  # fmt: skip
             reviewing = conn.execute(
@@ -699,9 +608,9 @@ def install(api: ModuleType) -> None:
         inv.pop("ids")
         return JSONResponse({
             "pseudonym": who.pseudonym, "since": since, "reviewing": reviewing,
-            "points": b["points"], "rank": b["rank"], "tier": b["tier"],
+            "points": b["points"], "rank": b["rank"], "tier": as_it_was(b["tier"]),
             "cameras": inv["counts"]["all"], "communes": units, "towns": towns,
-            "pending": pending, "badges": b["badges"], "inventory": inv,
+            "pending": [], "badges": b["badges"], "inventory": inv,
         }, headers={"Cache-Control": "no-store"})  # fmt: skip
 
     @r.get("/api/cameras/recent")
@@ -727,27 +636,26 @@ def install(api: ModuleType) -> None:
     ):
         """A public account's profile (accounts.public: its owner's choice, off by default):
         since when, its points and rank this month, its badges earned, its towns and
-        communes with their counts, its cameras (name, kind, rarity, commune; never an
-        address nor a day). Where they stand (`at`, and `places`: true) only when the account
-        chose « public » having been told (accounts.places_public_on, migration 037). 404 for
+        communes with their counts, its cameras (name, kind, rarity, commune, and where each
+        stands, `at`: its plan is the account's own; never an address, a day, nor an order that
+        says one). `places`: read by pages opened before 2026-12-31. 404 for
         an unknown, private, test, disabled or unclaimed account alike. Anyone."""
         if not auth.PSEUDONYM_RE.fullmatch(pseudonym):
             api.fail(404, "unknown_profile")
         today = date.today()
         with pool().connection() as conn:
             row = conn.execute(
-                "SELECT a.id::text, a.pseudonym, to_char(a.created_month, 'YYYY-MM'),"
-                " a.places_public_on IS NOT NULL"
+                "SELECT a.id::text, a.pseudonym, to_char(a.created_month, 'YYYY-MM')"
                 f" FROM accounts a WHERE lower(a.pseudonym) = lower(%s) AND {scoring.PUBLIC}",
                 (pseudonym,),
             ).fetchone()
             if row is None:
                 api.fail(404, "unknown_profile")
-            account, name, since, places = row
+            account, name, since = row
             tabs = gametables.get(conn)
-            items = scoring.earned(conn, today)
+            items = scoring.earned(conn)
             b = board_of(conn, tabs, account, today, items, scoring.ranked_accounts(conn))
-            inv = inventory(conn, tabs, account, which, *page(offset, limit), with_at=places)
+            inv = inventory(conn, tabs, account, which, *page(offset, limit))
             where = scoring.communes(conn, tabs, inv["ids"])
             units, towns = places_of(tabs, where, inv["ids"])
         inv.pop("ids")
@@ -758,8 +666,7 @@ def install(api: ModuleType) -> None:
             "rank": {k: b["rank"][k] for k in ("month", "all", "period")}
             if b["rank"]["listed"] else None,
             "badges": earned_badges, "cameras": inv["counts"]["all"],
-            "towns": towns, "communes": units, "inventory": inv,
-            **({"places": True} if places else {}),
+            "towns": towns, "communes": units, "inventory": inv, "places": True,
         }, headers={"Cache-Control": "no-store"})  # fmt: skip
 
     @r.get("/api/classement")
@@ -770,19 +677,22 @@ def install(api: ModuleType) -> None:
         offset: Annotated[int, Query(ge=0, le=100_000)] = 0,
         limit: Annotated[int, Query(ge=1, le=PAGE_MAX)] = TOP,
     ):
-        """The leaderboard: the public accounts that keep « au classement » on, by counted
-        points this month or since the beginning, in a département or a commune or
-        everywhere: rank, pseudonym, its main town, cameras, towns, points. The caller's own
-        row (and rank, as if she were listed) even below the page, to her only. Anyone."""
+        """The leaderboard: the public accounts that keep « au classement » on, by points
+        this month or since the beginning, in a département or a commune or everywhere: rank,
+        pseudonym, its main town, cameras, towns, points. The caller's own row (and rank, as
+        if she were listed) even below the page, to her only. 404 no_leaderboard while too
+        few are (scoring.board_shown). Anyone."""
         today = date.today()
         month = scoring.this_month(today) if period == "month" else None
         with pool().connection() as conn:
             tabs = gametables.get(conn)
             names_ranked = scoring.ranked_accounts(conn)
-            items = scoring.earned(conn, today)
+            if not scoring.board_shown(names_ranked):
+                api.fail(404, "no_leaderboard")
+            items = scoring.earned(conn)
             keep = set(names_ranked) | ({who.id} if who else set())
             items = [e for e in items if e.account in keep]
-            where = scoring.communes(conn, tabs, {e.camera for e in items if e.counted})
+            where = scoring.communes(conn, tabs, {e.camera for e in items})
             per = scoring.lines(items, tabs, where, month, area)
         pts = {a: ln.points for a, ln in per.items()}
         ranked = scoring.ranking(pts, names_ranked)
@@ -819,9 +729,7 @@ def install(api: ModuleType) -> None:
         sign-up's rule (2 to 32 of A-Z a-z 0-9 . _ -; 422 pseudonym_invalid) and is free
         whatever its case, and none of the team's (409 pseudonym_taken); the history reads
         the account, so every signed camera shows the new one at once. A private account made
-        public is out of the leaderboard unless `leaderboard` comes with it, and its profile
-        has the plan of its cameras only if `places_said` does; `show_places` says so later, of
-        a public account that was not told. Signed in."""
+        public is out of the leaderboard unless `leaderboard` comes with it. Signed in."""
         with pool().connection() as conn, conn.transaction():
             if body.pseudonym is not None and body.pseudonym != who.pseudonym:
                 if not auth.PSEUDONYM_RE.fullmatch(body.pseudonym):
@@ -840,16 +748,8 @@ def install(api: ModuleType) -> None:
             if body.public and body.leaderboard is None:
                 conn.execute("UPDATE accounts SET leaderboard = false"
                              " WHERE id = %s AND NOT public", (who.id,))  # fmt: skip
-            # Told, and passing to public: the day is kept, with « public » in one write (the
-            # database drops a day without it, migration 037).
-            if body.public and body.places_said:
-                conn.execute("UPDATE accounts SET public = true, places_public_on = current_date"
-                             " WHERE id = %s AND NOT public", (who.id,))  # fmt: skip
             for key in ("public", "history_pseudonym", "leaderboard"):
                 value = getattr(body, key)
                 if value is not None:
                     conn.execute(f"UPDATE accounts SET {key} = %s WHERE id = %s", (value, who.id))
-            if body.show_places:  # after `public`: a private account sets no day
-                conn.execute("UPDATE accounts SET places_public_on = current_date WHERE id = %s"
-                             " AND public AND places_public_on IS NULL", (who.id,))  # fmt: skip
             return settings_of(conn, who.id)

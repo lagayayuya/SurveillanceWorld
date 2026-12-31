@@ -300,15 +300,6 @@
 :where(.go) .go-compte .trk .d {
   background: var(--cam);
 }
-:where(.go) .go-compte .trk .w {
-  background: repeating-linear-gradient(
-    135deg,
-    var(--cam) 0,
-    var(--cam) 2px,
-    transparent 2px,
-    transparent 5px
-  );
-}
 :where(.go) .go-compte .lv9 .n {
   display: flex;
   flex-wrap: wrap;
@@ -320,9 +311,6 @@
 :where(.go) .go-compte .lv9 .n b {
   font-weight: 400;
   color: var(--action);
-}
-:where(.go) .go-compte .lv9 .n em {
-  font-style: normal;
 }
 
 /* --- the badges --- */
@@ -366,7 +354,7 @@
   color: var(--text-2);
 }
 
-/* --- a dialog over the page (« mes droits », a badge) --- */
+/* --- a dialog over the page (« les niveaux », a badge) --- */
 :where(.go) .go-compte .bpo {
   position: absolute;
   inset: 0;
@@ -468,49 +456,14 @@
 :where(.go) .go-compte .pl9 li.got .t {
   color: var(--text);
 }
-:where(.go) .go-compte .pl9 .r {
-  color: var(--text-2);
-}
-:where(.go) .go-compte .pl9 li.got .r {
-  color: var(--text);
-}
 :where(.go) .go-compte .pl9 li.cur {
   background: var(--cam-tint);
 }
-:where(.go) .go-compte .ph9 {
-  margin: 20px 0 6px;
-  font: 400 15px / 1 var(--font-display);
-  letter-spacing: 0.07em;
-  text-transform: uppercase;
-  color: var(--text-2);
-}
-:where(.go) .go-compte .pw9 {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-:where(.go) .go-compte .pw9 li {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 2px 12px;
-  padding: 8px 0;
-  border-bottom: 1px solid var(--line);
+:where(.go) .go-compte .tl9 {
+  margin: 16px 0 0;
   font-size: 13px;
-}
-:where(.go) .go-compte .pw9 a {
-  font: 400 15px / 1.1 var(--font-display);
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-}
-:where(.go) .go-compte .pw9 b {
-  grid-row: span 2;
-  align-self: center;
-  font: 400 20px / 1 var(--font-display);
+  line-height: 1.6;
   color: var(--text-2);
-}
-:where(.go) .go-compte .pw9 span {
-  color: var(--text-2);
-  font-size: 12px;
 }
 :where(.go) .go-compte .bpd.cph {
   width: 470px;
@@ -967,9 +920,6 @@
     row-gap: 2px !important;
     padding: 8px 0 !important;
   }
-  .go .go-compte .pl9 .r {
-    grid-column: 3 !important;
-  }
   .go .go-compte:not(.go-profil) .dc.r .inv {
     grid-template-columns: repeat(auto-fill, minmax(76px, 1fr));
   }
@@ -977,8 +927,7 @@
     margin: -13px 0 -13px auto;
   }
   .go .go-compte .idn .lk a,
-  .go .go-compte .cd > h2 .r,
-  .go .go-compte .pw9 a {
+  .go .go-compte .cd > h2 .r {
     display: inline-flex;
     align-items: center;
     min-height: 44px;

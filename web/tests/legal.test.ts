@@ -156,7 +156,6 @@ test("« Confidentialité » says what a public profile shows of the cameras, an
     "Repassé en privé, le profil disparaît",
     "il les place aussi sur un plan",
     `« ${FR["go.reglages.public"]} »`,
-    `« ${FR["go.reglages.show_places"]} »`,
   ])
     assert.ok(shown.includes(words), words);
   assert.ok(!shown.includes("il montre aussi où elles sont"));
@@ -284,11 +283,9 @@ test("what a kept commune leaves on the device, and what erases it: in every sta
   assert.match(said, / sans réseau, la copie peut encore montrer une caméra ou un nom retirés depuis\./);
 });
 
-test("the profile's sentences: each camera opens at its place, the plan places or counts them", () => {
+test("the profile's sentences: each camera opens at its place, the plan places them", () => {
   const plain = (k: string) => FR[k].replaceAll("\u00a0", " ");
   assert.equal(plain("go.reglages.public_where"), "chaque caméra de votre profil s'ouvre à son endroit, et le plan les situe");
-  assert.equal(plain("go.reglages.public_unshown"), "chaque caméra de votre profil s'ouvre à son endroit ; le plan n'en dit que le nombre");
   assert.equal(plain("go.reglages.public_would"), "en public, chaque caméra de votre profil s'ouvrirait à son endroit, et le plan les situerait");
   assert.equal(plain("go.connexion.public_sub"), "votre profil montre vos badges, vos caméras et où elles sont");
-  assert.equal(plain("go.reglages.show_places"), "les montrer sur le plan");
 });

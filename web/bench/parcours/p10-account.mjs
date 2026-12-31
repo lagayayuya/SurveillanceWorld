@@ -1,4 +1,4 @@
-// 10. The account journey 9 made: its inventory, a badge opened and closed, its rights, the
+// 10. The account journey 9 made: its inventory, a badge opened and closed, the levels, the
 // leaderboard, the settings, the export (a file received and readable), the account deleted, and
 // the sign-in after.
 import { readFileSync } from "node:fs";
@@ -62,25 +62,29 @@ export default async function (j) {
   await me.gone(go("compte.badge-dialog"));
   j.ok(await me.shows(go("compte.summary"), 10_000), "the badge closes back on the account");
 
-  j.step("her rights");
+  j.step("the levels");
   await me.press(go("compte.tier"));
   await me.see(go("compte.droits"));
-  await me.healthy("on the rights");
-  await me.shot("droits");
+  await me.healthy("on the levels");
+  await me.shot("niveaux");
   await me.back(
-    "from the rights",
+    "from the levels",
     () =>
       !document.querySelector("[data-go='compte.droits']") && location.search.includes("compte"),
   );
 
   j.step("the leaderboard");
-  await me.press(go("compte.classement"));
-  await me.see(go("classement.dialog"));
-  await me.healthy("on the leaderboard");
-  await me.shot("classement");
-  await me.press(go("classement.close"));
-  await me.gone(go("classement.dialog"));
-  await me.see(go("compte.summary"));
+  // From ten public accounts in it; before, nothing leads to it.
+  if ((await me.api("api/classement?period=month")).status === 200) {
+    await me.press(go("compte.classement"));
+    await me.see(go("classement.dialog"));
+    await me.healthy("on the leaderboard");
+    await me.shot("classement");
+    await me.press(go("classement.close"));
+    await me.gone(go("classement.dialog"));
+    await me.see(go("compte.summary"));
+  } else
+    j.ok(!(await me.shows(go("compte.classement"), 1_000)), "no leaderboard yet: no link to it");
 
   j.step("the settings");
   await me.press(go("compte.reglages"));

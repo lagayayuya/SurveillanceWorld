@@ -1,4 +1,5 @@
-# Surveillance Go: the game's values — points, pending points, tiers, rarity, badges.
+# Surveillance Go: the game's values — points, tiers, rarity, badges. Points count as soon as
+# the change is sent, and go when it is undone or refused (2026-12-31).
 # Read by pipeline/lacarte_jeu (the API imports it) and, through web/src/go/game/rules.json
 # (`lacarte-jeu rules-json`, a test keeps it equal to this file), by the browser, which
 # computes a camera's rarity and points without the API. Both are proven equal on
@@ -85,18 +86,6 @@ points:
       unit. A contribution touching several lines earns the sum of its rounded lines (two
       corrections at ×1.25: 6 + 6).
 
-pending:
-  id: rule:game@1:pending
-  days: 7
-  confirmations: 1
-  rationale: >-
-    A contribution's points are « en attente » until `confirmations` other account
-    confirms the camera (« toujours là ? » answered present on it, after the contribution),
-    or `days` days pass without contest (no undo, no contrary answer): « attend une
-    confirmation, ou le <day + 7> » (board « Compte · droits »). Pending points are shown
-    to their author beside her total and count for nothing else: no tier, no badge, no
-    ranking. An undone contribution loses its points, pending or not.
-
 # « Toujours là ? » (lacarte.api.asked; web/src/go/fiche/fiche.ts).
 asked_again:
   id: rule:game@1:asked_again
@@ -106,10 +95,8 @@ asked_again:
     camera, OpenStreetMap's last edit included (the day its sheet says it was « modifiée »): what
     has just been seen is not worth asking, and it was asked at each sheet, of a camera added the
     day before too. Half a year: a camera moves or goes with works and contracts, over years, and
-    the question then comes back twice in the time a survey stays fresh. Until the points of an
-    add or a change count (`pending.days` at most), the other accounts are asked « vous la voyez
-    aussi ? »: the same answer, which confirms them. An answer given is worth what it was, asked or
-    not. What was undone does not count as seen.
+    the question then comes back twice in the time a survey stays fresh. An answer given is worth
+    what it was, asked or not. What was undone does not count as seen.
 
 # Deletion requests, « fausse ou en double » and « toujours là ? non » together
 # (lacarte.api.lifecycle.brake, lacarte.api.suivi.bursts).
@@ -126,41 +113,36 @@ removal_requests:
     whichever days they were asked, are one alert (« rafale »), whatever the age of the account,
     set aside in one gesture; half the cap: ten a day for a week raised none when it read one day.
 
-# A tier is reached at `points` counted points (pending ones excluded) and keeps its
-# rights; each tier adds its own to the previous ones'.
+# A tier is reached at `points` points and is a title: it opens nothing (owner's decision,
+# 2026-12-31). From its first day an account adds, corrects, moves any camera, renames those it
+# added or changed, and asks for a deletion, which the team decides.
 tiers:
   - id: rule:game@1:tiers.passant
     tier: passant
     points: 0
-    rights: [add, correct, confirm, request_deletion]
-    rationale: >-
-      Everyone signed in, from the first point: add a camera, correct an information,
-      answer « toujours là ? » (board « Compte · droits »: « 0 passant·e : ajouter,
-      corriger, confirmer »). Without review, everything appears at once and can be undone.
-      Ask for the deletion of a camera that is wrong or a duplicate too (owner's decision,
-      2026-12-28; from 1000 points before): the only change that is a request, decided by
-      the team, so that nothing goes on one person's word, whatever her points.
+    rationale: Everyone signed in, from the first point.
   - id: rule:game@1:tiers.repereur
     tier: repereur
     points: 100
-    rights: [rename_modified]
-    rationale: >-
-      Rename a camera one has modified (« renommer une caméra après l'avoir modifiée »): a
-      name is seen by everyone, so it waits for a few contributions (five empty lines).
+    rationale: Five empty lines filled, or two cameras added with what is seen of them.
   - id: rule:game@1:tiers.arpenteur
     tier: arpenteur
     points: 300
-    rights: [move_others]
-    rationale: >-
-      Move a camera someone else placed (« déplacer la caméra d'un·e autre »): a move
-      undoes another person's survey, so it waits for an experienced account.
+    rationale: Three times the step before (board « Compte · droits »).
   - id: rule:game@1:tiers.vigie
     tier: vigie
     points: 1000
-    rights: []
-    rationale: >-
-      The last name of the scale, and no right of its own since asking for a deletion is
-      everyone's (2026-12-28): the pages name the tier and promise nothing with it.
+    rationale: The last name of the scale (board « Compte · droits »).
+
+# The leaderboard (lacarte.api.score.board_shown).
+leaderboard:
+  id: rule:game@1:leaderboard
+  from_accounts: 10
+  rationale: >-
+    The leaderboard shows from ten public accounts that keep « au classement » on (owner's
+    decision, 2026-12-31); with fewer it is nowhere, neither its page, nor a link, nor a rank:
+    on the day of the launch it would have held one name. The choice « au classement » stays in
+    the settings, or nobody could be among the ten.
 
 rarity:
   kinds:
@@ -227,31 +209,30 @@ rarity:
       2,624 cameras (3.4 %), 1,665 communes having a single camera.
 
 # Seven families, three levels (board « Badges »). `counter`: what the API counts per
-# account. A contribution counts once its points are counted (confirmed, or `pending.days`
-# without contest) and as long as it is not undone, as the points do: a badge is never
-# taken back after a contest. « Commune » is the map's unit (an arrondissement in Paris,
+# account. A contribution counts as its points do: once sent, as long as it is neither undone
+# nor refused. « Commune » is the map's unit (an arrondissement in Paris,
 # Lyon and Marseille) unless said otherwise.
 badges:
   - id: rule:game@1:badges.voyeur
     family: voyeur
     counter: cameras_added
-    thresholds: [10, 100, 250]
+    thresholds: [10, 50, 250]
     rationale: >-
       « caméras ajoutées »: the cameras the account added (« Ajouter une caméra ») that
-      stand (counted, not undone, not deleted).
+      stand (not undone, not deleted).
   - id: rule:game@1:badges.contestataire
     family: contestataire
     counter: cameras_updated
-    thresholds: [10, 100, 250]
+    thresholds: [10, 50, 250]
     rationale: >-
       « caméras mises à jour »: distinct cameras, not added by the account, on which it has
-      at least one counted modification (an information surveyed or corrected, or a move).
+      at least one modification (an information surveyed or corrected, or a move).
       A rename or a « toujours là ? » is no update. The profile's « créées » and
       « modifiées » are disjoint (board « Profil »).
   - id: rule:game@1:badges.fonctionnaire
     family: fonctionnaire
     counter: public_cameras_added
-    thresholds: [10, 100, 250]
+    thresholds: [10, 50, 250]
     rationale: >-
       « caméras publiques ajoutées »: among `cameras_added`, those whose owner class is
       public now (after any correction, by anyone).
@@ -260,7 +241,7 @@ badges:
     counter: towns_discovered
     thresholds: [5, 20, 50]
     rationale: >-
-      « villes découvertes »: distinct towns where the account has at least one counted
+      « villes découvertes »: distinct towns where the account has at least one
       contribution of any kind (add, information, move, « toujours là ? »), the town of the
       camera where it stands. A town is a commune with Paris, Lyon and Marseille whole
       (board « Profil »: Lyon is one of « ses villes »): an arrondissement counts as its
@@ -268,27 +249,27 @@ badges:
   - id: rule:game@1:badges.fact_checker
     family: fact_checker
     counter: cameras_confirmed
-    thresholds: [10, 100, 250]
+    thresholds: [10, 50, 250]
     rationale: >-
       « caméras confirmées « toujours là » »: distinct cameras on which the account answered
-      « toujours là ? » present, counted (a second answer on the same camera adds nothing).
+      « toujours là ? » present (a second answer on the same camera adds nothing).
   - id: rule:game@1:badges.pionnier
     family: pionnier
     counter: communes_pioneered
-    thresholds: [3, 10, 25]
+    thresholds: [1, 5, 25]
     rationale: >-
-      « premières caméras d'une commune »: the account's counted adds that were the first
+      « premières caméras d'une commune »: the account's adds that were the first
       camera of their commune: none in the served build's tables (tables.json has no entry
       for the commune) and no earlier standing add there by anyone. One per commune at
       most: the number of communes it opened.
   - id: rule:game@1:badges.cameraphile
     family: cameraphile
     counter: shapes_met
-    thresholds: [3, 5, 7]
-    shapes: [fixed, dome, ptz, multidome, panorama, alpr, unknown]
+    thresholds: [3, 5, 6]
+    shapes: [fixed, dome, ptz, multidome, panorama, alpr]
     rationale: >-
       « formes rencontrées »: distinct shapes, among `shapes`, of the cameras on which the
-      account has a counted contribution (added, modified or confirmed), each camera's
-      shape as it is now. The seven of board « Compte · badge »: tube, demi-boule, grosse
-      boule, multi-boules, « ??? » (the panorama, by its pictogram), LAPI, inconnue; the
-      doorbell is not among them.
+      account has a contribution (added, modified or confirmed), each camera's
+      shape as it is now. The six of board « Compte · badge »: tube, demi-boule, grosse
+      boule, multi-boules, panoramique, LAPI; neither the unknown shape, which is none
+      (2026-12-31), nor the doorbell.

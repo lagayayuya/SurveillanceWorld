@@ -34,11 +34,26 @@ def name_cases() -> list[dict]:
     cases = []
     for i, cid in enumerate(camera_ids()):
         kind = [*KINDS, "satellite"][i % (len(KINDS) + 1)]  # an unknown kind: the fantôme
-        for n in (0, 1, 2) if i % 4 else (0, 1, 2, 5, 82, 83, 1000):
+        for n in (0, 1, 2) if i % 4 else (0, 1, 2, 5, 72, 73, 1000):
             cases.append(
                 {"id": cid, "kind": kind, "n": n, "text": names.camera_name(cid, kind, n).text}
             )
     return cases
+
+
+def many_names() -> list[dict]:
+    """10,000 ids of every form, drawn with every kind in turn: the browser works out the same
+    names, compared by a digest per thousand (web/tests/game.test.ts makes the same ids)."""
+    out = []
+    for block in range(10):
+        texts = []
+        for i in range(block * 1000, (block + 1) * 1000):
+            h = names.mix(f"case:{i}")
+            cid = f"c{h:08x}{i:04x}" if i % 4 == 3 else f"{'nwr'[i % 4]}{h}"
+            texts.append(names.camera_name(cid, KINDS[i % len(KINDS)], i % 3).text)
+        assert max(map(len, texts)) <= 24
+        out.append({"block": block, "first": texts[0], "mix": names.mix("\n".join(texts))})
+    return out
 
 
 def draw_cases() -> list[dict]:
@@ -46,7 +61,7 @@ def draw_cases() -> list[dict]:
     step's gcd loop)."""
     out = []
     for cid in camera_ids()[:20]:
-        for count in (2, 10, 12, 83):
+        for count in (2, 10, 12, 73):
             out.append(
                 {
                     "id": cid,
@@ -123,6 +138,8 @@ NAMES = [
 ]
 
 
+WORDS = ["Sale Con", "Gros-Connard", "l’enculé", "BÂTARD", "Conne-de-Labarde", "Pique-Nique",
+         "Bitche", "Constance", "Quel con’"]  # fmt: skip
 ALERTS = ["Jean-Michel Œil", "Hydre Rose", "Michel-Ange", "Jean Michel", "Marie", "Pierre Fixe",
           "Claire Méduse", "jean-pierre", "Sainte Vigilance", "Madame Coupole"]  # fmt: skip
 
@@ -132,13 +149,15 @@ def drawable() -> list[str]:
     n = rules.names()
     return [
         names.capitalised(f"{c['word']} {a[0 if c['gender'] == 'm' else 1]}")
-        for c in n["creatures"]["by_kind"].values()
+        for three in n["creatures"]["by_kind"].values()
+        for c in three
         for a in n["adjectives"]["values"]
     ]
 
 
 def check_cases() -> list[dict]:
-    return [{"text": t, **asdict(names.check_name(t))} for t in [*NAMES, *ALERTS, *drawable()]]
+    texts = [*NAMES, *ALERTS, *WORDS, *drawable()]
+    return [{"text": t, **asdict(names.check_name(t))} for t in texts]
 
 
 def rarity_tables() -> dict:
@@ -398,6 +417,7 @@ def compute() -> dict:
     return {
         "adjective_count": len(rules.names()["adjectives"]["values"]),
         "names": name_cases(),
+        "many": many_names(),
         "draws": draw_cases(),
         "checks": check_cases(),
         "rarity": rarity_cases(),
@@ -441,7 +461,7 @@ def test_the_cases_cover_every_branch():
     assert alert["Jean-Michel Œil"] and alert["jean-pierre"]
     assert not any(alert[t] for t in ("Hydre Rose", "Madame Coupole", "Sainte Vigilance"))
     assert not any(alert[t] for t in drawable()), [t for t in drawable() if alert[t]]
-    assert len(drawable()) == 8 * c["adjective_count"]
+    assert len(drawable()) == 24 * c["adjective_count"]
     r = c["rarity"]
     assert {x["step"] for x in r["direct"]} == set(STEPS)
     assert {x["step"] for x in r["commune"]} == set(STEPS)

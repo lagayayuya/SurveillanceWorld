@@ -380,13 +380,12 @@ def send(client, build_id, who, **body):
     return ok(r)
 
 
-def test_a_held_name_is_a_request(client, cams, build_id, pg_dsn, monkeypatch):
+def test_a_held_name_is_a_request(client, cams, build_id, pg_dsn):
     """A held name (migration 029, the « noms » switch on): a `name` row received undone,
     why alert, by no one — a rename's, or the name written with an add. « Laisser »
     restores it (the camera bears it), « refuser » leaves it undone; both reversed from the
     journal, to decide on again (tests/test_names_withdrawn.py). The switch off: published,
     and flagged as any published name."""
-    monkeypatch.setattr(game, "allows", lambda conn, account_id, right: True)
     seed(pg_dsn, "shape", cams[1], who="ana", answer="dome")  # a change of her own
     held = send(client, build_id, "ana", kind="name", camera=cams[1].camera_id,
                 answer="Kevin Durand")["uuid"]  # fmt: skip
