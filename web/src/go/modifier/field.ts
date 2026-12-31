@@ -496,7 +496,10 @@ export class DraftField {
     this.settle();
     const side: Side = this.side ? 0 : 1;
     const ids = [FIELD, POSSIBLE].map((id) => sheet(id, side));
-    this.data(FIELD, { type: "FeatureCollection", features: levels }, side);
+    // Where it was worked out from goes with it: what the map draws tells its shift (the bench).
+    const at = from.join();
+    const features = levels.map((f) => ({ ...f, properties: { ...f.properties, at } }));
+    this.data(FIELD, { type: "FeatureCollection", features }, side);
     this.data(POSSIBLE, possible, side);
     const done = () => {
       this.settle();

@@ -549,7 +549,15 @@ async function answerAdd(page, info, field, answer) {
 
 /** The direction aimed on the map: the map slid until the point `east`, `north` metres from
  * the camera is under the target; returns the bearing the block says (null: none yet). */
-async function aimOnMap(page, from, east = 11, north = 11) {
+/** Aimed to the north-east: 11 m each way, more where the map stands too far out for that to be
+ * clear of the camera (« ajouter » and « modifier » leave its zoom as it is). */
+async function aimOnMap(page, from) {
+  const perPx = await page.evaluate(
+    (lat) => (40075016.7 * Math.cos((lat * Math.PI) / 180)) / 512 / 2 ** window.__map.getZoom(),
+    from[1],
+  );
+  const east = Math.max(11, 50 * perPx);
+  const north = east;
   const k = Math.cos((from[1] * Math.PI) / 180);
   const target = [from[0] + east / (111320 * k), from[1] + north / 111320];
   await bringToCentre(page, page.context(), target);

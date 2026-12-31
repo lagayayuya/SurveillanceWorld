@@ -144,20 +144,15 @@ function bandsAround([lon, lat]) {
 const FIELD_READER = `/** The draft's field is drawn on two sheets by turns (field.ts): the name of the one seen. */
 window.__sheet = () => ["", "~b"].find((s) => window.__map.getLayer("go-carte-field-3" + s) &&
   window.__map.getPaintProperty("go-carte-field-3" + s, "fill-opacity") !== 0) ?? "";
-/** Where the draft's field starts, on the screen: the middle of its closest level as computed, and
- * the shift it is drawn with. */
+/** Where the draft's field starts, on the screen: the point it was worked out from (field.ts gives
+ * it with the data; walls make its shape lopsided), and the shift it is drawn with. */
 window.__fieldAt = () => {
   const m = window.__map;
   const side = window.__sheet();
   const f = m.getSource("go-carte-field" + side) &&
     m.querySourceFeatures("go-carte-field" + side).filter((x) => x.properties.lv === 3);
   if (!f || !f.length) return null;
-  const all = f.flatMap((x) => x.geometry.coordinates.flat(3));
-  const mid = (k) => {
-    const v = all.filter((_, i) => i % 2 === k);
-    return (Math.min(...v) + Math.max(...v)) / 2;
-  };
-  const p = m.project([mid(0), mid(1)]);
+  const p = m.project(f[0].properties.at.split(",").map(Number));
   const [dx, dy] = m.getPaintProperty("go-carte-field-3" + side, "fill-translate") ?? [0, 0];
   const c = m.getContainer().getBoundingClientRect();
   return { x: c.left + p.x + dx, y: c.top + p.y + dy };
@@ -957,7 +952,9 @@ try {
       await settle(page, 400);
       // A finger's tap on the map brings its point under the target: the shell chooses nothing.
       const before = await page.evaluate(() => window.__map.getCenter().toArray());
-      await page.touchscreen.tap(130, 260);
+      // Beside the camera, wherever the map has it: on it there is no direction.
+      const b = await page.locator(hook("modifier.map-camera")).boundingBox();
+      await page.touchscreen.tap(b.x + b.width / 2 - 70, b.y + b.height / 2 - 60);
       await settle(page, 600);
       const after = await page.evaluate(() => window.__map.getCenter().toArray());
       check(
