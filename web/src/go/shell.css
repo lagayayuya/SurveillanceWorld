@@ -631,7 +631,11 @@ body:is(.adding, .moving) #go.go-shell :is(.madd, .mctl, .legb, .attr, .mlost) {
 }
 
 /* The hosts. A panel at the right (the kit's .pan), its header (.ph2: the breadcrumb, ✕), its
-   body, its optional foot; on a phone the sheet (below). */
+   body, its optional foot; on a phone the sheet (below). Under the « hors ligne » bar too, which hid
+   ✕ and « partager ». */
+.go-shell .go-panel {
+  top: var(--go-bar-h);
+}
 .go-shell .go-panel > .ph2 {
   min-height: 40px;
 }

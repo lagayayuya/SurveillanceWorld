@@ -1163,11 +1163,7 @@ try {
   const anaCam = async () => (await asUser("ana", `/api/camera?camera=${full.camera}`)).json();
   // Earned at the send, however the API's day counts them (tests/test_game_api.py).
   const { points } = await dashboard("ana");
-  check(
-    "points: ana's account has those of her adds",
-    points.total > 0,
-    JSON.stringify(points),
-  );
+  check("points: ana's account has those of her adds", points.total > 0, JSON.stringify(points));
   const bobContext = await phone("bob");
   const bobPage = await bobContext.newPage();
   watchConsole(bobPage);

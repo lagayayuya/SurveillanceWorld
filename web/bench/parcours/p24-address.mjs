@@ -52,6 +52,12 @@ const LISTEN = () => {
     };
 };
 
+/** The map alone is seen: the page's text is a screen reader's. */
+const ALONE = () => {
+  const text = document.querySelector("#texte");
+  return !text || text.getBoundingClientRect().width <= 1;
+};
+
 /** The page as it is served: every word of the text, and links that lead to pages of the site. */
 async function without(j, city, dep) {
   j.step("without a program");
@@ -119,14 +125,7 @@ export default async function (j) {
     await me.reads(go("shell.panel"), new RegExp(city.name, "i")),
     "the commune's panel opens on the map",
   );
-  j.ok(
-    await me.until(
-      () => document.querySelector("#texte").getBoundingClientRect().width <= 1,
-      null,
-      10_000,
-    ),
-    "the text leaves the screen, never both",
-  );
+  j.ok(await me.until(ALONE, null, 10_000), "the text leaves the screen, never both");
   j.ok(
     await me.until((p) => location.pathname === p, right, 10_000),
     "the bar has the right name",
@@ -179,8 +178,10 @@ export default async function (j) {
   j.step("a camera by its address");
   const { camera } = j.place.p3;
   await me.open(`camera/${camera.id}`);
-  await me.see(go("fiche.name"));
-  j.ok(path(me) === `/camera/${camera.id}`, "its sheet opens, the address kept", me.page.url());
+  await me.mapReady();
+  j.ok(await me.until(ALONE, null, 10_000), "its text leaves the screen once the map is there");
+  j.ok(await me.lit(go("fiche.name")), "its sheet opens on the map", me.page.url());
+  j.ok(path(me) === `/camera/${camera.id}`, "the address kept", me.page.url());
   if (me.phone) {
     const crumbs = await me.text(`${go("shell.panel")} nav`);
     j.ok(!/^carte/i.test(crumbs ?? ""), "its line of places without « carte »", crumbs);
@@ -215,6 +216,21 @@ async function offline(j, city, right) {
       await me.reads(go("shell.panel"), new RegExp(city.name, "i")),
       "its address opens it without network",
       me.page.url(),
+    );
+    j.ok(
+      await me.until(
+        (all) =>
+          all.every((s) => {
+            const b = document.querySelector(s);
+            const r = b.getBoundingClientRect();
+            return b.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+          }),
+        me.phone
+          ? [go("shell.share")]
+          : [go("shell.share"), `${go("shell.panel")} [data-go="shell.close"]`],
+        10_000,
+      ),
+      "« partager » and ✕ stand clear of the « hors ligne » bar",
     );
     await me.healthy("the commune by its address, without network");
     await me.shot("hors-ligne");
