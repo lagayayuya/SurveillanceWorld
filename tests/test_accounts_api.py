@@ -94,6 +94,11 @@ PUBLIC = {("GET", "/api/proposals"), ("GET", "/api/config"), ("POST", "/api/sess
           ("GET", "/api/area/history"), ("GET", "/api/area/kept"),
           ("GET", "/api/area/shown"),
           ("GET", "/api/search")}  # fmt: skip
+# A camera's page and its picture (lacarte.api.camera_page): the two reads a visitor has at an
+# address of their own, with a camera's id in it, never a person's (DECISIONS 2026-12-31).
+CAMERA_PAGES = {(m, p) for m in ("GET", "HEAD")
+                for p in ("/camera/{camera}", "/camera/{camera}/image.png")}  # fmt: skip
+PUBLIC |= CAMERA_PAGES
 PRIVILEGED = {"error": "privileged"}
 
 
@@ -105,9 +110,9 @@ def routes():
 
 
 def test_no_route_carries_an_id_in_its_path():
-    """Caddy logs the URI of a failed proxied request: ids travel in the body or the query."""
-    paths = [p for _, p in routes()]
-    assert paths and not [p for p in paths if "{" in p]
+    """Caddy logs the URI of a failed proxied request: ids travel in the body or the query, but a
+    camera's in the address of its page and picture."""
+    assert {r for r in routes() if "{" in r[1]} == CAMERA_PAGES
 
 
 # Sign in with OpenStreetMap's routes: test_osm_api (they answer 503 while it is off).

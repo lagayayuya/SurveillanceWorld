@@ -14,9 +14,9 @@ from pathlib import Path
 import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
+from test_pages_draw import LONG, write_build
 
 from lacarte_pages import catalogue, facts, notice, pages, places, shell, text
-from tests.test_pages_draw import LONG, write_build
 
 ROOT = Path(__file__).resolve().parents[1]
 SITE = "https://site.test"
