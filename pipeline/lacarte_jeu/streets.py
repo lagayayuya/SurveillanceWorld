@@ -156,7 +156,8 @@ def write_streets(
     build_id: str, out: Path, parts: Sequence[Path], index: dict, shapes: bytes
 ) -> tuple[int, int, bool]:
     """<out>/streets.tsv.gz and streets.json, unless they are this build's already. (rows, bytes,
-    written)."""
+    written). A build without its streets (no part has ways.parquet) writes neither: 0 rows, and
+    a deploy, which asks for both, stops there."""
     head = out / HEAD
     try:
         had = json.loads(head.read_text())
@@ -166,6 +167,8 @@ def write_streets(
         pass
     codes, outlines = units_of(index, shapes)
     files = [p / "ways.parquet" for p in parts if (p / "ways.parquet").exists()]
+    if not files:
+        return 0, 0, False
     with ThreadPoolExecutor(WORKERS) as pool:
         rows = whole(list(pool.map(lambda f: streets(pieces(f, codes, outlines)), files)))
     body = text(rows)

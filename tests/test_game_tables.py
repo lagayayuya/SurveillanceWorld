@@ -226,6 +226,9 @@ def test_the_command(tmp_path, capsys):
     assert json.loads((build / "jeu" / "places" / "69.json").read_text())["communes"]
     out = capsys.readouterr().out
     assert "1 little surveyed" in out and "places: 1 départements" in out
+    # This build has no streets: their table is not written, and a deploy, which asks for it, stops.
+    assert "streets: no ways, not written" in out
+    assert not (build / "jeu" / "streets.json").exists()
     assert (build / "jeu" / "cameras.json").exists() and (build / "jeu" / "units.wkb").exists()
     assert len(json.loads((build / "jeu/places/positions.json").read_text())["x"]) == len(CAMERAS)
     whole = json.loads((build / "jeu/places/france.json").read_text())
