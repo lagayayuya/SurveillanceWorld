@@ -14,7 +14,7 @@ CAMERAS = {"none": "aucune caméra recensée", "one": "caméra recensée", "many
 STREETS = "des rues filmées"
 
 # 2.35, a camera.
-REACH = "elle détecte jusqu’à"
+REACH = "détecte jusqu’à"
 ADDED_BY = "ajoutée par"
 HEIGHT = "{n} m de haut"
 
