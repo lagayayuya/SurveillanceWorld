@@ -39,8 +39,8 @@ def outside_limit_m(z: int, extent: int) -> float:
     """How long a coloured stretch off the filmed intervals may be at zoom z on a grid of
     `extent` units: OUTSIDE_MIN_M from z15; on the merged zooms OUTSIDE_MERGED_M, the
     author's z12 limit, kept as the same share of a grid unit below z12 and on a coarser
-    grid (z11 at tiles.LOW_DETAIL: 20 m, about 0.8 CSS pixel; user decision 2026-10-23,
-    streets one zoom earlier)."""
+    grid (tiles.LOW_DETAIL: 20 m at z11, about 0.8 CSS pixel, user decision 2026-10-23,
+    streets one zoom earlier; 10 m at z12, the same 0.8 pixel, 2026-12-31)."""
     if z not in tiles.MERGED_ZOOMS:
         return OUTSIDE_MIN_M
     return OUTSIDE_MERGED_M * 2 ** max(0, 12 - z) * 4096 / extent
