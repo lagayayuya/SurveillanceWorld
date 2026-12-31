@@ -318,6 +318,8 @@ export class Shell {
   private panelBody: HTMLElement;
   private panelFoot: HTMLElement;
   private crumbsNav: HTMLElement;
+  /** The breadcrumb's first name that may be cut: 1 after « carte » (crumbfit.ts). */
+  private crumbsFrom = 1;
   private open = new Map<HostKind, { host: Host; opener: Element | null }>();
   /** The screen just gone held the keyboard: the next one takes it (main.ts clears it when none
    * follows). */
@@ -402,9 +404,9 @@ export class Shell {
       const width = entry.contentRect.width;
       if (width === fitted) return;
       fitted = width;
-      requestAnimationFrame(() => fitCrumbs(this.crumbsNav));
+      requestAnimationFrame(() => fitCrumbs(this.crumbsNav, this.crumbsFrom));
     }).observe(this.crumbsNav);
-    void document.fonts?.ready.then(() => fitCrumbs(this.crumbsNav));
+    void document.fonts?.ready.then(() => fitCrumbs(this.crumbsNav, this.crumbsFrom));
     this.sheet = new BottomSheet(
       this.panel,
       () => {},
@@ -593,6 +595,8 @@ export class Shell {
   private crumbs(list: Crumb[], onPhone = true): void {
     if (onPhone && list.length) this.root.dataset.crumbs = "";
     else delete this.root.dataset.crumbs;
+    // « carte » is the way to the map alone.
+    this.crumbsFrom = list[0]?.to && !Object.keys(list[0].to).length ? 1 : 0;
     const nodes: Node[] = [];
     list.forEach((c, i) => {
       if (i) nodes.push(el("span", "", { "aria-hidden": "true" }, "›"));
@@ -610,7 +614,7 @@ export class Shell {
       } else nodes.push(el("b", "", { "aria-current": "page" }, el("span", "", {}, c.label)));
     });
     this.crumbsNav.replaceChildren(...nodes);
-    fitCrumbs(this.crumbsNav);
+    fitCrumbs(this.crumbsNav, this.crumbsFrom);
   }
 
   /** A page or a dialog over everything: what is behind it is inert (the map, the old
