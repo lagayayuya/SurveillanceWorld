@@ -34,7 +34,10 @@ The welcome, « Chargement », « le projet », the legal pages, and what the si
   from the game's rules, the contact link the build's address (the bare word without one). On a
   phone sections 02–04 and the three questions fold, each title a button with `aria-expanded`
   (its whole 56 px row the target), section 01 open. « Le code public → » and « licence ODbL »
-  open « Sources et licences »; the three others their legal page.
+  open « Sources et licences »; the three others their legal page. Its drawings are pictograms, each
+  told from its card by 3:1 at least in both modes (`web/tests/projet-drawings.test.ts`). No word of
+  the site's catalogue speaks of the index in a build without it (`web/scripts/index-keys.ts`, read
+  by `web/tests/index-words.test.ts`).
 - The legal pages are the `legal` route (`?page=<slug>`) in the shell's page host
   (`src/go/pages/legal.ts`): no board, « le projet »'s vocabulary (breadcrumb, title, the four
   pages' links, each section a frame). Their texts and conditions stay `legal/pages.ts`'s;
@@ -110,6 +113,7 @@ out by `public/carte-chargement.js` from the boards' measures (held by `tests/lo
 | « 21 % » over the gauge; « 6 m · 12 m · 56 m » beside the ranges | the gauge and the ranges without figures, as pictograms | no national share of filmed streets nor a camera's ranges are served to the page; figures never hard-coded |
 | « +100 » for an add (dark board) | « +20 », an empty line's points from the game's rules (`rules.json`), as the light board; the detail's « +5 » a surveyed line's | figures from the rules, never written in the catalogue |
 | « Le code public → », « licence ODbL » | links to « Sources et licences » (`?page=sources`), which names the code's and the data's licences | the code's public address names a person's account; the → of the board is an inside destination |
+| The palest range (« détecter ») in the light mode, its colour alone | the same colour within the first range's edge | 2:1 alone on the card, 3:1 needed (WCAG 1.4.11) |
 | « mail » always a link | a link to the build's contact address, the bare word in a build without one | the address comes from the deploy (`VITE_CONTACT_EMAIL`), never the repository |
 
 ### Legal pages, « introuvable », the first load's failure, the icons (lot E, no board)
