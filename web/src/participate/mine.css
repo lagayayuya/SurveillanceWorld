@@ -162,7 +162,8 @@
 }
 @media (max-width: 600px), (pointer: coarse) and (max-height: 500px) {
   /* Under the bare map too, a sentence is wider than a phone: its short word, and nothing in
-     the column past the screen. */
+     the column past the screen. Over a sheet or a page it is a line under the bar
+     (go/shell.css): no rule of the bar's here. */
   #go.go-shell.go .madd {
     max-width: calc(100vw - 24px);
   }
@@ -175,32 +176,5 @@
   #go.go-shell.go .madd > #queue-count[data-bar]::after {
     content: attr(data-bar);
     font-size: 15px;
-  }
-  #go.go-shell.go[data-panel] .madd:has(> #queue-count:not([hidden])) {
-    display: flex;
-    top: 0;
-    right: auto;
-    bottom: auto;
-    left: 184px;
-    z-index: 71;
-    justify-content: center;
-    height: var(--go-bar-h);
-    max-width: calc(100vw - 184px - 56px);
-  }
-  #go.go-shell.go[data-panel] .madd > :not(#queue-count) {
-    display: none;
-  }
-  #go.go-shell.go[data-panel] .madd > #queue-count {
-    padding: 2px 8px;
-    font-size: 13px;
-    line-height: 1;
-    white-space: normal;
-  }
-  #go.go-shell.go[data-panel] .madd > #queue-count[data-bar] {
-    font-size: 0;
-  }
-  #go.go-shell.go[data-panel] .madd > #queue-count[data-bar]::after {
-    content: attr(data-bar);
-    font-size: 13px;
   }
 }

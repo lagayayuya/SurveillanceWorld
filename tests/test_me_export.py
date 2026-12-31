@@ -13,6 +13,7 @@ from fastapi.testclient import TestClient
 from sessions import ORIGIN
 
 from lacarte.api import app as api
+from lacarte.api import score as scoring
 
 JSON = {"Origin": ORIGIN, "Content-Type": "application/json"}
 COLS = ("uuid, kind, camera_id, osm_type, osm_id, osm_version, build_id, author_id, day,"
@@ -119,7 +120,12 @@ def test_the_account_its_contributions_points_and_sessions(client, people, pg_ds
                          "changeset": 77}]  # fmt: skip
     assert 2.2 < c["lng"] < 2.3 and 48.85 < c["lat"] < 48.95  # La Défense, in degrees
     assert by[waiting]["on_site"] is None and by[waiting]["osm"] == []
-    assert data["points"]["by_month"] and data["points"]["pending"] >= 0
+    # The accepted sighting counts in the month decided, by the old scale; the request, sent under
+    # it too, has none.
+    with psycopg.connect(pg_dsn) as conn:
+        total = scoring.score(conn, exa)
+    [month] = data["points"]["by_month"]
+    assert month == {"month": "2026-10", "kinds": {"verify": total}, "total": total} and total > 0
     assert data["sessions"]["count"] == 1 and len(data["sessions"]["expires_on"]) == 1
     # Nothing about anyone else: not the other contributor, not the reviewer.
     text = r.text
@@ -186,10 +192,21 @@ def test_every_column_of_the_account_is_exported_or_named_with_why(client, peopl
     assert (p["failures"], p["sent_day"], p["sent_n"]) == (2, "2026-10-13", 3)
 
 
+def test_points_of_what_is_published_now_are_in_the_export(client, people, pg_dsn):
+    """An answer published on receipt has its own points (contributions.points): the export had
+    read the old scale alone, and said none."""
+    sent = contribution(pg_dsn, people["exb"], kind="shape", answer="dome", status="published")
+    with psycopg.connect(pg_dsn, autocommit=True) as conn:
+        conn.execute("UPDATE contributions SET points = 20, published_on = '2026-12-30',"
+                     " received_on = '2026-12-30' WHERE uuid = %s", (sent,))  # fmt: skip
+    by = export(client, "exb").json()["points"]["by_month"]
+    assert by == [{"month": "2026-12", "kinds": {"shape": 20}, "total": 20}]
+
+
 def test_an_account_without_anything_exports_empty_lists(client, people):
     data = export(client, "exb").json()
     assert data["contributions"] == []
-    assert data["points"] == {"by_month": [], "pending": 0}
+    assert data["points"] == {"by_month": []}
     assert data["account"]["osm"] == {"linked": False, "id": None, "server": None}
     assert data["account"]["publish"]["on"] is False
 

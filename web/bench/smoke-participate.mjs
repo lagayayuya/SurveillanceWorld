@@ -3,7 +3,7 @@
 // database (the mocked benches: smoke-fiche, smoke-modifier, smoke-ajouter, smoke-suivi,
 // smoke-compte): what it proves is the chain, browser -> API -> database -> what another
 // visitor then sees. The API runs in `live` mode (rules/participation.yaml: a contribution is
-// published at receipt, its points pending until a confirmation or seven days).
+// published at receipt, its points counted at once).
 //   - « toujours là ? » on the sheet (verify, undone by « annuler », on site by the position);
 //   - « + ajouter » (the place on the map, « déjà sur la carte ? », what is seen, the name):
 //     the add stored where the pin stands, its answers, offline, abandoned, « Multi-boules »;
@@ -11,7 +11,7 @@
 //     batch, offline, cut or refused mid-send; a move on one's own add, refused on another's
 //     camera (the tier's rights); the tube's height then tilt;
 //   - what another account sees (the living layer), the sheet's pending box and « annuler »,
-//     « Vos contributions », the points pending then counted;
+//     « Vos contributions », the points;
 //   - /revue, the suivi (the team's page): access, the tabs, « comptes », « changements »,
 //     « réglages », the Content-Security-Policy;
 //   - « Me localiser » (followed position, « on site » from it).
@@ -1165,7 +1165,7 @@ try {
   const { points } = await dashboard("ana");
   check(
     "points: ana's account has those of her adds",
-    points.total + points.pending > 0,
+    points.total > 0,
     JSON.stringify(points),
   );
   const bobContext = await phone("bob");

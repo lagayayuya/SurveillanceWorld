@@ -107,7 +107,8 @@ def tables(
     print("streetless: " + (f"{size:,} bytes" if size else "no filmed portions, not written"))
     n, size, made = streets.write_streets(
         result["build_id"], out or build_dir / "jeu", parts, index, shapes)  # fmt: skip
-    print(f"streets: {n:,} named, {size:,} bytes" + ("" if made else ", made already"))
+    print(f"streets: {n:,} named, {size:,} bytes" + ("" if made else ", made already")
+          if size else "streets: no ways, not written")  # fmt: skip
     if not source.exists():
         print(f"places: no {source}, the panels' files are not written")
         return 0

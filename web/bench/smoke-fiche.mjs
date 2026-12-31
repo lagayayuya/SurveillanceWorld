@@ -1233,9 +1233,15 @@ try {
         line(info),
       );
     if (!renamed) {
+      // Under the name it is given from its id, as an answer has it: another's length is no shift.
+      camera.name = await text(page, hook("fiche.name"));
       const before = await where("position");
       release();
-      await named(page);
+      await page.waitForFunction(
+        (s) => /2021/.test(document.querySelector(s)?.textContent ?? ""),
+        hook("fiche.modified"),
+        { timeout: 15000 },
+      );
       await settle(page, 600);
       const after = await where("position");
       check(

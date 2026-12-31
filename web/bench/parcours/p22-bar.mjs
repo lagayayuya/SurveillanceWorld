@@ -30,7 +30,7 @@ const PAGES = [
 ];
 
 /** The bar's buttons as a finger meets them: their size, and what is really under it. */
-const bar = (me) =>
+export const bar = (me) =>
   me.page.evaluate(
     (all) =>
       all.map((s) => {

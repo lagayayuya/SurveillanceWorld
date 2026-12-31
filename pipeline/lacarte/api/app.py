@@ -2384,22 +2384,13 @@ EXPORT_KEYS = ("uuid", "kind", "camera", "answer", "day", "on_site", "status",
 
 
 def my_points_by_month(conn, who: Account) -> dict:
-    """The person's points as the leaderboard counts them (lacarte.api.leaderboard.awards):
-    accepted ones by month of decision and kind, and those waiting for review."""
-    months: dict[str, dict[str, int]] = defaultdict(
-        lambda: dict.fromkeys(leaderboard.CATEGORIES, 0)
-    )
-    pending = 0
-    for a in leaderboard.awards(leaderboard.load(conn)):
-        if a.account != who.id:
-            continue
-        if a.accepted:
-            months[a.month][a.category] += a.points
-        else:
-            pending += a.points
-    return {"by_month": [{"month": m, **by, "total": sum(by.values())}
-                         for m, by in sorted(months.items())],
-            "pending": pending}  # fmt: skip
+    """The person's points as her account's score counts them (lacarte.api.score.earned): by month
+    and by kind of answer, their sum the score « mon compte » shows. None waits (2026-12-31)."""
+    months: dict[str, dict[str, int]] = defaultdict(lambda: defaultdict(int))
+    for e in scoring.earned(conn, who.id):
+        months[e.month][e.kind] += e.points
+    return {"by_month": [{"month": m, "kinds": dict(sorted(by.items())), "total": sum(by.values())}
+                         for m, by in sorted(months.items())]}  # fmt: skip
 
 
 @app.get("/api/me/export")
