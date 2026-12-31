@@ -89,10 +89,7 @@ export default async function (j) {
   await other.healthy("on the private profile");
 
   j.step("make the account public");
-  if (me.phone) {
-    await me.press(go("shell.menu"));
-    await me.press(go("shell.menu.account"));
-  } else await me.press(go("shell.account"));
+  await me.press(go("shell.account"));
   await me.press(go("compte.reglages"));
   const toPublic = me.page.locator(go("reglages.public")).filter({ hasText: "public" });
   await me.press(toPublic);

@@ -1,5 +1,6 @@
 // The filters (C-Filtres): the panel of `?filtres` (the shell's panel host: 500 px at the right,
-// the phone's sheet at full height), « N caméras à l'écran » and « tout réafficher · n
+// the phone's sheet at full height): on a phone the map's legend first, with Standard / Prudent (a wide
+// screen has them over its map), then « N caméras à l'écran » and « tout réafficher · n
 // cachées », what the map shows of the choices at this zoom, qui filme ?, quelle forme ?, que
 // reste-t-il à relever ?, quel exploitant ?, « seulement mes caméras »; in the foot « tout
 // effacer » and « voir les N caméras » (back to the map). The state and the map's filtering are filters.ts's (FilterPanel, one per map,
@@ -8,7 +9,7 @@
 // `?op`, `?est`).
 import type { FilterPanel, FilterView, MyCamera } from "../../filters.ts";
 import { filtersOf } from "../../filters.ts";
-import { communesDrawn } from "../../handover.ts";
+import { communesDrawn, onHandover } from "../../handover.ts";
 import { t } from "../../i18n.ts";
 import { mount as mountDc, View } from "../dc.ts";
 import { int } from "../numbers.ts";
@@ -18,6 +19,7 @@ import type { Ctx, Mounted } from "../views.ts";
 import { dropOutline } from "./behind.ts";
 import "./filtres.css";
 import template from "./filtres.html?raw";
+import { MapLegend } from "./legende.ts";
 import {
   hiddenCount,
   kindTiles,
@@ -32,7 +34,7 @@ import {
 } from "./model.ts";
 
 type Props = { ctx: Ctx; panel: FilterPanel };
-type State = { v: FilterView | null; signed: boolean };
+type State = { v: FilterView | null; signed: boolean; estimate: number };
 type Mine = { camera: string | null; lng?: number | null; lat?: number | null };
 
 const count = (n: number | null): string | null => (n === null ? null : int(n));
@@ -78,9 +80,17 @@ class FiltersView extends View<Props, State> {
     const examples = v ? operatorExamples(v) : "";
     const note = v ? mapNote(v, communesDrawn()) : null;
     const shown = v?.shown ?? null;
+    const { meta } = this.props.ctx;
     return {
+      estimates: meta.shown_estimates.map((i) => ({
+        label: t(`estimate.${meta.estimates[i]}.short`),
+        on: i === this.state.estimate,
+        cls: i === this.state.estimate ? "on" : "",
+        pick: () => panel.setEstimate(i),
+      })),
       t: {
         title: t("go.filtres.title"),
+        hypothesis: t("go.shell.hypothesis"),
         onScreen:
           !v || v.counted === "ok" || v.counted === "wait"
             ? t("go.filtres.on_screen", { n: shown ?? 2 })
@@ -221,7 +231,7 @@ export function mount(host: HTMLElement, _params: Params, ctx: Ctx): Mounted {
   });
   const foot = drawFoot(ctx.host.foot, panel, ctx);
   const signed = () => ctx.session().state === "signed";
-  m.view.setState({ signed: signed() });
+  m.view.setState({ signed: signed(), estimate: panel.estimate });
   const offSession = ctx.onSession(() => {
     m.view.setState({ signed: signed() });
     if (!signed() && m.view.state.v?.mine) panel.setMine(null);
@@ -230,13 +240,36 @@ export function mount(host: HTMLElement, _params: Params, ctx: Ctx): Mounted {
     counts: true,
     render: (v) => {
       mineOn = v.mine;
-      m.view.setState({ v });
+      m.view.setState({ v, estimate: panel.estimate });
       foot(v);
     },
   });
+  // The colours of the view of the moment, as the box over a wide screen's map says them.
+  const slot = (hook: string) => host.querySelector(`[data-go='filters.${hook}']`) as HTMLElement;
+  const legend = new MapLegend(
+    ctx.map,
+    () => slot("legend-body"),
+    (title) => {
+      slot("legend-title").textContent = title;
+    },
+    ctx.meta.area_classes ?? [],
+    false,
+  );
+  // The tallest it has been is kept: a choice that says less moves nothing under the finger.
+  const body = slot("legend-body");
+  let tallest = 0;
+  const heights = new ResizeObserver(() => {
+    if (body.offsetHeight <= tallest) return;
+    tallest = body.offsetHeight;
+    body.style.minHeight = `${tallest}px`;
+  });
+  heights.observe(body);
+  const offs = [panel.addSkin(legend), onHandover(() => legend.draw()), () => heights.disconnect()];
   return {
     unmount() {
       offSkin();
+      for (const off of offs) off();
+      legend.gone();
       offSession();
       dropOutline();
       m.unmount();

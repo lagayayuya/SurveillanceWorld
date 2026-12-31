@@ -135,6 +135,7 @@
 :where(.go) .go-projet .ramp .sw {
   width: 26px;
   height: 26px;
+  border-color: var(--text-2);
 }
 
 /* La commune: the segmented gauge. */
@@ -154,13 +155,15 @@
 :where(.go) .go-projet .gco .bar7 i {
   display: block;
   height: 22px;
-  background: var(--tile);
+  box-shadow: inset 0 0 0 1px var(--text-2);
 }
 :where(.go) .go-projet .gco .bar7 i.on {
   background: var(--cam);
+  box-shadow: none;
 }
 
-/* La rue: a sticker and its three ranges. */
+/* La rue: a sticker and its three ranges, in the map's three colours; the first one's edge around
+   all three, the palest being too close to the light card. */
 :where(.go) .go-projet .rue {
   display: grid;
   grid-template-columns: 52px minmax(0, 1fr);
@@ -190,17 +193,18 @@
   display: block;
   height: 10px;
   background: var(--cam);
+  box-shadow: inset 0 0 0 1px var(--cam);
 }
 :where(.go) .go-projet .rng i.a {
   width: 11%;
 }
 :where(.go) .go-projet .rng i.b {
   width: 21%;
-  background: var(--map-ramp-3);
+  background: var(--map-ramp-4);
 }
 :where(.go) .go-projet .rng i.c {
   width: 100%;
-  background: var(--text-3);
+  background: var(--map-ramp-3);
 }
 
 /* Participer: the points, the details, the badges' three levels. */
@@ -226,11 +230,11 @@
 }
 :where(.go) .go-projet .zm .vis .fl span {
   padding: 4px 8px;
-  border: 1px solid var(--text-3);
+  border: 1px solid var(--text-2);
   font: 400 15px / 1 var(--font-display);
   letter-spacing: 0.05em;
   text-transform: uppercase;
-  color: var(--text-soft);
+  color: var(--text);
 }
 :where(.go) .go-projet .zm .vis .md3 {
   display: flex;

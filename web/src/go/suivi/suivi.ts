@@ -2126,6 +2126,11 @@ class Suivi extends View<SuiviProps, S> {
         : [],
       exports: st?.exports ? [this.exportsVals(st.exports)] : [],
       keys: st && this.state.keys ? [this.keysVals(this.state.keys)] : [],
+      // What « Vos données » leaves to the team, whom alone it concerns.
+      data: {
+        title: t("go.suivi.settings.data"),
+        ps: [1, 2, 3].map((n) => t(`go.suivi.settings.data.${n}`)),
+      },
     };
   }
 }

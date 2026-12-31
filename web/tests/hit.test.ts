@@ -27,6 +27,7 @@ function fake(
     visible?: boolean;
     phone?: boolean;
     referrer?: string;
+    search?: string;
   } = {},
 ) {
   const sent: Sent[] = [];
@@ -46,6 +47,7 @@ function fake(
     },
     phone: () => opts.phone ?? false,
     referrer: opts.referrer ?? "",
+    search: opts.search ?? "",
     origin: "https://here.example",
   };
   const fire = (type: string) => {
@@ -66,6 +68,35 @@ test("a hit is one anonymous POST of its event, kept alive, nothing else", () =>
   assert.equal(init.keepalive, true);
   assert.equal(init.credentials, "omit");
   assert.deepEqual(init.headers, { "Content-Type": "application/json" });
+});
+
+test("an assistant is one word, by the page before or by the link's own mark (utm_source)", () => {
+  const here = "https://here.example";
+  for (const host of [
+    "chatgpt.com",
+    "claude.ai",
+    "www.perplexity.ai",
+    "gemini.google.com",
+    "copilot.microsoft.com",
+    "chat.mistral.ai",
+  ])
+    assert.equal(sourceOf(`https://${host}/c/1`, here), "assistant", host);
+  // The mark an assistant writes in its links, with no page before it.
+  assert.equal(sourceOf("", here, "?utm_source=chatgpt.com&insee=69266"), "assistant");
+  assert.equal(sourceOf("https://www.google.com/", here, "?utm_source=chatgpt.com"), "assistant");
+  // Any other mark is not read, and google's own assistant is no search.
+  assert.equal(sourceOf("", here, "?utm_source=newsletter"), "direct");
+  assert.equal(sourceOf("https://www.google.fr/", here, ""), "search");
+  const f = fake({ search: "?utm_source=chatgpt.com" });
+  hitWhenShown("map", f.env);
+  assert.equal(f.sent[0].init.body, '{"event":"map","device":"computer","source":"assistant"}');
+});
+
+test("« envoyer » without an account: one hit a page load", () => {
+  const f = fake();
+  hitOnce("send", undefined, f.env);
+  hitOnce("send", undefined, f.env);
+  assert.deepEqual(f.sent.map((s) => s.init.body), ['{"event":"send"}']);
 });
 
 test("under navigator.webdriver nothing is sent, neither hit nor the map's", () => {

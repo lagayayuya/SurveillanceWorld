@@ -596,7 +596,7 @@
   .go .gtab button {
     min-height: 44px !important;
   }
-  .go .osd3 .r3 > *:not(.mn9) {
+  .go .osd3 .r3 > *:not(#fab-filters):not([data-go="shell.account"]):not(.mn9) {
     display: none !important;
   }
   .go .mn9 {

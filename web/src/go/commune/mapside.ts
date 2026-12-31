@@ -56,7 +56,10 @@ export const openUnits = (): readonly string[] => (open && !open.dep ? open.unit
 const NONE: readonly string[] = [];
 const told = new Set<() => void>();
 /** Told each time what is open changes on the map. */
-export const onOpen = (l: () => void): void => void told.add(l);
+export function onOpen(l: () => void): () => void {
+  told.add(l);
+  return () => told.delete(l);
+}
 
 type Tiled = {
   tileSize?: number;

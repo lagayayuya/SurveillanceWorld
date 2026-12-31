@@ -1477,10 +1477,7 @@ try {
   {
     const { context, page, errors } = await visit(`${APP}?load=1f`);
     const over = async () => {
-      if (device === "phone") {
-        await tap(page, hook("shell.menu"));
-        await tap(page, hook("shell.menu.filters"));
-      } else await tap(page, hook("shell.filters"));
+      await tap(page, hook("shell.filters"));
       await page.waitForSelector(hook("filters.kind"), { state: "visible", timeout: 15000 });
       await settle(page, 600);
     };
@@ -2095,15 +2092,15 @@ try {
       up.sheet === "full" && down.sheet === "half" && within(down.line, down.body),
       say(down),
     );
-    // Sent from a sheet pulled up: it goes down at once in the page, in 0.3 s on the screen, and the
-    // legend's button, back over it, waits for it under the bar (never over it, off the screen).
+    // Sent from a sheet pulled up: it goes down at once in the page, in 0.3 s on the screen, never over
+    // the bar.
     if ((await look()).sheet !== "full") await tap(page, hook("shell.grab"));
     await settle(page, 600);
     await page.evaluate(() => {
       window.__top = [];
       const watch = () => {
         if (!window.__top) return;
-        const b = document.querySelector("#go .legb .lgf")?.getBoundingClientRect();
+        const b = document.querySelector("[data-go='shell.panel']")?.getBoundingClientRect();
         const bar = document.querySelector("[data-go='shell.bar']").getBoundingClientRect();
         if (b?.height) window.__top.push(Math.round(b.top - bar.bottom));
         requestAnimationFrame(watch);
@@ -2119,7 +2116,7 @@ try {
       return t;
     });
     check(
-      "a full sheet put down as the points play: the legend's button never over the bar",
+      "a full sheet put down as the points play: never over the bar",
       tops.length > 10 && Math.min(...tops) >= 0,
       `${tops.length} frames, ${Math.min(...tops)} px under the bar at the least`,
     );

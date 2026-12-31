@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { defineConfig, type Plugin } from "vite";
+import { shipped } from "./scripts/index-keys.ts";
 import { licences } from "./scripts/licences.mjs";
 import { offlineShell } from "./scripts/offline-shell.mjs";
 import { tileNumbers } from "./scripts/tile-numbers.mjs";
@@ -119,21 +120,13 @@ const registreCatalogue: Plugin = {
 // map's and /revue's own words for it go too: its doors, the sheets' « dans le registre », the
 // département's acts and drones, the privacy page's « Signaler une erreur », /revue's « Registre »
 // (every code path that reads them is the index's alone, src/index-flag.ts). /revue's journal
-// keeps its lines for the register's past decisions (review.feed.registre_*).
-const INDEX_KEYS =
-  /^(gap\.registre_|area\.v3\.door\.|area\.v3\.kf\.dep_(drones|actes)|area\.v3\.tops\.all$|area\.v3\.line_dep$|door\.registre|legal\.privacy\.registre\.|legal\.sources\.fonts\.2$|review\.tab\.registre$|review\.registre\.)/;
+// keeps its lines for the register's past decisions (review.feed.registre_*). Which: scripts/index-keys.ts.
 const siteCatalogue: Plugin = {
   name: "site-catalogue",
   enforce: "pre",
   transform: (code, id) =>
     /\/src\/locales\/fr\.json$/.test(id)
-      ? JSON.stringify(
-          Object.fromEntries(
-            Object.entries(JSON.parse(code) as Record<string, string>).filter(
-              ([k]) => !k.startsWith("registre.") && (INDEX || !INDEX_KEYS.test(k)),
-            ),
-          ),
-        )
+      ? JSON.stringify(shipped(JSON.parse(code) as Record<string, string>, INDEX))
       : null,
 };
 

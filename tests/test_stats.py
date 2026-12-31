@@ -294,15 +294,24 @@ def test_signins_are_capped_but_the_session_still_opens(client, pg_dsn, cheap, m
 def test_the_page_s_two_lists_are_the_rules_s_and_the_privacy_page_names_the_sites():
     conf = stats.rules()
     src = (ROOT / "web/src/hit.ts").read_text()
-    for name, want in (("SOURCES", conf["sources"]), ("SEARCH_ENGINES", conf["search_engines"])):
+    for name, want in (("SOURCES", conf["sources"]), ("ASSISTANTS", conf["assistants"]),
+                       ("SEARCH_ENGINES", conf["search_engines"])):  # fmt: skip
         listed = re.search(rf"export const {name} = \[(.*?)\];", src, re.S)[1]
         assert re.findall(r'"([^"]+)"', listed) == want, name
-    said = json.loads((ROOT / "web/src/locales/fr.json").read_text())["legal.privacy.reading.3"]
+    said = json.loads((ROOT / "web/src/locales/fr.json").read_text())["legal.privacy.count.1"]
+    said = said.replace("\u00a0", " ")
     # By their names (the legal texts write no domain), in the list's order.
     names = {"mastodon.social": "mastodon.social", "piaille.fr": "Piaille", "bsky.app": "Bluesky",
              "reddit.com": "Reddit", "facebook.com": "Facebook", "linkedin.com": "LinkedIn",
              "openstreetmap.org": "OpenStreetMap", "github.com": "GitHub"}  # fmt: skip
-    assert f"({', '.join(names[s] for s in conf['sources'])})" in said
+    assert (
+        "une adresse tapée, un moteur de recherche, un assistant IA, "
+        f"{', '.join(names[s] for s in conf['sources'])}, ou « autres sites »"
+    ) in said
+    assert "« envoyer » touché sans compte" in said  # `send`
+    assert f"« moins de {conf['min_openings']} »" in said
+    assert (f"pendant {conf['hour_retention_days']} jours, puis par jour pendant "
+            f"{conf['retention_months']} mois, puis par mois") in said  # fmt: skip
 
 
 def test_every_bot_pattern_is_lower_case_and_no_browser_matches():
@@ -742,11 +751,12 @@ def screen(client, period="30d") -> dict:
 
 def test_a_map_load_counts_itself_what_loaded_it_and_where_from(client, pg_dsn):
     for device, source in (("phone", "direct"), ("phone", "mastodon.social"),
-                           ("computer", "search"), ("computer", "other")):  # fmt: skip
+                           ("computer", "search"), ("computer", "other"),
+                           ("phone", "assistant")):  # fmt: skip
         assert say(client, event="map", device=device, source=source).status_code == 204
     say(client, event="map", device="computer")  # from the site itself: no source
-    assert every(pg_dsn) == {"map": 5, "phone": 2, "computer": 3, "from:direct": 1,
-                             "from:mastodon.social": 1, "from:search": 1,
+    assert every(pg_dsn) == {"map": 6, "phone": 3, "computer": 3, "from:direct": 1,
+                             "from:mastodon.social": 1, "from:search": 1, "from:assistant": 1,
                              "from:other": 1}  # fmt: skip
 
 
@@ -758,12 +768,12 @@ def test_a_site_outside_the_list_is_others_and_its_name_is_nowhere(client, pg_ds
 
 
 def test_a_sheet_an_add_and_a_departement(client, pg_dsn):
-    for event in ("sheet", "sheet", "add"):
+    for event in ("sheet", "sheet", "add", "send"):
         say(client, event=event, device="phone", source="direct", dep="75")
     for dep in ("2A", "75", "974", "99", "2C", "00", "20", "", "'; -"):
         assert say(client, event="dep", dep=dep).status_code in (204, 422), dep
     say(client, event="dep")
-    assert every(pg_dsn) == {"sheet": 2, "add": 1, "dep:2A": 1, "dep:75": 1,
+    assert every(pg_dsn) == {"sheet": 2, "add": 1, "send": 1, "dep:2A": 1, "dep:75": 1,
                              "dep:974": 1}  # fmt: skip
 
 
@@ -775,15 +785,16 @@ def test_only_the_map_and_the_welcome_are_kept_by_the_hour(client, pg_dsn, world
     say(client, event="welcome")
     say(client, event="sheet")
     say(client, event="add")
+    say(client, event="send")
     say(client, event="dep", dep="48")
     with psycopg.connect(pg_dsn) as conn:
         api.open_session(conn, world["st1"])
         conn.commit()
     assert by_hour(pg_dsn) == {"map": 1, "welcome": 1}
     assert by_day(pg_dsn) == {"phone": 1, "from:mastodon.social": 1, "sheet": 1, "add": 1,
-                              "dep:48": 1, "signin": 1}  # fmt: skip
+                              "send": 1, "dep:48": 1, "signin": 1}  # fmt: skip
     with psycopg.connect(pg_dsn) as conn:
-        for counter in ("signin", "phone", "add", "from:direct", "dep:48"):
+        for counter in ("signin", "phone", "add", "send", "from:direct", "dep:48"):
             if counter == "signin":  # the version before still writes it there
                 continue
             with pytest.raises(psycopg.errors.CheckViolation), conn.transaction():
@@ -889,7 +900,7 @@ NOW = datetime(2026, 10, 16, 12, 34, tzinfo=UTC)
 FIRST_DAY = date(2025, 10, 1)  # 13 months: 2025-10 to 2026-10
 HOURS_FROM = datetime(2026, 10, 9, 0, 0, tzinfo=UTC)
 HOURLY = ("map", "welcome")
-NAMES = (*HOURLY, "phone", "computer", "sheet", "add", "from:direct", "from:search",
+NAMES = (*HOURLY, "phone", "computer", "sheet", "add", "send", "from:direct", "from:search",
          "from:github.com", "from:other", "dep:75", "dep:69", "dep:13", "dep:27",
          "dep:2A")  # fmt: skip
 
@@ -1277,7 +1288,8 @@ def test_the_export_holds_the_new_counters_and_no_rare_departement(client, world
     october = months["2026-10"]
     first, last = date(2026, 10, 1), date(2026, 10, 16)
     for column, counter in (("map", "map"), ("phone", "phone"), ("sheet_opened", "sheet"),
-                            ("add_pressed", "add"), ("from_direct", "from:direct"),
+                            ("add_pressed", "add"), ("send_pressed", "send"),
+                            ("from_direct", "from:direct"),
                             ("from_other", "from:other"), ("dep_75", "dep:75")):  # fmt: skip
         counted = span(told, counter, first, last)
         assert october[column] == (counted if column == "map" else part(counted)), column

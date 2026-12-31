@@ -197,10 +197,16 @@ async function underTheFinger(z) {
         new Promise((done) => {
           const places = () => {
             const top = document.querySelector("#go-filtres > h2").getBoundingClientRect().top;
-            return [...document.querySelectorAll("#go-filtres :is(h3, button, input)")].map((e) => {
+            const own = document.querySelector("#go-filtres").getBoundingClientRect().top;
+            // The legend's title, whose words change, grows where it stands: from its middle.
+            const what = "#go-filtres :is(h3:not([data-go='filters.legend-title']), button, input)";
+            const all = [...document.querySelectorAll(what)];
+            const at = all.map((e) => {
               const r = e.getBoundingClientRect();
               return [r.left, r.top - top];
             });
+            // What stands over the title too, the legend at the head of a phone's filters.
+            return [[0, top - own], ...at];
           };
           const before = places();
           const end = performance.now() + 900;
@@ -324,12 +330,9 @@ async function linksOfAnotherHand() {
       (p) => p.addInitScript(() => localStorage.setItem("lacarte.welcome", "1")),
     );
     await page.waitForFunction(() => window.__map?.loaded(), null, { timeout: 60000 });
-    if (device === "phone") await page.locator(hook("shell.menu")).tap();
     said[link] = await page.evaluate(
       () =>
-        document
-          .querySelector("[data-go='shell.menu.filters'], [data-go='shell.filters']")
-          ?.textContent.match(/\d+/)?.[0] ?? null,
+        document.querySelector("[data-go='shell.filters']")?.textContent.match(/\d+/)?.[0] ?? null,
     );
     await context.close();
   }
@@ -2445,10 +2448,8 @@ try {
       const pressed = await pub.getAttribute("aria-pressed");
       const label = await page.evaluate(
         () =>
-          document
-            .querySelector("[data-go='shell.filters'], [data-go='shell.menu.filters']")
-            ?.textContent.trim()
-            .toLowerCase() ?? "",
+          document.querySelector("[data-go='shell.filters']")?.textContent.trim().toLowerCase() ??
+          "",
       );
       await press(page.locator(hook("filters.clear")));
       await page.waitForTimeout(400);
@@ -2483,8 +2484,7 @@ try {
     }
     // The bare map's legend (V-Accueil's box, go/filtres/legende.ts): below the communes' zoom
     // the départements' colours, the board's title, its classes and its sentence (not the
-    // mockup's last one); on a phone behind the « légende » button (the boards draw none there,
-    // which left the colours unsaid). The classes are the build's five
+    // mockup's last one); on a phone at the head of the filters. The classes are the build's five
     // and « 0 ».
     {
       // Not a first visit: the welcome would stand over the button.
@@ -2495,27 +2495,34 @@ try {
       {
         if (device === "phone") {
           check(
-            `${mode}: the bare map's legend is folded on a phone`,
-            !(await page.locator(hook("shell.legend-body")).isVisible()),
+            `${mode}: no legend nor its button over a phone's map`,
+            !(await page.locator(hook("shell.legend")).isVisible()),
           );
-          await page.locator(hook("shell.legend-fold")).tap();
+          await page.locator(hook("shell.filters")).tap();
         }
-        await page.waitForSelector(`${hook("shell.legend-body")} ${hook("map.legend")} .leg li`, {
+        const [box, name, whole] =
+          device === "phone"
+            ? ["filters.legend-body", "filters.legend-title", "filters.legend"]
+            : ["shell.legend-body", "shell.legend-title", "shell.legend"];
+        await page.waitForSelector(`${hook(box)} ${hook("map.legend")} .leg li`, {
           timeout: 30000,
         });
-        const d = await page.evaluate(() => {
-          const body = document.querySelector("[data-go='shell.legend-body']");
-          return {
-            title: document.querySelector("[data-go='shell.legend-title']")?.textContent.trim(),
-            classes: body.querySelectorAll(".leg li").length,
-            swatches: body.querySelectorAll(".leg li .sw").length,
-            hint: body.querySelector("[data-go='map.legend-note'] > span")?.textContent.trim(),
-            beyond: body.querySelector("[data-go='map.legend-beyond']")?.textContent.trim(),
-            info: body.querySelector("details.i > div")?.textContent.trim(),
-            shown: document.querySelector("[data-go='shell.legend']").checkVisibility(),
-            finger: matchMedia("(hover: none), (pointer: coarse)").matches,
-          };
-        });
+        const d = await page.evaluate(
+          ([box, name, whole]) => {
+            const body = document.querySelector(`[data-go='${box}']`);
+            return {
+              title: document.querySelector(`[data-go='${name}']`)?.textContent.trim(),
+              classes: body.querySelectorAll(".leg li").length,
+              swatches: body.querySelectorAll(".leg li .sw").length,
+              hint: body.querySelector("[data-go='map.legend-note'] > span")?.textContent.trim(),
+              beyond: body.querySelector("[data-go='map.legend-beyond']")?.textContent.trim(),
+              info: body.querySelector("details.i > div")?.textContent.trim(),
+              shown: document.querySelector(`[data-go='${whole}']`).checkVisibility(),
+              finger: matchMedia("(hover: none), (pointer: coarse)").matches,
+            };
+          },
+          [box, name, whole],
+        );
         check(
           `${mode}: the bare map's legend at z6: « couleur d’une commune », its classes, what is not there yet, its sentence`,
           d.shown &&
@@ -2530,7 +2537,7 @@ try {
             !/maquette/i.test(d.info),
           JSON.stringify(d),
         );
-        await axe(page, `${mode}: the bare map's legend`, hook("shell.legend"));
+        await axe(page, `${mode}: the bare map's legend`, hook(whole));
       }
       check(`${mode}: no page error (legend)`, errors.length === 0, errors.join(" | "));
       await context.close();

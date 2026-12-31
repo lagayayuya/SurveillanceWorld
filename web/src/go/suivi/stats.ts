@@ -25,7 +25,7 @@ export type Screen = {
   /** The period has fewer openings than the floor: nothing of it is split. */
   few: boolean;
   /** Over the period; over 24 h, today's (only the openings have an hour). */
-  parts: Record<"opened" | "phone" | "computer" | "sheet" | "add" | "received", Part>;
+  parts: Record<"opened" | "phone" | "computer" | "sheet" | "add" | "send" | "received", Part>;
   before: { map: Counted; signups: Counted };
   month_before: { month: string; phone: number; computer: number } | null;
   /** Enough openings on the period for the phone's share to be worth saying. */
@@ -300,10 +300,10 @@ function list(title: string, rows: Row[], base: number, none: string, { floor, n
 export const departementName = (code: string): string =>
   has(`dep.art.${code}`) ? t(`dep.art.${code}`).replace(/^(le |la |les |l’|l')/i, "") : code;
 
-const SOURCE_WORDS = ["direct", "search", "other"];
+const SOURCE_WORDS = ["direct", "search", "assistant", "other"];
 
 function lists(s: Screen) {
-  const { opened, sheet, add, received } = s.parts;
+  const { opened, sheet, add, send, received } = s.parts;
   const counted = s.since.added !== null;
   const floor = s.min_openings;
   const few = s.few ? word("few_openings", { n: floor }) : "";
@@ -317,6 +317,7 @@ function lists(s: Screen) {
           { name: word("step.map"), n: opened },
           { name: word("step.sheet"), n: sheet },
           { name: word("step.add"), n: add },
+          { name: word("step.send"), n: send },
           { name: word("step.received"), n: received },
         ]
       : [];

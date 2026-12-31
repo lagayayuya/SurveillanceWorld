@@ -13,7 +13,9 @@ export type Slug = (typeof SLUGS)[number];
 
 export type When = "open" | "closed" | "publisher" | "publish" | "index" | "armorial";
 export type Paragraph = { key: string; when?: When };
-export type Section = { key: string; when?: When; paragraphs: Paragraph[] };
+/** « Vos données » alone: the frame that sums it up, a question, a part of « tout le détail ». */
+export type Look = "brief" | "plain" | "detail";
+export type Section = { key: string; when?: When; look?: Look; paragraphs: Paragraph[] };
 export type Page = { slug: Slug; key: string; sections: Section[] };
 
 /** `n` paragraphs `<section>.1` … `<section>.n`, or as listed with their conditions. */
@@ -34,6 +36,15 @@ const section = (
   };
 };
 
+const plain = (name: string, paragraphs: number | (When | null)[], when?: When): Section => ({
+  ...section("privacy", name, paragraphs, when),
+  look: "plain",
+});
+const detail = (name: string, paragraphs: number | (When | null)[], when?: When): Section => ({
+  ...section("privacy", name, paragraphs, when),
+  look: "detail",
+});
+
 export const PAGES: Page[] = [
   {
     slug: "mentions-legales",
@@ -48,19 +59,25 @@ export const PAGES: Page[] = [
   {
     slug: "confidentialite",
     key: "legal.privacy",
+    // Board G-Donnees: what matters first, each question in a few lines, the rest folded.
     sections: [
-      section("privacy", "controller", 1, "publisher"),
-      section("privacy", "reading", 5),
-      section("privacy", "device", [null, "open", "open", "closed", null, "open"]),
-      section("privacy", "account", [null, null, null, "publish", null, null, null], "open"),
-      section("privacy", "purpose", 2, "open"),
-      section("privacy", "recipients", [null, null, null, null, null, "publish", null], "open"),
-      section("privacy", "duration", 3, "open"),
+      { ...section("privacy", "brief", [null, "open", "open", "open"]), look: "brief" },
+      plain("reading", 1),
+      plain("device", [null, "open", "open", "closed"]),
+      plain("account", [null, null, "publish"], "open"),
+      plain("who", [null, null, null, null, "publish"], "open"),
+      plain("duration", 1, "open"),
       // The register's « Signaler une erreur » (lot R1b): no account, kept open or closed; in a
       // build with the index only (the register's form exists only there).
-      section("privacy", "registre", 4, "index"),
-      section("privacy", "rights", ["open", null, null]),
-      section("privacy", "cameras", 2),
+      plain("registre", 4, "index"),
+      plain("rights", ["open", null]),
+      plain("cameras", 1),
+      plain("responsible", 1, "publisher"),
+      detail("count", 1),
+      detail("left", 1, "open"),
+      detail("team", 1, "open"),
+      detail("bases", ["open", "closed"]),
+      detail("abroad", 1, "open"),
     ],
   },
   {
@@ -82,7 +99,7 @@ export const PAGES: Page[] = [
       section("sources", "cameras", 1),
       section("sources", "basemap", 3),
       section("sources", "areas", 2),
-      section("sources", "layer", 1),
+      section("sources", "layer", 2),
       section("sources", "code", 3),
       section("sources", "fonts", [null, "index"]),
       // The coats of arms last: their credits' long list follows it (go/pages/legal.ts).

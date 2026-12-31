@@ -544,6 +544,7 @@ const NOTICE = hook("shell.map-lost");
     if (device === "phone") {
       await press(page, hook("shell.menu"));
       await press(page, hook("shell.menu.theme"));
+      await press(page, hook("shell.menu"));
     } else await press(page, hook("shell.mode"));
   };
   await site.cut();
@@ -1239,7 +1240,7 @@ const NOTICE = hook("shell.map-lost");
       (await reads(page, hook("horsligne.here"), /dans (ce téléphone|cet appareil) ?[\d,]+ Mo/)),
     await text(page, hook("horsligne.here")),
   );
-  const safari = await page.locator(hook("horsligne.safari")).count();
+  const safari = await page.locator(hook("horsligne.iphone")).count();
   check(
     "Safari's seven days said on an iPhone only",
     safari === (device === "phone" ? 1 : 0),
@@ -1259,7 +1260,7 @@ const NOTICE = hook("shell.map-lost");
     gone === true,
     `said ${kb(held)} → ${kb(await usage())}, on the disk ${kb(full)} → ${kb(disk("closed"))}`,
   );
-  check("nothing kept, no word on Safari", !(await page.locator(hook("horsligne.safari")).count()));
+  check("nothing kept, no word on Safari", !(await page.locator(hook("horsligne.iphone")).count()));
   check(
     "no mark left on the device",
     await page.evaluate(

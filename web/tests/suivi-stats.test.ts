@@ -35,7 +35,7 @@ function screen(over: Partial<Screen> = {}): Screen {
     hours_few: false,
     totals: { map: 4366, changes: 230, signups: 12 },
     few: false,
-    parts: { opened: 4366, phone: 2969, computer: 1397, sheet: 1730, add: 214, received: 96 },
+    parts: { opened: 4366, phone: 2969, computer: 1397, sheet: 1730, add: 214, send: 40, received: 96 },
     before: { map: 3164, signups: 8 },
     month_before: { month: "2026-11", phone: 610, computer: 390 },
     phone_share: true,
@@ -133,7 +133,7 @@ test("a day not counted yet has no bar, says — and since when, never 0", () =>
 });
 
 test("nothing counted at all: no chart, no figure, each list says so", () => {
-  const nothing = { opened: null, phone: null, computer: null, sheet: null, add: null, received: null };
+  const nothing = { opened: null, phone: null, computer: null, sheet: null, add: null, send: null, received: null };
   const s = screen({
     since: { map: null, added: null, signups: null },
     points: screen().points.map((p) => ({ ...p, map: null, changes: 0, signups: 0 })),
@@ -161,7 +161,7 @@ test("a month with nothing keeps its axes and says 0", () => {
     totals: { map: 0, changes: 0, signups: 0 },
     few: true,
     parts: {
-      opened: "few", phone: "few", computer: "few", sheet: "few", add: "few", received: "few",
+      opened: "few", phone: "few", computer: "few", sheet: "few", add: "few", send: "few", received: "few",
     },
     before: { map: 0, signups: 0 },
     sources: [],
@@ -175,7 +175,7 @@ test("a month with nothing keeps its axes and says 0", () => {
 
 test("under ten openings nothing is split: the figure and the three lists say so", () => {
   const few = {
-    opened: "few", phone: "few", computer: "few", sheet: "few", add: "few", received: "few",
+    opened: "few", phone: "few", computer: "few", sheet: "few", add: "few", send: "few", received: "few",
   } as const;
   const v = statsVals(
     screen({ few: true, parts: few, sources: [], departements: [], month_before: null }),
@@ -195,7 +195,7 @@ test("under ten openings nothing is split: the figure and the three lists say so
 
 test("a line under ten says so, with no bar; a device under ten gives no share", () => {
   const s = screen({
-    parts: { opened: 40, phone: 37, computer: "few", sheet: 12, add: "few", received: "few" },
+    parts: { opened: 40, phone: 37, computer: "few", sheet: 12, add: "few", send: "few", received: "few" },
     sources: [
       { source: "direct", n: 30 },
       { source: "mastodon.social", n: "few" },
@@ -212,6 +212,7 @@ test("a line under ten says so, with no bar; a device under ten gives no share",
       ["carte ouverte", "40", "width:100%"],
       ["fiche ouverte", "12", "width:30%"],
       ["« + ajouter »", "moins de 10", "width:0%"],
+      ["« envoyer » sans compte", "moins de 10", "width:0%"],
       ["ajouts reçus", "moins de 10", "width:0%"],
     ],
   );
@@ -224,7 +225,7 @@ test("a line under ten says so, with no bar; a device under ten gives no share",
   );
   assert.equal(deps.none.replaceAll(NB, " "), "aucun département ouvert 10 fois");
   // No bar for such a line: its words take the bar's place (the column holds figures).
-  assert.deepEqual(funnel.rows.map((r) => r.cls), ["", "", "few", "few"]);
+  assert.deepEqual(funnel.rows.map((r) => r.cls), ["", "", "few", "few", "few"]);
   const phone = statsVals(screen({ parts: { ...s.parts, phone: "few", computer: 37 } }), UI);
   assert.equal(phone.kpis[3].sub.replaceAll(NB, " "), "moins de 10 au téléphone");
 });
@@ -250,7 +251,7 @@ test("under ten openings no hour is drawn, as a chart or a table: the block says
 
 test("the splits are said to be rounded, once, and no bar passes its row", () => {
   // 15 openings, 15 sheets: the total stays, the line is said to the ten.
-  const parts = { opened: 15, phone: 10, computer: 10, sheet: 20, add: "few", received: 1 } as const;
+  const parts = { opened: 15, phone: 10, computer: 10, sheet: 20, add: "few", send: "few", received: 1 } as const;
   const v = statsVals(screen({ parts, month_before: null, phone_share: false }), UI);
   assert.equal(v.rounded, "arrondi à la dizaine");
   assert.equal(text(v).split("arrondi").length, 2);
@@ -264,13 +265,14 @@ test("the splits are said to be rounded, once, and no bar passes its row", () =>
       ["15", "width:100%"],
       ["20", "width:100%"],
       ["moins de 10", "width:0%"],
+      ["moins de 10", "width:0%"],
       ["1", "width:7%"],
     ],
   );
   // Nothing split, nothing rounded to speak of.
-  const few = { opened: "few", phone: "few", computer: "few", sheet: "few", add: "few", received: "few" } as const;
+  const few = { opened: "few", phone: "few", computer: "few", sheet: "few", add: "few", send: "few", received: "few" } as const;
   assert.equal(statsVals(screen({ few: true, parts: few, sources: [], departements: [] }), UI).rounded, "");
-  const unsaid = { opened: null, phone: null, computer: null, sheet: null, add: null, received: null };
+  const unsaid = { opened: null, phone: null, computer: null, sheet: null, add: null, send: null, received: null };
   const before = screen({ since: { map: null, added: null, signups: null }, parts: unsaid, sources: [], departements: [] });
   assert.equal(statsVals(before, UI).rounded, "");
 });
