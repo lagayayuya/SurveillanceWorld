@@ -6,14 +6,16 @@
 <sc-if value="{{notice}}"><p class="{{notice.cls}}" role="{{notice.role}}" data-go="connexion.notice">{{notice.text}}</p></sc-if>
 <sc-if value="{{why}}"><p class="why" id="account-why" data-go="connexion.why">{{why}}</p></sc-if>
 <sc-if value="{{waiting}}"><p class="l" role="status" data-go="connexion.waiting">{{t.waiting}}</p></sc-if>
+<sc-for list="{{cams}}" as="c"><div class="cam31" data-go="connexion.camera" data-camera="{{c.camera}}"><span data-dc-keep="" data-sticker="{{c.kind}}" data-size="56"></span><div><b>{{c.name}}</b><small>{{c.place}}</small></div><sc-if value="{{c.points}}"><em>{{c.points}}</em></sc-if></div></sc-for>
 <sc-if value="{{signin}}">
 <p class="l" data-go="connexion.lead">{{lead}}</p>
 <div class="ac">
-<sc-if value="{{osm}}"><a class="o3b pri" href="{{osmHref}}" onclick="{{leave}}" aria-describedby="go-connexion-kept" data-go="connexion.osm">{{t.osm}}<sc-if value="{{test}}"><span class="tst"> · {{t.test}}</span></sc-if></a></sc-if>
+<sc-if value="{{osm}}"><a class="o3b pri" href="{{osmHref}}" onclick="{{leave}}" aria-describedby="go-connexion-kept" data-go="connexion.osm">{{osmWords}}<sc-if value="{{test}}"><span class="tst"> · {{t.test}}</span></sc-if></a></sc-if>
 <sc-if value="{{contact}}"><a class="o3b pri" href="{{contactHref}}" data-go="connexion.contact">{{t.contact}}</a></sc-if>
-<a class="o3b" href="{{homeHref}}" onclick="{{close}}" data-go="connexion.without">{{t.without}}</a>
+<a class="o3b" href="{{homeHref}}" onclick="{{close}}" data-go="connexion.without">{{without}}</a>
 </div>
-<p class="ft"><span id="go-connexion-kept">{{t.kept}}</span><a href="{{dataHref}}" onclick="{{data}}" data-go="connexion.data">{{t.data}}</a></p>
+<sc-if value="{{stays}}"><p class="ps" data-go="connexion.stays">{{stays}}</p></sc-if>
+<p class="ft"><span id="go-connexion-kept">{{kept}}</span><a href="{{dataHref}}" onclick="{{data}}" data-go="connexion.data">{{t.data}}</a></p>
 </sc-if>
 <sc-if value="{{pseudo}}">
 <form class="frm" novalidate="" data-go="connexion.pseudo-form">
@@ -31,7 +33,8 @@
 </fieldset>
 <p class="l acc" id="go-connexion-accept">{{{accept}}}</p>
 <div class="ac">
-<button class="o3b pri" type="submit" aria-describedby="go-connexion-accept" aria-disabled="{{busy}}" data-go="connexion.go">{{t.go}}</button>
+<button class="o3b pri" type="submit" aria-describedby="go-connexion-accept" aria-disabled="{{busy}}" data-go="connexion.go">{{goWords}}</button>
+<sc-if value="{{cams.length}}"><button class="o3b" type="button" aria-disabled="{{busy}}" onclick="{{later}}" data-go="connexion.later">{{t.leave}}</button></sc-if>
 </div>
 </form>
 <p class="ft"><span>{{t.later}}</span><a href="{{dataHref}}" onclick="{{data}}" data-go="connexion.data">{{t.data}}</a></p>

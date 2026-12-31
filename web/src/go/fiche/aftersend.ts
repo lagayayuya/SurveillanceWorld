@@ -1,8 +1,8 @@
 // After a send (G-Ajoutee, 2.12): on the map at the camera's point, its sticker locked in by the
 // viewfinder's corners, two pings, and the box « « Nom » ajoutée », a line per piece with its
-// points, the total and « en attente » (once, 7 s, none of it under reduced motion); by the
-// bar's account button (a phone's « ⋯ »), the points the send adds. The sheet itself says what waits
-// (« +60 en attente, 7 jours au plus · annuler », from GET /api/camera pending_points).
+// points and the total (once, 7 s, none of it under reduced motion); by the bar's account button (a
+// phone's « ⋯ »), the points the send adds: they count as it is sent. The sheet keeps them with the
+// way back (« +60 · annuler », `earnedHere`).
 // The editor hands the API's answers here (gameOf), through the sheet (FicheSheet.sent).
 import { t } from "../../i18n.ts";
 import { isPhone } from "../../layout.ts";
@@ -23,8 +23,6 @@ export type Sent = {
   added: boolean;
   lines: SentLine[];
   total: number;
-  /** The points wait for a confirmation (G-Ajoutee: « en attente »). */
-  pending: boolean;
   /** What the account gains with this send (the bar's « +110 »); null: not told. */
   account: number | null;
   /** Its contributions: taken back, nothing of it is said any more (hideSent). */
@@ -65,7 +63,6 @@ export function sentWords(s: Sent): { head: string; rows: string[]; label: strin
       )
       .join(" ; "),
     total: s.total,
-    state: t(s.pending ? "go.fiche.sent.pending" : "go.fiche.sent.counted"),
   });
   return { head, rows, label };
 }
@@ -138,7 +135,6 @@ export function showSent(
   const total = el("span", "t");
   total.dataset.go = "fiche.sent-total";
   total.append(el("b", "", t("go.fiche.points", { n: s.total })));
-  total.append(document.createTextNode(s.pending ? t("go.fiche.sent.pending") : ""));
   // Nothing earned (her own answer corrected): what changed is said, no « +0 ».
   if (s.total > 0) box.append(total);
   root.append(el("span", "rg r1"), el("span", "rg r2"), corners, sticker, box);
@@ -257,11 +253,27 @@ export function letGo(camera?: string): void {
   stop();
 }
 
+/** What this page's sends about a camera have earned, until taken back. */
+export type Earned = { points: number; uuids: string[]; added: boolean };
+const earned = new Map<string, Earned>();
+export const earnedHere = (camera: string): Earned | null => earned.get(camera) ?? null;
+onTakenBack((gone) => {
+  for (const [camera, e] of earned)
+    if (e.uuids.some((u) => gone.includes(u))) earned.delete(camera);
+});
+
+/** The sends already collected: what a page finds on the device, or leaving, is collected too. */
+const collected = new Set<string>();
+export const isCollected = (uuid: string): boolean => collected.has(uuid);
+
 /** Every piece has answered: the camera's sheet may still be opening. */
 const SHEET_MS = 12_000;
 
 type Outbox = {
   readonly items: readonly { uuid: string }[];
+  /** What the API has answered of those already gone. */
+  readonly answers: ReadonlyMap<string, unknown>;
+  taken(camera: string): ReadonlyMap<string, unknown>;
   onSent(w: (uuid: string, body: unknown, answer: unknown) => void): () => void;
   onItems(w: () => void): () => void;
 };
@@ -278,6 +290,7 @@ export function keyboardInSheet(): void {
  * device (offline, the day's limit) is played when it leaves; refused or taken back, nothing. */
 export function collectSent(queue: Outbox, uuids: string[], camera: string, added: boolean): void {
   if (added) addedHere.add(camera);
+  for (const u of uuids) collected.add(u);
   const games = new Map<string, Game | null>();
   const bodies = new Map<string, Piece>();
   let offs: (() => void)[] = [];
@@ -292,6 +305,18 @@ export function collectSent(queue: Outbox, uuids: string[], camera: string, adde
     off();
     heard();
   });
+  const all = () => {
+    off();
+    const points = [...games.values()].reduce((a, g) => a + (g?.points ?? 0), 0);
+    const was = earned.get(camera);
+    if (points > 0 || was)
+      earned.set(camera, {
+        points: points + (was?.points ?? 0),
+        uuids: [...(was?.uuids ?? []), ...uuids],
+        added: added || (was?.added ?? false),
+      });
+    play(performance.now());
+  };
   const play = (since: number) => {
     if (back) return;
     const sheet = receiver?.();
@@ -313,20 +338,19 @@ export function collectSent(queue: Outbox, uuids: string[], camera: string, adde
       added,
       lines,
       total: lines.reduce((a, l) => a + l.points, 0),
-      pending: list.some((g) => g.pending),
       account: list.reduce((a, g) => a + (g.points ?? 0), 0) || null,
       name: list[list.length - 1].camera?.name ?? undefined,
       uuids,
     });
   };
+  const took = (uuid: string, body: unknown, answer: unknown) => {
+    bodies.set(uuid, body as Piece);
+    games.set(uuid, (answer as { game?: Game } | null)?.game ?? null);
+    if (games.size === uuids.length) all();
+  };
   offs = [
     queue.onSent((uuid, body, answer) => {
-      if (!uuids.includes(uuid)) return;
-      bodies.set(uuid, body as Piece);
-      games.set(uuid, (answer as { game?: Game } | null)?.game ?? null);
-      if (games.size < uuids.length) return;
-      off();
-      play(performance.now());
+      if (uuids.includes(uuid) && !games.has(uuid)) took(uuid, body, answer);
     }),
     // A piece gone without an answer (refused, taken out unsent): nothing to play.
     queue.onItems(() => {
@@ -336,6 +360,10 @@ export function collectSent(queue: Outbox, uuids: string[], camera: string, adde
       heard();
     }),
   ];
+  // Gone before anybody listened (the page opened again as they left).
+  for (const [uuid, body] of queue.taken(camera))
+    if (uuids.includes(uuid) && !games.has(uuid) && queue.answers.has(uuid))
+      took(uuid, body, queue.answers.get(uuid));
 }
 
 /** Sends taken back (`gone`): the after-send that speaks of one of them goes at once. */

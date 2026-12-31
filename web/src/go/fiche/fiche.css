@@ -159,7 +159,7 @@
   text-decoration-thickness: 1px;
 }
 
-/* G-Ajoutee .wt9: « +60 en attente, 7 jours au plus » and « annuler », with no frame. */
+/* G-Ajoutee .wt9: « +60 » and « annuler », with no frame. */
 :where(.go) .go-fiche .wt9 {
   display: flex;
   align-items: center;
@@ -175,6 +175,9 @@
   font: 400 20px / 1 var(--font-display);
   letter-spacing: 0.04em;
   vertical-align: -1px;
+}
+:where(.go) .go-fiche .wt9.er9 b {
+  color: var(--cam);
 }
 :where(.go) .go-fiche .wt9 a {
   display: inline-flex;
@@ -216,6 +219,14 @@
   display: inline-flex;
   align-items: center;
   gap: 8px;
+}
+/* « publier votre caméra », and where it stays meanwhile (G-Publier .ps). */
+:where(.go) .go-fiche .gpd .gpw small {
+  display: block;
+  color: var(--text-2);
+}
+:where(.go) .go-fiche .gpd .gpw:has(small) {
+  display: block;
 }
 :where(.go) .go-fiche details.i {
   display: inline-block;

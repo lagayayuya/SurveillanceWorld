@@ -14,7 +14,7 @@
 // web/tests/hit.test.ts runs it in Node.
 import { PHONE_QUERY } from "./layout.ts";
 
-export type HitEvent = "map" | "welcome" | "sheet" | "add" | "dep";
+export type HitEvent = "map" | "welcome" | "sheet" | "add" | "send" | "dep";
 
 // Where a visit comes from: rules/stats.yaml's two lists (tests/test_stats.py checks that
 // they agree). A host of SOURCES (its subdomains with it) is said by its name, one of
@@ -174,7 +174,7 @@ export function hit(event: HitEvent, env?: HitEnv, dep?: string): void {
 const said = new Set<string>();
 
 /** A hit the first time only of this page load (kept in memory, nothing on the device). */
-export function hitOnce(event: "sheet" | "add" | "dep", dep?: string, env?: HitEnv): void {
+export function hitOnce(event: "sheet" | "add" | "send" | "dep", dep?: string, env?: HitEnv): void {
   const key = dep ? `${event}:${dep}` : event;
   if (said.has(key)) return;
   said.add(key);

@@ -82,15 +82,6 @@ export type Participants = {
   osm: boolean;
 };
 export type Rarity = { step: Step; multiplier_pct: number };
-export type PendingBox = {
-  points: number;
-  counts_on: string | null;
-  waits: string[];
-  /** The lines they answer (none: a « toujours là ? » alone). */
-  lines?: Info[];
-  uuids: string[];
-  undo: boolean;
-};
 /** What the reader asked of the team on this camera and that it has not decided yet: that the
  * camera be taken off (« toujours là ? », non), a name held before it shows. Said to her alone. */
 export type Asked = {
@@ -111,7 +102,7 @@ export type CameraAnswer = {
   surveyed: { n: number; of: number };
   added: boolean;
   /** « toujours là ? » (`still`), « vous la voyez aussi ? » (`also`), or not asked. */
-  still?: "still" | "also" | null;
+  still?: string | null;
   moved: boolean;
   reshaped: boolean;
   removed: boolean;
@@ -122,7 +113,6 @@ export type CameraAnswer = {
   /** The lines the reader was already paid for here (their points are 0). */
   paid?: Info[];
   rights: Record<string, { allowed: boolean; missing: number }> | null;
-  pending_points: PendingBox | null;
   /** Absent from an older API. */
   asked?: Asked[];
   history?: HistoryEntry[];
@@ -141,18 +131,6 @@ export const removalsOf = (a: Pick<CameraAnswer, "asked"> | null, request: boole
 export const deletionMail = (to: string, link: string, t: T): string =>
   `mailto:${to}?subject=${encodeURIComponent(t("go.fiche.delete.subject"))}` +
   `&body=${encodeURIComponent(t("go.fiche.delete.body", { link }).replaceAll("\n", "\r\n"))}`;
-
-/** Whether its reader has added this camera, still unconfirmed, or answered one of its lines `today`
- * (« YYYY-MM-DD »): the points of her last answer count so many days after it. */
-export function justAnswered(a: CameraAnswer, today: string): boolean {
-  const box = a.pending_points;
-  if (!box?.lines?.length) return false;
-  if (a.added && box.lines.includes("position")) return true;
-  if (!box.counts_on) return true;
-  const day = new Date(`${box.counts_on}T12:00:00Z`);
-  day.setUTCDate(day.getUTCDate() - RULES.pending.days);
-  return day.toISOString().slice(0, 10) >= today;
-}
 
 /** Whether OpenStreetMap changed the camera of a tile (`ed`, « YYYY-MM-DD ») in the days during
  * which « toujours là ? » is put to nobody (rules/game.yaml asked_again). */

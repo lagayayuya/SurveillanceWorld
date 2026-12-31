@@ -37,6 +37,8 @@ const FILES = {
   17: "p17-keep",
   18: "p18-rename",
   19: "p19-turn",
+  20: "p20-add-visitor",
+  21: "p21-correct-visitor",
 };
 const AFTER = { 10: 9 };
 /** A journey that hangs does not hang the run. */

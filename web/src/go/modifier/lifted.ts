@@ -139,8 +139,10 @@ export class Unsent {
     over.append(this.tag);
   }
 
-  draw(at: [number, number]): void {
-    const words = t(offline() ? "go.fiche.waiting.network" : "go.fiche.waiting.kept");
+  /** `unclaimed`: a visitor's, which the network's return alone does not send. */
+  draw(at: [number, number], unclaimed = false): void {
+    const network = offline() && !unclaimed;
+    const words = t(network ? "go.fiche.waiting.network" : "go.fiche.waiting.kept");
     if (this.tag.textContent !== words) {
       this.tag.textContent = words;
       this.half = 0;

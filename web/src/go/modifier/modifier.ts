@@ -7,11 +7,13 @@
 // editor's does (draft.ts items), then the sheet plays the points (aftersend.ts). The position
 // and the direction open in the sheet too and are answered on the map (carte.ts). A draft whose
 // sheet goes is kept on the device (kept.ts) and taken up again with it.
+import { shortPlace } from "../../arrondissements.ts";
 import { t } from "../../i18n.ts";
 import { isNetworkError } from "../../participate/api.ts";
 import { metresBetween, onSite } from "../../participate/onsite.ts";
-import type { Listed, Operators, Questions } from "../../participate/questions.ts";
-import { type Contribution, today } from "../../participate/queue.ts";
+import type { Operators, Questions } from "../../participate/questions.ts";
+import { type Contribution, type Sending, today } from "../../participate/queue.ts";
+import { askToPublish } from "../connexion/publier.ts";
 import { type GoTables, tables } from "../data.ts";
 import { type Mounted, mount, View } from "../dc.ts";
 import { collectSent, endSent, keyboardInSheet } from "../fiche/aftersend.ts";
@@ -23,18 +25,16 @@ import type { LegacyCtx } from "../legacy/hooks.ts";
 import { compassWord, type MapLine, MapMode } from "./carte.ts";
 import { type Changes, changesOf, Draft, type DraftCamera, IN_SHEET, type Part } from "./draft.ts";
 import { bringIn, keepSeen, type Seen } from "./inview.ts";
-import { keep, kept } from "./kept.ts";
+import { keep, kept, keptReady } from "./kept.ts";
 import lineTemplate from "./ligne.html?raw";
 import { drawStickers, focusLine, keepInView, type LineHost, LineView } from "./ligne.ts";
+import { ownersAround } from "./owners.ts";
 import footTemplate from "./pied.html?raw";
 import { Standing, stands } from "./standing.ts";
 import { changesWorth, type Worth } from "./worth.ts";
 
 /** What a move that waits puts on the map (participate/index.ts). */
 export { keepWaiting } from "./waiting.ts";
-
-/** The listed names last received in this session: offline, the search still has them. */
-let lastAll: Listed[] = [];
 
 type Session = {
   sheet: FicheSheet;
@@ -186,7 +186,10 @@ function drop(): void {
   document.body.classList.remove("go-editing");
 }
 
-/** Who drafts: her pseudonym (another account on the same device has its own). */
+/** Nobody is signed in, as far as is known: the API takes nothing from here. */
+const alone = (sheet: FicheSheet): boolean => sheet.ctx.session().state !== "signed";
+
+/** Who drafts: her pseudonym (another account on the same device has its own); "": a visitor. */
 const author = (sheet: FicheSheet): string => {
   const who = sheet.ctx.session();
   return who.state === "signed" ? who.me.pseudonym : "";
@@ -402,10 +405,7 @@ function openLine(s: Session, info: Info): void {
     propose: (name) => {
       if (s.draft.propose(name)) refresh(s);
     },
-    operators: () => ({
-      list: s.operators ?? (lastAll.length ? { near: [], all: lastAll } : null),
-      failed: s.failed,
-    }),
+    operators: () => ({ list: s.operators, failed: s.failed }),
   };
   s.line = mount(slot, LineView, { info, host }, lineTemplate, { afterRender: drawStickers });
   if (info === "owner" && !s.operatorsAsked) void loadOperators(s);
@@ -466,20 +466,23 @@ function pick(s: Session, part: Part, a: string): void {
   refresh(s);
 }
 
-/** Every listed name and the ones around (POST /api/operators without `class`); offline the
- * session's last list, without the names around. */
+/** Every listed name and the ones around (POST /api/operators without `class`), or what the device
+ * knows of them (owners.ts). */
 async function loadOperators(s: Session): Promise<void> {
   s.operatorsAsked = true;
   s.failed = null;
-  try {
-    const r = await s.sheet.ctx.call<Operators>("POST", "/api/operators", { camera: s.sheet.id });
-    if (!Array.isArray(r?.all) || !Array.isArray(r?.near)) throw new Error("operators");
-    s.operators = r;
-    lastAll = r.all;
-  } catch (e) {
-    s.operators = null;
-    s.failed = isNetworkError(e) ? "offline" : "error";
-  }
+  const { map, meta } = s.sheet.ctx;
+  const here = () => ownersAround(map, meta.operators, s.draft.origin());
+  if (alone(s.sheet)) s.operators = here();
+  else
+    try {
+      const r = await s.sheet.ctx.call<Operators>("POST", "/api/operators", { camera: s.sheet.id });
+      if (!Array.isArray(r?.all) || !Array.isArray(r?.near)) throw new Error("operators");
+      s.operators = r;
+    } catch (e) {
+      s.operators = isNetworkError(e) ? here() : null;
+      s.failed = s.operators ? null : "error";
+    }
   if (session !== s) return;
   s.line?.update();
   s.line?.view.look();
@@ -556,11 +559,16 @@ async function send(s: Session): Promise<void> {
   s.busy = true;
   s.foot?.update();
   const ctx = s.sheet.ctx;
-  const items = s.draft.items({
+  const nobody = alone(s.sheet);
+  const total = nobody ? (worthNow(s, s.draft)?.total ?? null) : null;
+  const items: Sending[] = s.draft.items({
     build_id: ctx.meta.build_id,
     day: today(),
     on_site: await onSite(s.draft.origin(), ctx.meta.participation),
   });
+  if (nobody)
+    for (const i of items)
+      i.about = { name: s.sheet.name(), kind: s.draft.kindNow(), place: placeOf(s), points: total };
   await queue.addAll(items);
   collectSent(
     queue,
@@ -574,6 +582,13 @@ async function send(s: Session): Promise<void> {
   closeLine(s, false);
   keyboardInSheet();
   bringMoved(s);
+  if (nobody) askToPublish(ctx, s.sheet.id);
+}
+
+/** « rue de Brest, Lyon 2e »: what its sheet says of where it is. */
+function placeOf(s: Session): string {
+  const town = s.sheet.answer()?.commune?.name;
+  return [s.sheet.street(), town && shortPlace(town)].filter(Boolean).join(", ");
 }
 
 // --- the seam -----------------------------------------------------------------------------
@@ -584,6 +599,14 @@ function watch(sheet: FicheSheet): void {
   if (watched.has(sheet)) return;
   watched.add(sheet);
   sheet.onLeave(keepSeen(sheet.ctx, () => seen(sheet)));
+  // What the device keeps, once read (again: another tab may have written it).
+  let open = true;
+  sheet.onLeave(() => {
+    open = false;
+  });
+  void keptReady().then(() => {
+    if (open && session?.sheet !== sheet && kept(sheet.id, author(sheet))) ready(sheet);
+  });
 }
 
 /** The draft kept for this camera, taken up where it was left; what waits on the device, drawn.
@@ -626,8 +649,6 @@ function editor(sheet: FicheSheet, info: Info): boolean {
   if (onMap(info)) {
     // A direction the new shape offers: nothing to aim.
     if (session?.sheet === sheet && session.draft.offered().includes(info)) return true;
-    // A move the API's rights forbid (the row shows no pencil; « modifier » of a pending one).
-    if (info === "position" && sheet.answer()?.rights?.move?.allowed === false) return true;
     if (!sheet.at()) return true;
     const s = sessionFor(sheet);
     if (!s) return false;

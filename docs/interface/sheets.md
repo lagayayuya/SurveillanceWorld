@@ -33,6 +33,10 @@ focus, the field and its reach tags, the framing) stays main.ts's, lent through
   has left, the sheet reads the camera again, whether it heard it leave or not (`fiche.ts unread`,
   the queue's `taken`); never between two pieces of an add (`leaving`): it would say a camera half
   told. A page that opens signed out on an account's sends says they wait for its login.
+  Sent without an account: « publier votre caméra » (« publier votre correction »), under it « elle
+  reste sur ce téléphone en attendant » (« dans ce navigateur » on a wide screen), « publier »,
+  which opens the sign-in window on it (accounts.md), and « annuler »; without network the box says
+  the network's return as for anyone, and no « publier ».
 - **Head.** The six-segment gauge (surveyed and offered lines lit, the editor's lines dashed),
   the sticker, « n / 6 relevés », the name (the API's, else the tile's drawn name), the
   rarity (five diamonds, its word, its multiplier: the API's step, else the commune's from
@@ -60,8 +64,7 @@ focus, the field and its reach tags, the framing) stays main.ts's, lent through
   street around, « publique · name » once the operator is known (never a private person's, `rules/names.yaml` `operator_persons`: here and in « les exploitants »); a height somebody answered as the
   class they chose, « 6 m et + », never a measure nobody took), the points the reader would earn now (the API's
   `points`; none on a line she already answered, an offered one, nor one she may not answer), a
-  pencil where the line opens. A move her tier does not allow: « déplacer : encore n points »;
-  every line but the shape while the shape is unknown: « d'abord la forme »; contributions
+  pencil where the line opens. Every line but the shape while the shape is unknown: « d'abord la forme »; contributions
   closed: neither points nor pencils. The row's name:
   « line : value, +n points. verb » (déplacer, modifier, relever).
 - **History tab (G-Fiche-histo).** The participants (signed pseudonyms, « n anonyme »,
@@ -76,8 +79,8 @@ focus, the field and its reach tags, the framing) stays main.ts's, lent through
   takes it back (`participate/api.ts takeBack`: withdrawn while it waits for the team, undone
   once published), and says so when it could not. It thanks once the API has taken the answer:
   « envoi… » before, why it waits when it does, « refusé : why » when it was. The sheet asks the
-  API again and the living layer refreshes once the verify has left. Signed out, « oui », « non » and a line's pencil open
-  the sign-in window: nothing is said to be noted without an account.
+  API again and the living layer refreshes once the verify has left. Without an account « oui » and « non » wait on the device as any send, and the foot says « noté,
+  pas encore publié » with « publier » and « annuler »: nobody is thanked for what has not left.
   To the one who added the camera it never pays (no figure shown). Not asked (no foot) to her
   until someone confirms it, nor to the one
   who answered one of its lines today or whose answer has not left (`model.ts justAnswered`).
@@ -85,16 +88,15 @@ focus, the field and its reach tags, the framing) stays main.ts's, lent through
   her alone) the foot says it at each visit, with « annuler », and asks nothing. « annuler »
   withdraws what waits and never what the team decided meanwhile (`takeBackAsked`, 409): the
   camera is read again, « l’équipe a déjà décidé : elle reste sur la carte · fermer », or gone.
-  Nor to anybody for 180 days after a change; « vous la voyez aussi ? » while someone else's points
-  wait (participation.md).
+  Nor to anybody for 180 days after a change (participation.md).
 - **« demander la suppression ».** A link alone under the lines, of a camera added here as of one of
   OpenStreetMap's; its dashed box holds two choices (`fiche.ts deletionVals`). « elle me concerne »
   (hers, or filming her home; for everyone, no account): a message already addressed to the site's
   contact address, its subject and the camera's link written (`model.ts deletionMail`), then one
   line for whoever has no mail app, the address selectable and « copier ». The site sends and keeps
   nothing of it; the team takes the camera off by hand. « fausse ou en double »: the request
-  `kind: "remove"`, through the queue as « toujours là ? » (kept offline, the sign-in first for a
-  visitor), without where she stands; offered as `rights.request_removal` says, no threshold here.
+  `kind: "remove"`, through the queue as « toujours là ? » (kept offline, and without an account until it is published), without where she stands; offered to
+  everyone.
   While it waits (`asked`, `request: true`) the box's place says « suppression demandée, en attente
   de l’équipe · annuler », and the foot still asks « toujours là ? »: wrong is not gone. In the
   history « a demandé sa suppression », « suppression refusée ». Not drawn while the lines are
@@ -102,20 +104,21 @@ focus, the field and its reach tags, the framing) stays main.ts's, lent through
   it does nothing for half a second (`press.ts` REST), again from each press that falls in it, nor to the rest of a double click or a key
   held down. Over the day's cap (429 `removals`), refused in one sentence, « trop de suppressions
   demandées aujourd’hui, réessayez demain ».
-- **A name held.** A box under the line of what waits, to its author alone:
+- **A name held.** A box under the line of what was earned, to its author alone:
   « nom « … », en attente de l’équipe (i) · annuler », also right after the renaming.
-- **What waits, and after-send (G-Ajoutee, 2.12).** `pending_points` from the API draws one line
-  with no frame, « +60 en attente, 7 jours au plus » and « annuler » (« annuler l’ajout » for an
-  add; undo of its uuids, a later correction of the same line among
-  them, and of its pieces still on the device, but for the « toujours là ? » the foot thanks for, which has its own
-  « annuler »; then the living layer refreshed). One that does not go through: « pas annulé (hors
+- **What waits, and after-send (G-Ajoutee, 2.12).** Points are earned at once. What this page has sent on the camera draws one line with no frame,
+  « +60 » in green and « annuler » (« annuler l’ajout » for an add; undo of the uuids sent, and of the
+  pieces still on the device, but for the « toujours là ? » the foot thanks for, which has its own
+  « annuler »; then the living layer refreshed): the points are taken back with it
+  (`aftersend.ts earnedHere`). Opened again another day, the sheet no longer offers it: « vos
+  contributions » does, and the history. One that does not go through: « pas annulé (hors
   ligne ?), réessayez » under the line, which stays with its button. A send taken back, from here or from « Vos
   contributions », is said nowhere any more: the foot asks again, the map's box goes
   (`api.ts onTakenBack`). A refused send is kept in the tab until it is read or taken up again
   (`participate/refusals.ts`). After an editor's send, `go/fiche/aftersend.ts` plays on the map at the
   camera (overlay.ts, absolute in the map's container): the viewfinder locks, two pings, the
   box « « Nom » ajoutée / modifiée », a line per piece with its points (POST answers' `game`,
-  read through `Queue.onSent`), the total and « en attente »; « +n » by the account button.
+  read through `Queue.onSent`), the total; « +n » by the account button.
   Once, 7 s, removed after 9 s; nothing moves under reduced motion. The box
   stands beside the camera (under it on a phone), or on the first of its other sides where it is
   seen whole; where a button of the map is in the way on each, it slides past it (`sentbox.ts`).
@@ -275,7 +278,7 @@ browser can keep nothing.
 | G-Ajoutee's animation loops | once, then gone after 9 s | a board loops to be seen; the screen plays it once |
 | The map beside a sheet (G-Fiche): « me localiser » alone | « + ajouter » stays beside it, in outline | one filled button a view, the sheet's « oui » |
 | « non » of « toujours là ? » | posts at once, « annuler » beside « disparition signalée, en attente de l’équipe », still there when the sheet is opened again | the board draws no confirmation; the undo makes a slip harmless |
-| One line, « +60 en attente » | a box for a name held | the board draws no name waiting for the team; without it the author saw her name nowhere |
+| One line of points | a box for a name held | the board draws no name waiting for the team; without it the author saw her name nowhere |
 | No (i) | a held name's (i): its box under the whole box, as wide | from the (i) it left the phone's screen |
 | No way to ask for a deletion | « demander la suppression », a link under the lines, then the sheet's own dashed box (`.gpd`) and line (`.wt9`) | the mission of 2026-12-28; no board. No new component: what waits and what is refused are already said so |
 | Surveillance Go: a « Partager » button (the old sheet had one) | none | G-Fiche draws none; the page's address stays the camera's link |
