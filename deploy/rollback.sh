@@ -7,8 +7,9 @@
 # back to, or when a migration changed the tables since: then restore the deploy's dump
 # (db/restore.sh). Caddy's site file is left as it is (each deploy keeps the one before as
 # .bak.<stamp>). Back before migration 031 (2026-12-26), « défaire » no merge made since: that
-# API does not know the copies, the database refuses it (500). Run twice, it goes forward
-# again only for the tables: relink by hand.
+# API does not know the copies, the database refuses it (500). Back before the addresses of places,
+# cameras and texts (2027-01-01), those answer 404 until the next deploy. Run twice, it goes
+# forward again only for the tables: relink by hand.
 #   deploy/rollback.sh             (environment: deploy/deploy.env.example)
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -37,6 +38,7 @@ ssh "$DEPLOY_TARGET" "set -e
   grep -q \"\\\"build_id\\\": \\\"\$kept\\\"\" '$DEPLOY_PATH'/releases/\$web/tiles/meta.json ||
     { echo \"refused: the tables kept back (\${kept:-none}) are not release \$web's build\" >&2; exit 1; }
   cd '$API/current'
+  cur_api=\$(readlink '$API/current'); cur_api=\${cur_api##*/}
   db/rollback.sh '$DB_DSN'
   for pair in '$API':\$api '$DEPLOY_PATH':\$web; do
     dir=\${pair%%:*}; rel=\${pair#*:}
@@ -44,6 +46,11 @@ ssh "$DEPLOY_TARGET" "set -e
     ln -sfn \"\$dir/releases/\$rel\" current.new
     mv -T current.new current 2>/dev/null || { ln -sfn \"\$dir/releases/\$rel\" current; rm -f current.new; }
   done
+  # That API without « LAPI » among its shapes: the answers that say it are set aside until the
+  # next deploy, or it could not read their cameras.
+  if ! grep -q '^    lapi:' '$API'/releases/\$api/rules/questions.yaml; then
+    psql -X -q -At -v ON_ERROR_STOP=1 '$DB_DSN' -1 -f '$API'/releases/\$cur_api/db/answers_aside.sql
+  fi
   sudo -n /usr/bin/systemctl restart preview-api
   for i in \$(seq 30); do
     code=\$(curl -s -o /dev/null -w '%{http_code}' \

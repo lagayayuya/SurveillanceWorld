@@ -2,6 +2,7 @@
 stored, applied by the build with its own optics, and written as OpenStreetMap documents it."""
 
 import json
+import subprocess
 import uuid
 
 import psycopg
@@ -9,7 +10,7 @@ import pytest
 from sessions import headers
 from test_multidome_api import build_id, cam, client, fresh, shape, stored  # noqa: F401
 
-from lacarte import apply, participation, tiles
+from lacarte import apply, participation, regions, tiles
 from lacarte import normalize as n
 from lacarte.api import publish
 from lacarte_jeu import rules
@@ -80,3 +81,36 @@ def test_what_openstreetmap_would_receive():
                        "surveillance": "outdoor"}  # fmt: skip
     # the kind it reads back
     assert n.classify_kind(created)[0] == "alpr"
+
+
+def aside(pg_dsn, script):
+    path = regions.ROOT / "db" / script
+    subprocess.run(["psql", "-X", "-q", "-At", "-v", "ON_ERROR_STOP=1", pg_dsn, "-1", "-f",
+                    str(path)], check=True, capture_output=True)  # fmt: skip
+
+
+def test_a_rollback_sets_it_aside_and_the_next_deploy_puts_it_back(client, cam, build_id, pg_dsn):  # noqa: F811, E501
+    """An API from before has no such shape: whatever the row's status, it says « je ne sais pas »
+    meanwhile, and nothing else of it moves (db/answers_aside.sql, db/answers_back.sql)."""
+    uid, r = shape(client, cam, build_id, answer="lapi")
+    other, _ = shape(client, cam, build_id, who="ben", answer="dome")
+    assert r.status_code == 200, r.text
+    rows = "SELECT uuid::text, to_jsonb(c) - 'answer', answer FROM contributions c ORDER BY uuid"
+
+    def read():
+        with psycopg.connect(pg_dsn) as conn:
+            return {u: (rest, answer) for u, rest, answer in conn.execute(rows)}
+
+    before = read()
+    aside(pg_dsn, "answers_back.sql")  # a deploy without a rollback before it
+    assert read() == before
+    aside(pg_dsn, "answers_aside.sql")
+    aside(pg_dsn, "answers_aside.sql")  # twice: the note stays
+    then = read()
+    assert then[uid] == (before[uid][0], "unknown") and then[other] == before[other]
+    aside(pg_dsn, "answers_back.sql")
+    assert read() == before
+    with psycopg.connect(pg_dsn) as conn:
+        assert conn.execute("SELECT to_regclass('answers_aside')").fetchone() == (None,)
+        assert conn.execute("SELECT tgenabled FROM pg_trigger WHERE tgname = 'contributions_guard'"
+                            ).fetchone() == ("O",)  # fmt: skip

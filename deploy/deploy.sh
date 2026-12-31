@@ -259,7 +259,7 @@ ssh "$DEPLOY_TARGET" "set -e
   # the cameras kept off the map (018), the journal and the site's settings (020), the
   # site's counters by hour, day and month (021), the register's reports (026), the
   # lifecycle's events, living fields and thresholds (028), the team page's marks (030, 031),
-  # its access keys and last entries (032).
+  # its access keys and last entries (032), the answers a rollback set aside.
   # A -t naming no table is no error while another matches (pg_dump: only none matching
   # fails). The deploy user's alone: it holds the accounts' password hashes and the tokens.
   install -d -m 700 '$API/backups' && chmod 700 '$API/backups'
@@ -270,11 +270,13 @@ ssh "$DEPLOY_TARGET" "set -e
         -t site_settings -t site_counters_hour -t site_counters -t site_counters_month \\
         -t registre_reports -t contribution_events -t live_fields -t site_thresholds \\
         -t suivi_dismissals -t suivi_marks -t suivi_looked \\
-        -t account_keys -t team_entries \\
+        -t account_keys -t team_entries -t answers_aside \\
         '$DB_DSN' \\
         -f '$API/backups/contributions-$STAMP.dump' )
   fi
   db/migrate.sh '$DB_DSN'
+  # The answers a rollback set aside (deploy/rollback.sh).
+  psql -X -q -At -v ON_ERROR_STOP=1 '$DB_DSN' -1 -f db/answers_back.sql
   db/test_authors.sh '$TEST_LIST' '$DB_DSN'
   db/load.sh '$API/exports/$STAMP' '$DB_DSN'
   db/load_streets.sh '$API/exports/$STAMP/streets.tsv.gz' '$STREETS' '$DB_DSN'
@@ -283,6 +285,8 @@ ssh "$DEPLOY_TARGET" "set -e
   fi
   db/settle.sh '$API/exports/$STAMP' '$DB_DSN'
   psql -X -q -At -v ON_ERROR_STOP=1 '$DB_DSN' -f db/retention.sql
+  # The living layer's fields, of this build's buildings and rules.
+  PYTHONPATH=pipeline .venv/bin/python -m lacarte.api.fields '$DB_DSN'
   cd '$API'
   ln -sfn '$API_RELEASE' current.new
   mv -T current.new current 2>/dev/null || { ln -sfn '$API_RELEASE' current; rm -f current.new; }
@@ -330,8 +334,9 @@ SERVED="$(ssh "$DEPLOY_TARGET" "grep -o '\"build_id\": \"[^\"]*\"' '$DEPLOY_PATH
   sed 's/.*: "\(.*\)"/\1/')"
 IN_DB="$(ssh "$DEPLOY_TARGET" "psql -XAt '$DB_DSN' -c 'SELECT build_id FROM meta'")"
 export SITE_PAGES=on
-# A camera of the build, whose page is asked for.
-CAMERA="$(ssh "$DEPLOY_TARGET" "psql -XAt '$DB_DSN' -c 'SELECT camera_id FROM cameras ORDER BY camera_id LIMIT 1'")"
+# A camera of the build, whose page is asked for: one that nobody changed nor took off the map
+# (its page would say so, 410).
+CAMERA="$(ssh "$DEPLOY_TARGET" "psql -XAt '$DB_DSN' -c 'SELECT camera_id FROM cameras c WHERE NOT EXISTS (SELECT FROM hidden_cameras h WHERE h.camera_id = c.camera_id) AND NOT EXISTS (SELECT FROM contributions k WHERE k.camera_id = c.camera_id) ORDER BY camera_id LIMIT 1'")"
 for _ in $(seq 12); do
   uv run python deploy/site.py check "https://$PREVIEW_HOST" --builds "$SERVED" "$IN_DB" \
     --camera "$CAMERA" 2>/dev/null && break
