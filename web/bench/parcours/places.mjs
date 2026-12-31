@@ -79,6 +79,12 @@ export const CI = {
     second: [2.243, 48.8992],
   },
   p19: { spot: [2.2414, 48.9009], points: 400 },
+  // Away from p17's, which land some 45 m from where they are asked for beside a wide panel.
+  p20: {
+    first: [2.2434, 48.8996],
+    second: [2.2434, 48.9004],
+  },
+  p21: { camera: cam("n1877495266", 48.8955, 2.23656) },
   p17: {
     city: { insee: "92026", name: "Courbevoie" },
     spots: [
@@ -113,6 +119,8 @@ const WRITERS = {
     p16: { change: cam("n8998627697", 48.87835, 2.34495) },
     p18: { first: [3.13, 46.1176], second: [3.1308, 46.1176] },
     p19: { spot: [3.1272, 46.1168], points: 400 },
+    p20: { first: [3.5136, 46.2596], second: [3.5136, 46.2602] },
+    p21: { camera: cam("n971285016", 48.87584, 2.34644) },
     p17: {
       spots: [
         [0.5962, 49.0893],
@@ -141,6 +149,8 @@ const WRITERS = {
     p16: { change: cam("n8986014320", 48.87735, 2.34935) },
     p18: { first: [3.3545, 46.1405], second: [3.3553, 46.1405] },
     p19: { spot: [3.3517, 46.1397], points: 400 },
+    p20: { first: [2.5774, 46.3544], second: [2.5774, 46.355] },
+    p21: { camera: cam("n7262802116", 48.87932, 2.34266) },
     p17: {
       spots: [
         [0.5962, 49.0872],

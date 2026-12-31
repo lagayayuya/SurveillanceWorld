@@ -7,7 +7,6 @@ export type SentLine = { info: string; value: string; points: number; offered?: 
 export type Game = {
   points: number;
   lines: Record<string, number>;
-  pending: boolean;
   camera?: { name: string | null };
   account?: { points: number; pending: number };
 };

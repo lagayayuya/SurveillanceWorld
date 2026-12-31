@@ -771,7 +771,9 @@ map.once("load", () => {
       hideSheet("add");
       void router.go({ ajouter: "" });
     },
-    // Signed out, a contribution opens the sign-in window (go/connexion/).
+    // What a visitor has sent waits on the device: the window that publishes it.
+    publish: account ? (cam) => void router.go({ compte: "connexion", cam }) : undefined,
+    // Signed out, an opinion and a session ended open the sign-in window (go/connexion/).
     login: account
       ? (then) => {
           if (session().state === "signed") then();
@@ -1474,11 +1476,12 @@ map.on("mouseleave", FOCUS_MARKER_RING, () => {
 // known, the map loading or not (go/connexion/land.ts; the parameters are already gone from
 // the address); then the account's screen, or the window's pseudonym or line.
 // Written in place, not opened: the router's first apply (below) mounts it, once.
-if (account && landingNow()) router.note({ compte: "connexion", cam: null });
+// `?cam=` stays: the camera it was opened to publish.
+if (account && landingNow()) router.note({ compte: "connexion" });
 void land()?.then((l) => {
   if (l.to === "account") void router.go({ compte: "" }, { replace: true });
   else if (l.to !== "nothing" && router.route?.name !== "connexion")
-    void router.go({ compte: "connexion" }, { replace: true });
+    void router.go({ compte: "connexion" }, { replace: true, keep: true });
 });
 // The sheet shows the chosen estimate and the camera's reaches read from its bands.
 // The legend and the framing speak of the chosen estimate: the screens told, the focused

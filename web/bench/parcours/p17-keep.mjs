@@ -33,6 +33,11 @@ async function add(me, what) {
   await me.see(go("ajouter.lines"));
   await me.press(`${go("ajouter.line")}[data-line='shape'] ${go("ajouter.edit")}`);
   await me.press(`${go("modifier.choice")}[data-field='shape'][data-answer='bullet']`);
+  me.j.ok(
+    await me.reads(go("ajouter.foot-points"), /\+\s*\d/, 30_000),
+    `${what}: the points it is worth are said without network`,
+    await me.text(go("ajouter.foot-count")),
+  );
   const name = await me.text(go("ajouter.name"));
   await me.press(go("ajouter.send"));
   me.j.need(

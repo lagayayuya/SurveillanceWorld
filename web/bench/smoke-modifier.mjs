@@ -144,20 +144,15 @@ function bandsAround([lon, lat]) {
 const FIELD_READER = `/** The draft's field is drawn on two sheets by turns (field.ts): the name of the one seen. */
 window.__sheet = () => ["", "~b"].find((s) => window.__map.getLayer("go-carte-field-3" + s) &&
   window.__map.getPaintProperty("go-carte-field-3" + s, "fill-opacity") !== 0) ?? "";
-/** Where the draft's field starts, on the screen: the middle of its closest level as computed, and
- * the shift it is drawn with. */
+/** Where the draft's field starts, on the screen: the point it was worked out from (field.ts gives
+ * it with the data; walls make its shape lopsided), and the shift it is drawn with. */
 window.__fieldAt = () => {
   const m = window.__map;
   const side = window.__sheet();
   const f = m.getSource("go-carte-field" + side) &&
     m.querySourceFeatures("go-carte-field" + side).filter((x) => x.properties.lv === 3);
   if (!f || !f.length) return null;
-  const all = f.flatMap((x) => x.geometry.coordinates.flat(3));
-  const mid = (k) => {
-    const v = all.filter((_, i) => i % 2 === k);
-    return (Math.min(...v) + Math.max(...v)) / 2;
-  };
-  const p = m.project([mid(0), mid(1)]);
+  const p = m.project(f[0].properties.at.split(",").map(Number));
   const [dx, dy] = m.getPaintProperty("go-carte-field-3" + side, "fill-translate") ?? [0, 0];
   const c = m.getContainer().getBoundingClientRect();
   return { x: c.left + p.x + dx, y: c.top + p.y + dy };
@@ -612,7 +607,8 @@ try {
     await context.close();
   }
   {
-    // Who films: its classes, the name's field and its list; a move forbidden: no pencil.
+    // Who films: its classes, the name's field and its list; what an API from before
+    // withholds from a new account is offered all the same.
     const rights = {
       rename: { allowed: false, missing: 0, needs_change: true },
       move: { allowed: false, missing: 120, own: false },
@@ -622,8 +618,8 @@ try {
       camera: answer({ rights }),
     });
     check(
-      "a move the rights forbid shows no pencil",
-      (await page.getAttribute(pencil("position"), "href")) === null &&
+      "no tier: every account has the position's pencil",
+      (await page.getAttribute(pencil("position"), "href")) === "#" &&
         (await page.getAttribute(pencil("shape"), "href")) === "#",
     );
     await tap(page, pencil("owner"));
@@ -956,7 +952,9 @@ try {
       await settle(page, 400);
       // A finger's tap on the map brings its point under the target: the shell chooses nothing.
       const before = await page.evaluate(() => window.__map.getCenter().toArray());
-      await page.touchscreen.tap(130, 260);
+      // Beside the camera, wherever the map has it: on it there is no direction.
+      const b = await page.locator(hook("modifier.map-camera")).boundingBox();
+      await page.touchscreen.tap(b.x + b.width / 2 - 70, b.y + b.height / 2 - 60);
       await settle(page, 600);
       const after = await page.evaluate(() => window.__map.getCenter().toArray());
       check(
@@ -1871,26 +1869,7 @@ try {
   }
   {
     // A refused send outlives the page; « toujours là ? » and a line sent, each taken back alone.
-    const api = {
-      fails: [422, "too_far"],
-      camera: (posts) => {
-        const undone = posts.filter((p) => p.path.endsWith("/undo")).map((p) => p.body.uuid);
-        const uuids = posts
-          .filter((p) => p.path === "/api/contributions" && !undone.includes(p.body.uuid))
-          .map((p) => p.body.uuid);
-        return uuids.length
-          ? answer({
-              pending_points: {
-                points: 40,
-                counts_on: null,
-                waits: ["confirm"],
-                uuids,
-                undo: true,
-              },
-            })
-          : null;
-      },
-    };
+    const api = { fails: [422, "too_far"] };
     const { context, page, errors, posts } = await visit(`${APP}?cam=${CAM}${AT}`, { api });
     const sendHeight = async () => {
       await tap(page, pencil("height"));
@@ -2227,17 +2206,7 @@ try {
       camera: (posts) => {
         const m = moveOf(posts);
         if (!m) return null;
-        const a = answer({
-          moved: true,
-          pending_points: {
-            points: 9,
-            lines: ["position"],
-            counts_on: null,
-            waits: ["confirm"],
-            uuids: [m.uuid],
-            undo: true,
-          },
-        });
+        const a = answer({ moved: true });
         a.lines.position = { value: [m.lon, m.lat], status: "surveyed", changed: true };
         a.points.position = 0;
         return a;
@@ -2316,9 +2285,7 @@ try {
         !(await page.locator(hook("fiche.still-yes")).isVisible()),
       `${!!moveOf(posts)} ${await page.textContent(line("position"))}`,
     );
-    // Opened as the living layer has it, then taken back.
-    await page.reload();
-    await page.waitForSelector(hook("fiche.pending-undo"), { timeout: 20000 });
+    // Drawn as the living layer has it, then taken back.
     await page.waitForFunction(() => window.__map?.loaded(), null, { timeout: 30000 });
     await settle(page, 1500);
     const moved = await streets();

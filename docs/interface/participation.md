@@ -12,7 +12,14 @@ contribution is stored in IndexedDB under its uuid, sent with `POST /api/contrib
 in the body, idempotent on it), sent again when the network comes back, at start, when the page
 shows again and every 15 s while something waits. A definitive refusal (a 4xx other than 401
 and 429) drops the item; a 401 never does: the queue keeps everything and sends nothing more
-until a login. The day's limit (a 429 `daily_limit`) is said as such (« n en attente : limite du
+until a login. **Without an account** nothing is asked of the API: the queue sends only once
+it knows who is signed in (`queue.ts run`), and what a visitor sends is nobody's and waits
+(`unclaimed`), with what the publishing window shows of it (`about`: name, shape, place, points).
+Whoever signs in next publishes it: an account that exists has nothing to do, a new one sees each
+camera and says « publier ma caméra » beside its pseudonym, or « plus tard » (`leaveAside`: the
+sends stay, each published from its own sheet; accounts.md). What an account has queued stays its
+own on a shared device. The counter says « n contribution(s) à publier », by camera, and opens the
+window. The day's limit (a 429 `daily_limit`) is said as such (« n en attente : limite du
 jour ») and tried again every ten minutes. A refusal is said by the camera's sheet when it is
 open, else by the map's counter (« envoi refusé : voir »), which opens it and stays until
 something has said it. A refusal is kept on the device (`refusals.ts`), the app closed and opened
@@ -69,7 +76,11 @@ the answers about the camera it creates naming it by its id.
   and the direction are answered on the map (`carte.ts`, hooks `modifier.map-*`): the sheet stays
   (a phone's at half), « valider » / « annuler »; the map lies flat. The
   direction's target follows the pointer (a phone: it stands at the map's free centre and the map
-  slides under it, the arrows move it), its field drawn live (`field.ts`). The position has no
+  slides under it, the arrows move it), its field drawn live (`field.ts`), its bearing's tag on the
+  side away from the camera, never over it (`room.ts tagSpot`). The view stays as it is: « déplacer »
+  only brings the camera to the middle, aiming zooms by no more than the target needs to stand
+  `min_target_px` from the camera, and under `add.min_zoom` a camera is put all the same, « zoomez
+  pour la poser au mètre près » in the hint's place. The position has no
   pin: the camera itself is taken up (`lifted.ts`, hooks `modifier.pin`, `modifier.lift`). Its
   sticker floats over a point on the ground, by its shadow and in its four corners; where it
   stands today its grey shape stays in a dashed circle, joined by a dashed line that carries the
@@ -81,9 +92,13 @@ the answers about the camera it creates naming it by its id.
   zooms around it), a tap brings the point tapped there; the arrows step it (8 px, 40 with Shift),
   « Entrée » validates. The point on the ground is the point drawn, the one the field starts from
   and the one sent. Its field goes with it, whole: the very one its sheet showed (three levels,
-  streets), its direction known or not, carried from the point on the ground, then the one computed
-  for the place as it goes and once it rests, its streets worked out on the page
-  (`go/filmedstreets.ts`); paled only where no answer comes (offline, too far). One drawing from the
+  streets), its direction known or not, carried from the point on the ground, then the one worked
+  out on the device as it goes (`viewshed.ts`: the reaches of `optics.json`, written from
+  `rules/optics.yaml` by `lacarte-jeu fields-json`, and the buildings of the basemap's tiles,
+  `buildings.ts`), which the server's replaces once it rests, for a signed-in account; a visitor and
+  a phone without network keep the device's. Its streets are worked out on the page
+  (`go/filmedstreets.ts`); it is paled only where neither can be had. The device's leaves out neither
+  roofs on posts nor car ports, which the tiles do not tell from houses. One drawing from the
   line to the draft at rest (`takeField`): it never goes out, and each new answer is loaded out of
   sight, then seen all at once (`field.ts`, two sheets by turns), so that no frame has it away from
   the camera's point; once sent, its streets stay until the map has its own. The old sticker and the
@@ -144,12 +159,12 @@ the answers about the camera it creates naming it by its id.
   its answers in one transaction and opens the new camera's sheet once the API answers
   (`aftersend.ts`); the camera stays drawn as she has put it until the map has it (`keepDrawn`), and
   the sheet reads the API once, when all of it has left (`fiche.ts unread`; the queue's `taken` says
-  what left before the sheet was there to hear it: a page loaded again as the network comes back). Signed out, or a build without the questions: the screen closes at once; no queue
+  what left before the sheet was there to hear it: a page loaded again as the network comes back). A build without the questions: the screen closes at once; no queue
   (contributions closed): « Les contributions sont fermées pour l'instant. »; the add refused: why, over
   the foot, nothing lost (`refus.ts`: the rule its name does not follow, a place out of the region or
   in no commune).
-  Once put on its place the add is kept for the tab's life (`modifier/kept.ts keepAdd`, one, hers
-  only): the page loaded again, Back, a camera of « déjà sur la carte ? » looked at, « + ajouter »
+  Once put on its place the add is kept on the device (`modifier/kept.ts keepAdd`, one, hers only;
+  a visitor's follows whoever signs in), the tab closed included: the page loaded again, Back, a camera of « déjà sur la carte ? » looked at, « + ajouter »
   takes it up again, the question asked again if it was not answered (the cameras it asked about
   are kept with the draft: a page loaded again with the map elsewhere still asks); elsewhere on the map (its
   place out of view) « + ajouter » adds another, while ✕ and Back over the filters find hers again
@@ -168,7 +183,9 @@ the answers about the camera it creates naming it by its id.
   information; a line not answered yet shows what it would bring. So the pieces leave in one order,
   the place, the shape, the owner, then the direction, the height and the tilt (`draft.ts items`,
   kept by the queue's `n`). An add's commune comes from the API (`POST /api/modify/preview`
-  `game`); without its answer, or with another build's tables, no figure: « points calculés à
+  `game`); for a visitor or without network, from the map's own communes and the build's files, those a
+  kept commune has included (`go/ajouter/commune.ts`: at the street the map draws no commune, they are
+  loaded for the time of reading). Without either, or with another build's tables, no figure: « points calculés à
   l’envoi », « rareté calculée à l’envoi ». Held to the server's by `tests/fixtures/game-cases.json`
   (`sends`) and `tests/test_game_api.py`; `web/tests/go-worth.test.ts`.
 - **After a send** (`go/fiche/aftersend.ts`, `sentlines.ts`, `sentbox.ts`; board G-Ajoutee; hooks

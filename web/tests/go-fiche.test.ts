@@ -13,7 +13,6 @@ import {
   freshEdit,
   type HistoryEntry,
   historyLine,
-  justAnswered,
   lineText,
   modifiedOn,
   multiplier,
@@ -289,7 +288,6 @@ test("what nobody read agrees with its line, and the gauge with its count", () =
   assert.equal(t("go.fiche.gauge", { n: 1 }), "1 information relevée sur 6");
   assert.equal(t("go.fiche.gauge", { n: 4 }), "4 informations relevées sur 6");
   assert.equal(t("go.fiche.gauge_pending", { n: 1, m: 2 }), "1 information relevée sur 6, 2 en cours");
-  assert.equal(t("go.fiche.move_missing", { n: 1 }), "déplacer\u00a0: encore 1 point");
 });
 
 test("renamed by someone else (G-Noms c)", () => {
@@ -349,22 +347,6 @@ test("an answer still on the device, in the words of its line", () => {
   // « je ne sais pas » and « toujours là ? » say nothing of a line.
   assert.equal(body({ kind: "height", answer: "unknown" }), null);
   assert.equal(body({ kind: "verify", answer: "present" }), null);
-});
-
-test("« toujours là ? » is not asked to the one who has just added or answered", () => {
-  const box = (lines: Info[], counts_on: string | null) => ({
-    points: 20, counts_on, lines, waits: [], uuids: ["u"], undo: true,
-  });
-  const a = (added: boolean, pending_points: unknown) =>
-    ({ added, pending_points }) as unknown as CameraAnswer;
-  assert.equal(justAnswered(a(false, null), "2026-12-23"), false, "nothing of hers");
-  assert.equal(justAnswered(a(false, box([], "2026-12-30")), "2026-12-23"), false, "« oui » alone");
-  // Her points count seven days after her answer (rules/game.yaml pending.days).
-  assert.equal(justAnswered(a(false, box(["height"], "2026-12-30")), "2026-12-23"), true, "today");
-  assert.equal(justAnswered(a(false, box(["height"], "2026-12-29")), "2026-12-23"), false, "the day after, asked again");
-  assert.equal(justAnswered(a(false, box(["height"], null)), "2026-12-23"), true, "contested, not dated");
-  assert.equal(justAnswered(a(true, box(["position", "shape"], "2026-12-27")), "2026-12-23"), true, "hers, until it is confirmed");
-  assert.equal(justAnswered(a(true, box(["shape"], "2026-12-27")), "2026-12-23"), false, "another's add");
 });
 
 test("« position » is a pin on its ground (board G-Icones, option A), not a sight on streets", async () => {

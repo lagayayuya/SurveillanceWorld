@@ -12,7 +12,9 @@ pseudonym's suggestion while a sign-up waits. OSM's access tokens do not expire 
 
 What waits in memory only (one uvicorn worker; lost at a restart, the person starts
 again): the flows under way (state, nonce, code_verifier, where to go back), and the
-sign-ups whose pseudonym is not chosen yet. Each 10 minutes, single use, 1 000 at most.
+sign-ups whose pseudonym is not chosen yet. Each an hour, single use: an account made on OSM on
+the way waits for a mail to be confirmed. 6 000 at most of each (under 5 kB each, 30 MB): anyone
+may start a flow, and as many a minute as when they waited 10 minutes push out the oldest.
 
 Nothing here logs more than an exception's class. Imported by the API only (its
 dependency group: PyJWT with its crypto extra, the standard library's urllib).
@@ -47,8 +49,8 @@ log = logging.getLogger("lacarte.api")
 LIVE_URL = "https://www.openstreetmap.org"
 DEV_URL = "https://master.apis.dev.openstreetmap.org"  # OSM's test server
 SCOPE = "openid"
-TTL_S = 600  # a flow or a sign-up waits 10 minutes
-MAX_WAITING = 1_000  # of each; the oldest dropped first
+TTL_S = 3_600  # a flow or a sign-up waits an hour, its cookie with it
+MAX_WAITING = 6_000  # of each; the oldest dropped first
 TIMEOUT_S = 10  # each request to OSM
 MAX_BODY = 1 << 20  # bytes read from an OSM answer
 JWKS_LIFESPAN_S = 3600  # the keys are cached an hour

@@ -4,7 +4,8 @@
 // stands. A press opens its sheet. While the sheet is open the draft's own drawing does it, its
 // field with it (standing.ts, carte.ts: `drawsIt`). A camera added that has not left either: no
 // map holds it, this drawing is all there is of it, its sheet open or not. Without network
-// (offline/), a dashed frame around it and « envoi au retour du réseau » (board G-Sansreseau-tel).
+// (offline/), a dashed frame around it and « envoi au retour du réseau » (board G-Sansreseau-tel);
+// a visitor's, which waits for somebody to publish it, has the frame too.
 import type { Map as MlMap } from "maplibre-gl";
 import { t } from "../../i18n.ts";
 import { DETAIL_MIN } from "../../layers.ts";
@@ -49,6 +50,7 @@ class Waiting {
     from: [number, number] | null,
     readonly at: [number, number],
     kind: string,
+    private unclaimed: boolean,
     open: () => void,
   ) {
     this.trail = from ? new Trail(map, this.over, from, kind, false) : null;
@@ -75,10 +77,10 @@ class Waiting {
   place(): void {
     this.over.hidden = this.map.getZoom() < DETAIL_MIN;
     if (this.over.hidden) return;
-    this.mark.classList.toggle("nw9", offline());
+    this.mark.classList.toggle("nw9", this.unclaimed || offline());
     placeOnMap(this.map, this.spot, this.at);
     this.trail?.draw(this.at);
-    this.unsent.draw(this.at);
+    this.unsent.draw(this.at, this.unclaimed);
   }
 
   remove(): void {
@@ -112,14 +114,19 @@ export function keepWaiting(
   };
   const draw = () => {
     const now = new Set<string>();
-    for (const { uuid, body, tries } of queue.items) {
+    for (const item of queue.items) {
+      const { uuid, body, tries } = item;
+      const unclaimed = queue.unclaimed(item);
       const { lon, lat } = body;
       const adds = body.kind === "add";
       const camera = adds ? addedId(uuid) : body.camera;
       if (!(adds || body.kind === "move") || !camera || lon === undefined || lat === undefined)
         continue;
       // An add on its way is on the map in a moment.
-      if (held.has(camera) || (adds && !(tries || queue.needsLogin || queue.limited || offline())))
+      if (
+        held.has(camera) ||
+        (adds && !(tries || unclaimed || queue.needsLogin || queue.limited || offline()))
+      )
         continue;
       now.add(camera);
       const id = numericId(camera);
@@ -127,10 +134,10 @@ export function keepWaiting(
       const from = adds || id === null ? null : cameraPlace(map, id);
       if (!adds && !from) continue;
       const kind = kindNow(id, queue.waiting(camera));
-      const said = `${from} ${lon} ${lat} ${kind}`;
+      const said = `${from} ${lon} ${lat} ${kind} ${unclaimed}`;
       if (drawn.get(camera)?.said === said) continue;
       drawn.get(camera)?.mark.remove();
-      const mark = new Waiting(map, from, [lon, lat], kind, () => open(camera));
+      const mark = new Waiting(map, from, [lon, lat], kind, unclaimed, () => open(camera));
       drawn.set(camera, { said, mark });
     }
     for (const [camera, { mark }] of drawn) {

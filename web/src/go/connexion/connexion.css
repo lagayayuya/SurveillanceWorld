@@ -107,6 +107,45 @@
   gap: 10px;
   margin: 18px 0 0;
 }
+/* The camera to publish (G-Publier, G-Bienvenue). */
+:where(.go) .go-connexion .cam31 {
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  margin: 16px 0 0;
+  padding: 8px 12px 8px 8px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+}
+:where(.go) .go-connexion .cam31 > span {
+  display: grid;
+  place-items: center;
+  height: 48px;
+  overflow: hidden;
+}
+:where(.go) .go-connexion .cam31 b {
+  display: block;
+  font: 400 20px / 1.1 var(--font-display);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+:where(.go) .go-connexion .cam31 small {
+  font-size: 12px;
+  color: var(--text-2);
+}
+:where(.go) .go-connexion .cam31 em {
+  font: 400 26px / 1 var(--font-display);
+  color: var(--cam);
+}
+:where(.go) .go-connexion .ps {
+  margin: 10px 0 0;
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--text-2);
+}
 :where(.go) .go-connexion .ft {
   display: flex;
   justify-content: space-between;

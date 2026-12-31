@@ -17,8 +17,9 @@ import { blind } from "../../lite.ts";
 import { isNetworkError, type Preview } from "../../participate/api.ts";
 import { metresBetween, onSite } from "../../participate/onsite.ts";
 import { overMap, placeOnMap } from "../../participate/overlay.ts";
-import type { Listed, Operators } from "../../participate/questions.ts";
-import { addedId, type Queue, today } from "../../participate/queue.ts";
+import type { Operators } from "../../participate/questions.ts";
+import { type About, addedId, type Queue, type Sending, today } from "../../participate/queue.ts";
+import { askToPublish } from "../connexion/publier.ts";
 import { placeSteps } from "../crumbs.ts";
 import { type GoTables, place, tables } from "../data.ts";
 import { type Mounted as Dc, elsewhere, mount as mountDc, View } from "../dc.ts";
@@ -45,10 +46,11 @@ import { compassWord, type MapLine, MapMode } from "../modifier/carte.ts";
 import { Draft, type Moved, type Part } from "../modifier/draft.ts";
 import { SAME_M } from "../modifier/field.ts";
 import { intoMiddle, keepSeen } from "../modifier/inview.ts";
-import { type KeptAdd, keepAdd, keptAdd, leaveAdd, leftAdd } from "../modifier/kept.ts";
+import { type KeptAdd, keepAdd, keptAdd, keptReady, leaveAdd, leftAdd } from "../modifier/kept.ts";
 import { lessMotion } from "../modifier/lifted.ts";
 import lineTemplate from "../modifier/ligne.html?raw";
 import { drawStickers, focusLine, keepInView, type LineHost, LineView } from "../modifier/ligne.ts";
+import { ownersAround } from "../modifier/owners.ts";
 import { Standing } from "../modifier/standing.ts";
 import { type Worth, worthOf } from "../modifier/worth.ts";
 import { followHere } from "../nomap.ts";
@@ -62,6 +64,7 @@ import "../modifier/ligne.css";
 import "./ajouter.css";
 import template from "./ajouter.html?raw";
 import { inStrip } from "./clear.ts";
+import { communeOnce, placeHere } from "./commune.ts";
 import { type Dialog, kindOf, openNames } from "./noms.ts";
 import footTemplate from "./pied.html?raw";
 import { waitingWithAdd, whyAddRefused } from "./refus.ts";
@@ -69,8 +72,8 @@ import { waitingWithAdd, whyAddRefused } from "./refus.ts";
 /** « déjà sur la carte ? » shows the cameras this close, metres (rules/participation.yaml
  * add.near_m; wider than what counts as a double, the build's 5 m). */
 export const NEAR_M = 15;
-/** Close enough to put a camera (rules/participation.yaml add.min_zoom). */
-const PUT_FROM = 17;
+/** Close enough to put a camera to the metre (rules/participation.yaml add.min_zoom). */
+const FINE_FROM = 17;
 const SVG = "http://www.w3.org/2000/svg";
 /** The add's answer awaited before the camera's sheet opens (ms): the sheet asks the API. */
 const ADDED_WAIT_MS = 3000;
@@ -78,9 +81,6 @@ const ADDED_WAIT_MS = 3000;
  * question takes with its row (the shapes, the owner), px. */
 const STRIP = 90;
 const LINE = 272;
-/** The listed names last received in this session: offline, the search still has them. */
-let lastAll: Listed[] = [];
-
 export type Step = "place" | "near" | "infos";
 
 /** A camera near the place: what « déjà sur la carte ? » lists. */
@@ -244,7 +244,7 @@ class AddView extends View<Props, object> {
       ...infos,
       t: {
         title: t("go.ajouter.place.title"),
-        hint: t("go.ajouter.place.hint"),
+        hint: t(a.rough ? "go.modifier.map.zoom" : "go.ajouter.place.hint"),
         nearLabel: t("go.ajouter.near.label"),
         nearTitle: t("go.ajouter.near.title"),
         cancel: t("go.ajouter.near.cancel"),
@@ -334,6 +334,8 @@ export class Add {
     private root: HTMLElement,
     private street: (at: [number, number]) => string | null,
     private queue: () => Queue | null,
+    /** The commune's code the map draws under a point (null: it does not say). */
+    private communeAt: (at: [number, number]) => string | null = () => null,
   ) {
     const q = ctx.meta.participation.questions;
     if (!q) throw new Error("ajouter: no questions");
@@ -422,6 +424,8 @@ export class Add {
     this.view = mountDc(this.root, AddView, { add: this as Add }, template, {
       afterRender: (r) => this.rendered(r),
     });
+    // Said while it was being drawn (openPlace): in it now.
+    if (this.rough) this.view.update();
     this.unpress = [this.root, this.footBox].map((el) => keepPresses(el));
     this.ctx.host.label(t("go.ajouter.panel_label"));
     this.crumbs();
@@ -554,6 +558,8 @@ export class Add {
 
   // --- the place ------------------------------------------------------------------------
 
+  /** The map is too far out to put it to the metre: said in the hint's place, it is put all the same. */
+  rough = false;
   /** The place in words, where the browser cannot draw the map (../nomap.ts). */
   here: string | null = null;
 
@@ -578,10 +584,14 @@ export class Add {
   private mapHost(done: () => void) {
     const ctx = this.ctx;
     return {
+      fineFrom: ctx.meta.participation.add?.min_zoom ?? FINE_FROM,
       ...(this.step === "place"
         ? {
-            putFrom: ctx.meta.participation.add?.min_zoom ?? PUT_FROM,
-            stays: ctx.arrival === "closed",
+            fresh: true,
+            rough: (on: boolean) => {
+              this.rough = on;
+              if (this.alive) this.view?.update();
+            },
           }
         : {}),
       map: ctx.map,
@@ -697,20 +707,19 @@ export class Add {
   private watchWindow(at: [number, number]): void {
     const panel = this.root.closest<HTMLElement>("[data-go='shell.panel']");
     if (!panel) return;
-    const zoom = this.ctx.map.getZoom();
     this.sizes?.disconnect();
     // At the next frame: Safari's « ResizeObserver loop », and the first call once it is drawn.
-    this.sizes = new ResizeObserver(() => requestAnimationFrame(() => this.clearWindow(at, zoom)));
+    this.sizes = new ResizeObserver(() => requestAnimationFrame(() => this.clearWindow(at)));
     this.sizes.observe(panel);
   }
 
   /** On a phone, the point and the cameras listed out from under the window and in the strip of
-   * map it leaves (clear.ts). `zoom`: the map's before this moved it. */
-  private clearWindow(at: [number, number], zoom: number): void {
+   * map it leaves (clear.ts), without a zoom. */
+  private clearWindow(at: [number, number]): void {
     if (!this.alive || this.step !== "near") return;
     const map = this.ctx.map;
     if (map.isMoving()) {
-      map.once("moveend", () => this.clearWindow(at, zoom));
+      map.once("moveend", () => this.clearWindow(at));
       return;
     }
     const box = map.getContainer().getBoundingClientRect();
@@ -726,15 +735,12 @@ export class Add {
         right: box.width - 8,
         bottom: panel.getBoundingClientRect().top - box.top - 8,
       },
-      // A level out at most, never to where the cameras are no longer drawn.
-      Math.min(1, zoom - DETAIL_MIN) - (zoom - map.getZoom()),
     );
-    if (to.scale === 1 && to.x === p.x && to.y === p.y) return;
+    if (to.x === p.x && to.y === p.y) return;
     // Where the map's centre is on the screen, its own padding counted.
     const centre = map.project(map.getCenter());
     map.easeTo({
       center: at,
-      zoom: map.getZoom() + Math.log2(to.scale),
       offset: [to.x - centre.x, to.y - centre.y],
       duration: lessMotion() ? 0 : 250,
     });
@@ -879,26 +885,37 @@ export class Add {
     if (this.open !== "position") this.edit("position");
   }
 
-  /** The place's commune and the kind a new camera has, from the API that will pay the send. */
+  /** Nobody is signed in, as far as is known: the API answers nothing of an add. */
+  private get alone(): boolean {
+    return this.ctx.session().state !== "signed";
+  }
+
+  /** The place's commune and the kind a new camera has, from the API that will pay the send; from
+   * the map and the build's files where it does not answer (commune.ts). */
   private async locate(): Promise<void> {
     const ask = ++this.asked;
     const m = this.draft.changes.move;
     this.known = "asking";
     this.offLand = false;
-    const [tabs, r] = await Promise.all([
-      tables(),
-      this.ctx
-        .call<Preview>("POST", "/api/modify/preview", {
-          add: true,
-          lon: m?.lon ?? this.at()[0],
-          lat: m?.lat ?? this.at()[1],
-        })
-        .catch((e) => {
-          if (ask === this.asked)
-            this.offLand = (e as { code?: string })?.code === "outside_communes";
-          return null;
-        }),
-    ]);
+    const here = async () => ({
+      build_id: this.ctx.meta.build_id,
+      game: await placeHere(await communeOnce(this.ctx.map, () => this.communeAt(this.at()))),
+    });
+    const said = this.alone
+      ? here()
+      : this.ctx
+          .call<Preview>("POST", "/api/modify/preview", {
+            add: true,
+            lon: m?.lon ?? this.at()[0],
+            lat: m?.lat ?? this.at()[1],
+          })
+          .catch((e) => {
+            if (isNetworkError(e)) return here();
+            if (ask === this.asked)
+              this.offLand = (e as { code?: string })?.code === "outside_communes";
+            return null;
+          });
+    const [tabs, r] = await Promise.all([tables(), said]);
     if (!this.alive || ask !== this.asked) return;
     // Another build's tables say nothing of this one's rarities.
     const ok = r?.game === null || (r?.game && tabs?.build_id === r.build_id);
@@ -1132,10 +1149,7 @@ export class Add {
       propose: (name) => {
         if (this.draft.propose(name)) this.refresh();
       },
-      operators: () => ({
-        list: this.operators ?? (lastAll.length ? { near: [], all: lastAll } : null),
-        failed: this.failed,
-      }),
+      operators: () => ({ list: this.operators, failed: this.failed }),
     };
     this.line = mountDc(slot, LineView, { info, host }, lineTemplate, {
       afterRender: drawStickers,
@@ -1200,24 +1214,26 @@ export class Add {
   }
 
   /** Every listed name and the ones around (POST /api/operators, the add's place: the camera
-   * does not exist yet). */
+   * does not exist yet), or what the device knows of them (modifier/owners.ts). */
   private async loadOperators(): Promise<void> {
     this.operatorsAsked = true;
     this.failed = null;
     const m = this.draft.changes.move;
-    try {
-      const r = await this.ctx.call<Operators>("POST", "/api/operators", {
-        lon: m?.lon ?? this.at()[0],
-        lat: m?.lat ?? this.at()[1],
-        placement: "free",
-      });
-      if (!Array.isArray(r?.all) || !Array.isArray(r?.near)) throw new Error("operators");
-      this.operators = r;
-      lastAll = r.all;
-    } catch (e) {
-      this.operators = null;
-      this.failed = isNetworkError(e) ? "offline" : "error";
-    }
+    const here = () => ownersAround(this.ctx.map, this.ctx.meta.operators, this.at());
+    if (this.alone) this.operators = here();
+    else
+      try {
+        const r = await this.ctx.call<Operators>("POST", "/api/operators", {
+          lon: m?.lon ?? this.at()[0],
+          lat: m?.lat ?? this.at()[1],
+          placement: "free",
+        });
+        if (!Array.isArray(r?.all) || !Array.isArray(r?.near)) throw new Error("operators");
+        this.operators = r;
+      } catch (e) {
+        this.operators = isNetworkError(e) ? here() : null;
+        this.failed = this.operators ? null : "error";
+      }
     if (!this.alive) return;
     this.line?.update();
     this.line?.view.look();
@@ -1275,12 +1291,23 @@ export class Add {
       day: today(),
       on_site: await onSite(d.origin(), ctx.meta.participation),
     });
-    const add = items[0] as (typeof items)[number] & { place?: string };
+    const add: Sending = items[0];
     const town = this.there()?.commune?.name;
     const place = [this.street(this.at()), town && shortPlace(town)].filter(Boolean).join(", ");
     if (place) add.place = place;
     // The one drawn is the API's own, from the camera and its shape: nothing to say.
     if (this.chosen !== null) add.body.name = this.chosen;
+    // Nobody's: it waits here, and the window that publishes it shows it.
+    const alone = this.alone;
+    if (alone) {
+      const about: About = {
+        name: this.nameNow(),
+        kind: kindOf(d.kindNow()),
+        place,
+        points: this.worth()?.total ?? null,
+      };
+      for (const i of items as Sending[]) i.about = about;
+    }
     // Answered, refused, or long in coming (the sheet then says what waits).
     const added = new Promise<void>((done) => {
       const end = () => {
@@ -1306,7 +1333,7 @@ export class Add {
       true,
     );
     // The API has the camera by the time its sheet asks for it (else the sheet waits and asks).
-    await added;
+    if (!alone) await added;
     hush();
     // The API refused it (the queue drops what a 4xx says no to): the draft is there for another
     // try, its name's own rule said.
@@ -1328,7 +1355,8 @@ export class Add {
     if (this.alive) {
       opensItself(d.cam.id);
       await ctx.go({ cam: d.cam.id }, { replace: true });
-      keyboardInSheet();
+      if (alone) askToPublish(ctx, d.cam.id);
+      else keyboardInSheet();
     }
   }
 
@@ -1383,12 +1411,15 @@ export class Add {
   }
 }
 
-export function mount(host: HTMLElement, _params: Params, ctx: Ctx): Mounted {
-  // Signed out, or a build without the questions (before them): nothing to add.
-  if (ctx.session().state !== "signed" || !ctx.meta.participation?.questions) {
+export async function mount(host: HTMLElement, _params: Params, ctx: Ctx): Promise<Mounted> {
+  // A build without the questions (before them): nothing to add.
+  if (!ctx.meta.participation?.questions) {
     queueMicrotask(() => void ctx.close());
     return { unmount() {} };
   }
+  // One left under way on this device is taken up again.
+  await keptReady();
+  if (!ctx.current()) return { unmount() {} };
   const camera = (ctx as LegacyCtx).legacy?.camera;
   const street = (at: [number, number]) => camera?.street(at) ?? null;
   const add = new Add(
@@ -1400,6 +1431,7 @@ export function mount(host: HTMLElement, _params: Params, ctx: Ctx): Mounted {
       return name === undefined ? street(at) : name;
     },
     () => camera?.queue() ?? null,
+    (at) => camera?.communeAt(at) ?? null,
   );
   add.start();
   return {

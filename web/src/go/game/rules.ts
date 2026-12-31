@@ -50,7 +50,4 @@ export type GameRules = {
 
 // JSON arrays type as arrays, not tuples: the shape is the Python side's (rules.py
 // check_game, check_names), tested against this file.
-/** `pending` is no rule any more (2026-12-31): the camera's sheet alone still reads it. */
-export const RULES = { ...data, pending: { days: 7 } } as unknown as GameRules & {
-  pending: { days: number };
-};
+export const RULES = data as unknown as GameRules;
