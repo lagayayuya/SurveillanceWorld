@@ -1236,7 +1236,10 @@ try {
     const crumbs = page.locator(hook("shell.crumbs"));
     check(
       "a camera's sheet: its breadcrumb is seen, on a phone too",
-      (await crumbs.isVisible()) && /carte/i.test((await crumbs.textContent()) ?? ""),
+      // On a phone it starts at the département, « carte » left out (docs/interface/shared.md).
+      (await crumbs.isVisible()) &&
+        /caméra$/.test((await crumbs.textContent()) ?? "") &&
+        /carte/i.test((await crumbs.textContent()) ?? "") === (device !== "phone"),
       String(await crumbs.textContent()),
     );
     await context.close();
@@ -1294,7 +1297,8 @@ try {
         };
       });
     };
-    const short = await crumbs("Courbevoie-sur-Seine");
+    // What a phone holds whole beside « partager » and ✕.
+    const short = await crumbs("Courbevoie-sur-Mer");
     check(
       "a long département: it is cut, not the place one is in; as much blank on each side of each « › »",
       short.height <= 45 &&

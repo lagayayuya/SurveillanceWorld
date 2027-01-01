@@ -28,6 +28,7 @@ import { createReadStream, existsSync, readdirSync, readFileSync, statSync } fro
 import { createServer } from "node:http";
 import { extname, join, resolve } from "node:path";
 import { chromium, webkit } from "playwright";
+import { screenOf } from "../src/go/paths.ts";
 import { DIST, requireIndex, requireTiles, WEB } from "./dist.mjs";
 import { launchOptions } from "./ui.mjs";
 
@@ -85,7 +86,8 @@ const TYPES = {
 };
 function file(path) {
   const clean = decodeURIComponent(path.split("?")[0]);
-  const page = clean === "/" || /^\/registre(\/|$)/.test(clean) ? "/index.html" : clean;
+  const page =
+    clean === "/" || /^\/registre(\/|$)/.test(clean) || screenOf(clean) ? "/index.html" : clean;
   for (const root of [DIST, PUBLIC]) {
     const f = join(root, page);
     if (f.startsWith(root) && existsSync(f) && statSync(f).isFile()) return f;
