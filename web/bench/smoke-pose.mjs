@@ -1298,7 +1298,7 @@ try {
       });
     };
     // What a phone holds whole beside « partager » and ✕.
-    const short = await crumbs("Courbevoie-sur-Mer");
+    const short = await crumbs("Courbevoie-Plage");
     check(
       "a long département: it is cut, not the place one is in; as much blank on each side of each « › »",
       short.height <= 45 &&
