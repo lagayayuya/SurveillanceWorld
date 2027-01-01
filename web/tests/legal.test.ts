@@ -147,12 +147,19 @@ test("the settings and buttons the pages name are the interface's; where a pseud
 test("« Vos données » says what a public profile shows of the cameras", () => {
   const said = FR["legal.privacy.who.2"].replaceAll("\u00a0", " ");
   for (const words of [
-    "votre pseudonyme paraît dans le classement",
+    "votre pseudonyme paraît dans le classement si vous l’avez choisi",
     "vos caméras sur un plan, même si vos ajouts ne sont pas signés",
     "les quartiers où vous passez",
     "le repasser en privé",
   ])
     assert.ok(said.includes(words), words);
+});
+
+test("« Vos données » on a camera: the account is for publishing; what is not sent yet waits on the device", () => {
+  const plain = (k: string) => FR[k].replaceAll("\u00a0", " ");
+  assert.ok(plain("legal.privacy.brief.2").startsWith("Pour publier une caméra, il faut un compte OpenStreetMap."));
+  for (const words of ["ajoutée ou corrigée sans réseau", "avant de vous connecter", "pas encore envoyée"])
+    assert.ok(plain("legal.privacy.device.2").includes(words), words);
 });
 
 test("the site's counters said in every state: what, how long, under ten, nobody followed", () => {
