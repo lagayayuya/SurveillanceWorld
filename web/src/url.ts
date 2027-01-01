@@ -1,3 +1,4 @@
+import { inside, outside, turn } from "./go/paths.ts";
 import { SITE_INDEX } from "./index-flag.ts";
 
 // View state beyond the map position (which MapLibre keeps in the hash): the reach estimate
@@ -5,11 +6,22 @@ import { SITE_INDEX } from "./index-flag.ts";
 // While the register is open over the map (registre/hote.ts), the page's address is the
 // register's (/registre/…, its own query and section): the map then reads and writes its own
 // address aside, and gets it back when the register closes.
+// A place, a camera and a page of text have a path of their own in the bar (go/paths.ts): it is
+// turned into « / » and its parameters where the address is read here, and back where it is written.
+// Everything between speaks of parameters alone.
 
 /** The map's address while the register holds the page's, else null. */
 let aside: URL | null = null;
 /** The map's address as last written on the page: where a step back onto the register finds it. */
-let last = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+let last = "";
+
+/** The page's own address, as the map reads it. */
+function shown(): { search: string; hash: string; pathname: string } {
+  const { pathname, search, hash } = window.location;
+  return { ...inside({ pathname, search }), hash };
+}
+const written = ({ pathname, search, hash } = shown()): string => `${pathname}${search}${hash}`;
+last = written();
 
 // Safari refuses more than 100 writes of the address in 10 s, by an exception. The map's moves
 // write at most one every WRITE_MS, the last always; a refused one is written later. The map and
@@ -23,8 +35,9 @@ let timer: ReturnType<typeof setTimeout> | undefined;
 /** The map's last write. */
 let wrote = Number.NEGATIVE_INFINITY;
 
-function put(url: string, state: unknown, push = false): void {
+function put(address: string, state: unknown, push = false): void {
   clearTimeout(timer);
+  const url = turn(address, outside);
   try {
     if (push) window.history.pushState(state, "", url);
     else window.history.replaceState(state, "", url);
@@ -46,7 +59,10 @@ function settle(): void {
 /** Where the map reads its state: its address aside, or the page's (what it is still to be). */
 function here(): { search: string; hash: string; pathname: string } {
   if (due && due.over !== window.location.href) due = null;
-  return aside ?? (due ? new URL(due.url, window.location.href) : window.location);
+  if (aside) return aside;
+  if (!due) return shown();
+  const { pathname, search, hash } = new URL(due.url, window.location.href);
+  return { ...inside({ pathname, search }), hash };
 }
 
 /** The register opens over the map: the map keeps `address` (a path, its query and hash) as its
@@ -132,7 +148,18 @@ export function writeParams(params: Record<string, string | null>): void {
 /** The state of the page's current step replaced. */
 export function writeState(state: unknown): void {
   settle();
-  put(due?.url ?? window.location.href, state);
+  put(due?.url ?? written(), state);
+}
+
+/** The place's name has just been read (go/data.ts): the bar says it, the step stays the same. */
+export function putRight(): void {
+  if (aside || !/^\/(commune|departement)\//.test(window.location.pathname)) return;
+  const now = written();
+  if (
+    turn(now, outside) !==
+    `${window.location.pathname}${window.location.search}${window.location.hash}`
+  )
+    put(due?.url ?? now, window.history.state);
 }
 
 /** The map's address set as a whole (the router, go/router.ts): a step pushed or the current one
@@ -168,7 +195,7 @@ export function onArrival(go: () => void): void {
     if (at === arrival) return;
     arrival = at;
     mark();
-    last = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+    last = written();
     go();
   });
 }

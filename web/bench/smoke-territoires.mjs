@@ -10,9 +10,11 @@
 // failed.
 //   node bench/smoke-territoires.mjs [--browser webkit|chromium] [--port N]
 // The gate runs it twice: WebKit on a phone, Chromium on a wide screen.
+
 import { spawn } from "node:child_process";
 import { createRequire } from "node:module";
 import { chromium, devices, webkit } from "playwright";
+import { asked } from "./address.mjs";
 import { preview, requireTiles, served, WEB } from "./dist.mjs";
 import { launchOptions, outWithTextDoubled, pageErrors } from "./ui.mjs";
 
@@ -509,10 +511,15 @@ async function insideAndOut() {
         await page.mouse.click(at.x, at.y);
       } else await page.touchscreen.tap(at.x, at.y);
       const there = await page
-        .waitForFunction((q) => location.search.includes(q), opens, { timeout: 5000 })
+        .waitForFunction((q) => (window.__go?.search() ?? location.search).includes(q), opens, {
+          timeout: 5000,
+        })
         .then(() => true)
         .catch(() => false);
-      if (!there) wrong.push(`z${zoom}: opens ${await page.evaluate(() => location.search)}`);
+      if (!there)
+        wrong.push(
+          `z${zoom}: opens ${await page.evaluate(() => window.__go?.search() ?? location.search)}`,
+        );
       await context.close();
     }
     check(
@@ -675,8 +682,11 @@ async function closedInPlace() {
     const [bare, moved] = [await place(), await px(near)];
     check(
       `clair: ${by} on a camera opened from a commune, from a département: the bare map, unmoved`,
-      bare.on === null && moved < 0.5 && !/insee|dep=/.test(new URL(page.url()).search),
-      `${bare.on}, ${moved} px, ${new URL(page.url()).search}`,
+      bare.on === null &&
+        moved < 0.5 &&
+        !asked(page.url()).has("insee") &&
+        !asked(page.url()).has("dep"),
+      `${bare.on}, ${moved} px, ${page.url()}`,
     );
     await page.goBack();
     await on("commune");
@@ -822,7 +832,11 @@ async function townToTown() {
     });
     await pressAt(page, next);
     await page
-      .waitForFunction((c) => location.search.includes(`insee=${c}`), next.c, { timeout: 5000 })
+      .waitForFunction(
+        (c) => (window.__go?.search() ?? location.search).includes(`insee=${c}`),
+        next.c,
+        { timeout: 5000 },
+      )
       .catch(() => wrong.push(`${next.nm}: not opened`));
     await page.waitForTimeout(400);
     await atRest(page);
@@ -1001,7 +1015,11 @@ async function cities() {
       }
       await pressAt(page, next);
       await page
-        .waitForFunction((c) => location.search.includes(`insee=${c}`), next.c, { timeout: 5000 })
+        .waitForFunction(
+          (c) => (window.__go?.search() ?? location.search).includes(`insee=${c}`),
+          next.c,
+          { timeout: 5000 },
+        )
         .catch(() => wrong.push(`${what}: ${next.nm} does not open`));
       await context.close();
     }
@@ -1078,7 +1096,7 @@ async function groundOpens() {
     await page.waitForFunction(() => window.__map?.loaded(), null, { timeout: 60000 });
     await atRest(page);
     let at = await neighbour(page, []);
-    const search = () => page.evaluate(() => location.search);
+    const search = () => page.evaluate(() => window.__go?.search() ?? location.search);
     if (device === "wide") {
       await page.mouse.dblclick(at.x, at.y);
       await page.waitForTimeout(900);
@@ -1152,7 +1170,11 @@ async function groundOpens() {
       else await page.locator(hook("map.aimed-open")).tap();
     }
     const opened = await page
-      .waitForFunction((c) => location.search.includes(`insee=${c}`), at.c, { timeout: 5000 })
+      .waitForFunction(
+        (c) => (window.__go?.search() ?? location.search).includes(`insee=${c}`),
+        at.c,
+        { timeout: 5000 },
+      )
       .then(() => true)
       .catch(() => false);
     if (!opened) wrong.push(`z${zoom}: ${at.nm} not opened, ${await search()}`);
@@ -1324,9 +1346,13 @@ async function camerasAlone() {
   if (device === "phone") await page.touchscreen.tap(p.x, p.y);
   else await page.mouse.click(p.x, p.y);
   await page
-    .waitForFunction((id) => new URLSearchParams(location.search).get("cam") === id, one.id, {
-      timeout: 5000,
-    })
+    .waitForFunction(
+      (id) => new URLSearchParams(window.__go?.search() ?? location.search).get("cam") === id,
+      one.id,
+      {
+        timeout: 5000,
+      },
+    )
     .catch(() => wrong.push("a click on a dot does not open its camera"));
   // The ways the map does not measure: from afar and close to, less those of a camera removed.
   const lanes = () =>
@@ -2033,7 +2059,7 @@ try {
         `${mode}: the breadcrumb's links say where they lead, at the map's place`,
         leads.length === 2 &&
           !/insee|dep/.test(leads[0]) &&
-          leads[1].includes(`dep=${DEP}`) &&
+          new RegExp(`^/departement/[a-z-]+-${DEP}\\b`).test(leads[1]) &&
           leads.every((l) => l.endsWith(hash)),
         JSON.stringify({ leads, hash }),
       );
@@ -2049,7 +2075,9 @@ try {
       const field = page.locator(hook("filters.operator"));
       await field.waitFor({ timeout: 10000 });
       await page.waitForTimeout(300);
-      const q = await page.evaluate(() => new URLSearchParams(window.location.search).get("op"));
+      const q = await page.evaluate(() =>
+        new URLSearchParams(window.__go?.search() ?? location.search).get("op"),
+      );
       await page.locator(hook("shell.home")).focus();
       const home = await page.locator(hook("shell.home")).getAttribute("href");
       const op = (href) => new URL(href, "http://x/").searchParams.get("op");
@@ -2189,7 +2217,7 @@ try {
         check(
           `${mode}: échap closes the search, the query gone`,
           (await page.locator(hook("search")).count()) === 0 &&
-            !(await page.evaluate(() => window.location.search)).includes("q="),
+            !(await page.evaluate(() => window.__go?.search() ?? location.search)).includes("q="),
         );
       } else {
         await page.locator(hook("search.row")).nth(1).tap();
@@ -2584,7 +2612,7 @@ try {
     // « carte » of the breadcrumb is the map, not the screen before.
     await press(page.locator(`${hook("shell.crumbs")} a`).first());
     await page.waitForTimeout(500);
-    const left = await page.evaluate(() => window.location.search);
+    const left = await page.evaluate(() => window.__go?.search() ?? location.search);
     check(
       "the breadcrumb's « carte » after a département: the map",
       (await current(page)) === null && !/insee|dep=/.test(left),

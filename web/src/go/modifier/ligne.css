@@ -86,6 +86,19 @@
 :where(.go) .go-modifier .ops.st button {
   min-height: 84px;
 }
+/* The board's six in whole rows: where « je ne sais pas » before them would leave the last one
+ * alone, it has a row of its own, as low as a finger allows. */
+:where(.go) .go-modifier .ops.st:has(> :first-child:nth-last-child(3n + 1)) {
+  grid-template-rows: auto;
+}
+:where(.go) .go-modifier .ops.st > :first-child:nth-last-child(3n + 1) {
+  grid-column: 1 / -1;
+}
+:where(.go) .go-modifier .ops.st > :first-child:nth-last-child(3n + 1) button {
+  flex-direction: row;
+  gap: 8px;
+  min-height: 44px;
+}
 :where(.go) .go-modifier .ops.two button {
   min-height: 40px;
   padding: 4px 10px;

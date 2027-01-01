@@ -51,6 +51,7 @@ answers:
     ptz: {"camera:type": panning}
     multi: {"camera:type": panorama}
     multidome: {"camera:type": dome}  # with dome_count's key, else nothing: multidome
+    lapi: {"surveillance:type": ALPR}  # in place of the add's `camera` (Key:surveillance:type)
   dome_count: camera:count  # a multi-dome's number of domes, a whole number (multidome)
   direction: camera:direction  # the bearing, a whole number 0-359
   height: {}  # no class sends anything (version 2)

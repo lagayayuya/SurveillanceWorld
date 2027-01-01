@@ -4,7 +4,11 @@ catalogue (catalogue/models.csv), written into rules/optics.yaml (`distributions
 Per type and generation: 10th, 50th and 90th percentiles of the horizontal resolution and
 of the horizontal field of view. A varifocal model counts over its range (five log-spaced
 settings, one fifth of a model each: how it is set on site is unknown). PTZ cameras fill
-their wide-angle field; their tele end is kept apart for the zoomed-reach outline. A cell
+their wide-angle field; their tele end is kept apart for the zoomed-reach outline. A panorama
+counts by one of its sensors, at its wide end: its pixels and its own angle, or, when the
+datasheet gives no angle for one sensor, the angle its published detection distance implies
+(IEC 62676-4: 25 pixels per metre); only the designs and settings of `calibration.models`
+enter, and the angle of all the sensors together is not here but in `openings`. A cell
 with fewer than `min_models` models falls back to the type over all generations; a type
 with fewer than that keeps its provisional market range (`provisional_kinds`).
 """
@@ -34,11 +38,22 @@ def generation_of(year: int, generations: dict[str, list]) -> str:
     raise ValueError(f"no generation for {year}")
 
 
+def wide_end_deg(row: dict) -> float:
+    """A model's widest horizontal angle: the datasheet's, else the one its detection distance
+    implies for its pixels."""
+    if row["hfov_max_deg"] != "":
+        return float(row["hfov_max_deg"])
+    ppm = optics.rules()["levels"]["detection"]
+    return optics.hfov_at_range(float(row["resolution_px"]), float(row["detect_m"]), ppm)
+
+
 def model_points(row: dict) -> tuple[float, list[tuple[float, float]], float | None]:
     """-> (resolution, [(filled hfov, weight)], tele hfov for PTZ or None)."""
     res = float(row["resolution_px"])
+    if row["kind"] == "panorama":
+        return res, [(wide_end_deg(row), 1.0)], None
     lo, hi = float(row["hfov_min_deg"]), float(row["hfov_max_deg"])
-    if row["kind"] in ("ptz", "panorama") or math.isclose(lo, hi):
+    if row["kind"] == "ptz" or math.isclose(lo, hi):
         tele = lo if row["kind"] == "ptz" else None
         return res, [(hi, 1.0)], tele
     settings = np.geomspace(lo, hi, VARIFOCAL_SETTINGS)
@@ -76,7 +91,17 @@ def summarise(rows: list[dict]) -> dict:
 
 
 def usable(row: dict) -> bool:
-    return all(row[c] != "" for c in ("resolution_px", "hfov_min_deg", "hfov_max_deg"))
+    if row["resolution_px"] == "":
+        return False
+    angle = row["hfov_min_deg"] != "" and row["hfov_max_deg"] != ""
+    return angle or (row["kind"] == "panorama" and row.get("detect_m", "") != "")
+
+
+def counts(row: dict, cal: dict) -> bool:
+    """Whether a model stands for the cameras of its kind on the map: `calibration.models`
+    names the designs and settings a kind is calibrated on (none named: every model)."""
+    only = cal.get("models", {}).get(row["kind"], {})
+    return all(row[c] in only[c] for c in ("design", "setting") if c in only)
 
 
 def distributions(rows: list[dict], cal: dict, provisional: dict) -> dict:
@@ -84,7 +109,7 @@ def distributions(rows: list[dict], cal: dict, provisional: dict) -> dict:
     need = cal["min_models"]
     out = {}
     for kind in sorted({r["kind"] for r in rows} | set(provisional)):
-        mine = [r for r in rows if r["kind"] == kind and usable(r)]
+        mine = [r for r in rows if r["kind"] == kind and usable(r) and counts(r, cal)]
         if len(mine) < need:
             p = provisional[kind]
             pooled = {
@@ -129,8 +154,9 @@ def render(dist: dict, today: date) -> str:
         f"{MARKER} from catalogue/models.csv on {today.isoformat()}; do not edit by hand ---\n"
         "# Per type and generation: models used, then [p10, p50, p90] of the horizontal\n"
         "# resolution (px) and of the horizontal field of view (deg; PTZ: wide end, tele end\n"
-        "# apart). `use: pooled` = too few models in the cell, the type's pooled values apply;\n"
-        "# `certainty: default` = estimated by default (calibration.default_generations).\n"
+        "# apart; panorama: one sensor's). `use: pooled` = too few models in the cell, the type's\n"
+        "# pooled values apply; `certainty: default` = estimated by default\n"
+        "# (calibration.default_generations).\n"
     )
     body = yaml.safe_dump(
         {"distributions": dist},
@@ -149,7 +175,9 @@ def run() -> dict:
     hand = text.split(MARKER)[0].rstrip() + "\n\n"
     rules = yaml.safe_load(hand)
     dist = distributions(load(), rules["calibration"], rules["provisional_kinds"])
-    RULES.write_text(hand + render(dist, date.today()))
+    # The same figures again: the same file, its date included (it enters the build's identity).
+    if dist != (yaml.safe_load(text) or {}).get("distributions"):
+        RULES.write_text(hand + render(dist, date.today()))
     optics.rules.cache_clear()
     optics.samples.cache_clear()
     return dist

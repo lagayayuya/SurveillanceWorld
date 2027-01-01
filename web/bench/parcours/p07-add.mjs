@@ -62,7 +62,9 @@ export async function add(me, what, written = null) {
   j.need(await me.lit(go("fiche.sent-total"), 30_000), `${what}: said, with its points`);
   const points = number(await me.text(go("fiche.sent-total")));
   j.ok(
-    await me.until(() => new URLSearchParams(location.search).get("cam")?.startsWith("c")),
+    await me.until(() =>
+      new URLSearchParams(window.__go?.search() ?? location.search).get("cam")?.startsWith("c"),
+    ),
     `${what}: the new camera's sheet opens`,
     me.page.url(),
   );
@@ -145,7 +147,9 @@ export default async function (j) {
   await me.healthy("on her account");
   await me.back(
     "from the account",
-    () => !new URLSearchParams(location.search).has("compte") && window.__map !== undefined,
+    () =>
+      !new URLSearchParams(window.__go?.search() ?? location.search).has("compte") &&
+      window.__map !== undefined,
   );
 
   j.step("another visitor looks");

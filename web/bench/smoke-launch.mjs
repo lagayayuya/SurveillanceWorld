@@ -224,7 +224,7 @@ const legal = (page) =>
         d?.querySelector('a[href^="mailto:"]') ||
           d?.textContent.includes("l'adresse de contact du site"),
       ),
-      search: location.search,
+      search: window.__go?.search() ?? location.search,
       doc: document.title,
       welcome: Boolean(document.querySelector("[data-go='accueil']")),
       sideways: document.documentElement.scrollWidth > innerWidth,
@@ -320,7 +320,7 @@ try {
     });
     await page.waitForTimeout(500);
     const left = await page.evaluate(() => ({
-      search: location.search,
+      search: window.__go?.search() ?? location.search,
       route: window.__go.current(),
     }));
     check(
@@ -511,7 +511,9 @@ try {
     );
     await axe(page, "conditions");
     await page.locator("[data-go='pages.link']", { hasText: "Sources et licences" }).click();
-    await page.waitForFunction(() => location.search.includes("page=sources"));
+    await page.waitForFunction(() =>
+      (window.__go?.search() ?? location.search).includes("page=sources"),
+    );
     await page.waitForSelector("[data-go='pages.credits'] li");
     const sources = await legal(page);
     const credits = await page.locator("[data-go='pages.credits'] li").count();
@@ -594,7 +596,9 @@ try {
     await page.waitForSelector("[data-go='pages']");
     const m = await legal(page);
     await page.locator("[data-go='pages.link']", { hasText: "Confidentialité" }).click();
-    await page.waitForFunction(() => location.search.includes("page=confidentialite"));
+    await page.waitForFunction(() =>
+      (window.__go?.search() ?? location.search).includes("page=confidentialite"),
+    );
     await page.waitForSelector("[data-go='pages.section']");
     const c = await legal(page);
     check(
@@ -639,7 +643,7 @@ try {
     console.log("missing:", said);
     await page.locator("[data-go='missing.map']").click();
     await page.waitForFunction(() => !document.querySelector("[data-go='missing']"));
-    const left = await page.evaluate(() => location.search);
+    const left = await page.evaluate(() => window.__go?.search() ?? location.search);
     check(
       "?page=inconnue: « Cette page n’existe pas. », « la carte → » back to the bare map",
       said === "Cette page n’existe pas." && left === "",

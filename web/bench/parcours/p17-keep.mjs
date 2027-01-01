@@ -41,7 +41,9 @@ async function add(me, what) {
   const name = await me.text(go("ajouter.name"));
   await me.press(go("ajouter.send"));
   me.j.need(
-    await me.until(() => new URLSearchParams(location.search).get("cam")?.startsWith("c")),
+    await me.until(() =>
+      new URLSearchParams(window.__go?.search() ?? location.search).get("cam")?.startsWith("c"),
+    ),
     `${what}: its sheet opens`,
     me.page.url(),
   );

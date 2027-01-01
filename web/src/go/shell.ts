@@ -16,6 +16,7 @@ import { type Mode, mode, onTheme } from "../theme";
 import { LOGO, nameParts } from "./brand.ts";
 import { fitCrumbs } from "./crumbfit.ts";
 import { elsewhere, type Handler, mount, View } from "./dc.ts";
+import { shareButton } from "./share.ts";
 import template from "./shell.html?raw";
 import "./shell.css";
 import type { HostKind } from "./views.ts";
@@ -38,6 +39,8 @@ export type ShellActions = {
   reload(): void;
   /** What waits to leave, from the « hors ligne » bar. */
   waiting(): void;
+  /** The one address of what is open (texte.ts), for « partager ». */
+  link(): string;
   estimate(i: number): void;
 };
 
@@ -315,6 +318,8 @@ export class Shell {
   private panelBody: HTMLElement;
   private panelFoot: HTMLElement;
   private crumbsNav: HTMLElement;
+  /** The breadcrumb's first name that may be cut: 1 after « carte » (crumbfit.ts). */
+  private crumbsFrom = 1;
   private open = new Map<HostKind, { host: Host; opener: Element | null }>();
   /** The screen just gone held the keyboard: the next one takes it (main.ts clears it when none
    * follows). */
@@ -370,6 +375,7 @@ export class Shell {
       "✕",
     );
     for (const b of [close, closeSheet]) b.addEventListener("click", () => this.onDismiss("panel"));
+    const share = shareButton(() => this.actions.link());
     const grab = el("div", "grab", { "aria-hidden": "true" });
     // The whole handle zone steps the sheet (the bar is 4 px high: not a target for a finger),
     // the ✕ apart.
@@ -386,7 +392,7 @@ export class Shell {
     this.panelBody = el("div", "go-body sheet-body", { "data-go": "shell.panel-body" });
     this.panelFoot = el("div", "go-foot", { "data-go": "shell.panel-foot", hidden: "" });
     this.panel.append(
-      el("div", "ph2 sheet-top", {}, this.crumbsNav, close),
+      el("div", "ph2 sheet-top", {}, this.crumbsNav, ...share, close),
       grabZone,
       this.panelBody,
       this.panelFoot,
@@ -398,9 +404,9 @@ export class Shell {
       const width = entry.contentRect.width;
       if (width === fitted) return;
       fitted = width;
-      requestAnimationFrame(() => fitCrumbs(this.crumbsNav));
+      requestAnimationFrame(() => fitCrumbs(this.crumbsNav, this.crumbsFrom));
     }).observe(this.crumbsNav);
-    void document.fonts?.ready.then(() => fitCrumbs(this.crumbsNav));
+    void document.fonts?.ready.then(() => fitCrumbs(this.crumbsNav, this.crumbsFrom));
     this.sheet = new BottomSheet(
       this.panel,
       () => {},
@@ -589,6 +595,8 @@ export class Shell {
   private crumbs(list: Crumb[], onPhone = true): void {
     if (onPhone && list.length) this.root.dataset.crumbs = "";
     else delete this.root.dataset.crumbs;
+    // « carte » is the way to the map alone.
+    this.crumbsFrom = list[0]?.to && !Object.keys(list[0].to).length ? 1 : 0;
     const nodes: Node[] = [];
     list.forEach((c, i) => {
       if (i) nodes.push(el("span", "", { "aria-hidden": "true" }, "›"));
@@ -606,7 +614,7 @@ export class Shell {
       } else nodes.push(el("b", "", { "aria-current": "page" }, el("span", "", {}, c.label)));
     });
     this.crumbsNav.replaceChildren(...nodes);
-    fitCrumbs(this.crumbsNav);
+    fitCrumbs(this.crumbsNav, this.crumbsFrom);
   }
 
   /** A page or a dialog over everything: what is behind it is inert (the map, the old

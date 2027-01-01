@@ -103,7 +103,7 @@ const tap = async (page, selector) => {
   else await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
 };
 const current = (page) => page.evaluate(() => window.__go.current());
-const search = (page) => page.evaluate(() => window.location.search);
+const search = (page) => page.evaluate(() => window.__go?.search() ?? location.search);
 const settle = (page, ms = 400) => page.waitForTimeout(ms);
 
 async function axe(page) {
@@ -337,7 +337,9 @@ try {
     if (device === "wide") {
       await page.evaluate(() => window.__map.jumpTo({ bearing: 40 }));
       await tap(page, hook("shell.account"));
-      await page.waitForFunction(() => location.search.includes("compte="));
+      await page.waitForFunction(() =>
+        (window.__go?.search() ?? location.search).includes("compte="),
+      );
       await page.goBack();
       await settle(page, 700);
       check("back from a page, the north is up", (await lying()) === "0/0", await lying());
@@ -467,7 +469,7 @@ try {
           bar: text("shell.filters"),
           count: document.querySelector("#fab-filters b")?.innerText ?? null,
           seen: document.querySelector("#fab-filters b")?.checkVisibility() ?? false,
-          kept: window.location.search,
+          kept: window.__go?.search() ?? location.search,
         };
       });
     const said = await told();
@@ -614,7 +616,7 @@ try {
     await settle(cam.page, 800);
     const closed = await cam.page.evaluate(() => ({
       route: window.__go.current(),
-      search: window.location.search,
+      search: window.__go?.search() ?? location.search,
       sheet: Boolean(document.querySelector("[data-go='fiche']")),
     }));
     check(

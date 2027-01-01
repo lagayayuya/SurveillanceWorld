@@ -147,7 +147,8 @@ async function deleteFlow(who, { osm, uuid, wrong, right, field, said }) {
   await page.locator(hook("reglages.delete-confirm")).click();
   // The account gone, the sign-in window says so (its line; nothing else would).
   await page.waitForFunction(
-    () => new URLSearchParams(location.search).get("compte") === "connexion",
+    () =>
+      new URLSearchParams(window.__go?.search() ?? location.search).get("compte") === "connexion",
     null,
     { timeout: 20000 },
   );

@@ -220,7 +220,47 @@ deploy changes nothing to it.
 Benches `smoke-horsligne.mjs` (a server really cut, mute for 20 s, deployed over, stopped, in
 browser profiles kept on the disk); tests `tests/offline-worker.test.ts`, `tests/test_deploy.py`.
 
+### 1.6 Addresses, written pages and sharing
+
+- **An address of its own** (`go/paths.ts`): a commune `/commune/villeurbanne-69266`, a département
+  `/departement/rhone-69`, a camera `/camera/<id>`, and `/projet`, `/vos-donnees`,
+  `/mentions-legales`, `/conditions`, `/sources`. The code decides; the name before it is put right in
+  the bar once it is read. Behind it the router reads the same parameters as ever (`url.ts` turns one
+  form into the other), so `?insee=`, `?dep=`, `?cam=`, `?page=` and `?projet` open the same screens,
+  alone or with the filters, which stay in the query. `sw/sw.js` answers these addresses with the kept
+  page when there is no network.
+- **What is served there** (`pipeline/lacarte_pages/`, run by each deploy after the site's build):
+  the map's page with the place's title, description, canonical address, picture and place in the site
+  (`application/ld+json`, data that no browser runs), and its text in `<main id="texte">`. A page per
+  département and per commune of five cameras or more; under that the map's page, whose canonical
+  address is the welcome's; a code of nothing, 404. `sitemap.xml` and `robots.txt` go with them. An
+  operator that reads as a person's name is written nowhere. The figures are the panels' own, the
+  streets those that most cameras film in the cautious estimate, the share's own.
+- **The text and the map** (`go/texte.ts`, `texte.css`, `public/carte-chargement.js`): the text is
+  read at once in place of « Chargement »; when the map is there it leaves the screen, and stays for
+  a screen reader as long as the address is its own. Without scripts it reads whole, with its links.
+- **A camera's page and picture** (`api/camera_page.py`, `/camera/<id>` and
+  `/camera/<id>/image.png`): written by the API from what the sheet says to a stranger; « ajoutée
+  par » only when she signs; the reach of the standard estimate, none where the sheet says none. Off
+  the map 410, unknown 404. No engine lists it. Two are worked on at a time, a few wait, the
+  others get 503 and « come back »; the pictures are kept in memory. That 503, and the server's
+  while the API starts again, hold the map's page all the same: its sheet asks again.
+- **« Partager »** (`go/share.ts`), at the left of ✕ on a camera, a commune and a département: the
+  phone's own menu, elsewhere the link copied and « lien copié ». The link is the canonical address:
+  no filter, no tab, no place of the map.
+
+Tests `test_pages.py`, `test_camera_page.py`, `go-paths.test.ts`, `loading.test.ts`; journey 24
+(`web/bench/parcours/p24-address.mjs`); the policy with these pages, `smoke-policy.mjs`.
+
 ## Deviations from the mockup (« Écarts à la maquette »)
+
+### Sharing pictures (boards 2.34, 2.35)
+
+| Board | Code | Reason |
+|---|---|---|
+| 2.34: a commune in part, two pills on it | the commune framed whole, without the pills | data that does not fit: an outline of any shape and size in one frame |
+| 2.34: every street in grey | the largest cities without their smallest unfilmed streets | data that does not fit: 60 KB a picture |
+| 2.35: the buildings round the camera | none | `draw.camera` reads the streets alone; the field's outline shows where walls stop it |
 
 ### All screens
 
@@ -238,7 +278,7 @@ browser profiles kept on the disk); tests `tests/offline-worker.test.ts`, `tests
 | Surveillance Go, the map's credit on one line, cut by the panel (G-Commune, 1440 px) | one line, never cut: where it does not fit, the sources, then the day, then the legal link go behind the « i » | the notices must be readable (ODbL, Licence Ouverte), and two or three lines cover the map |
 | Surveillance Go, the credit's « pages légales → » by its colour alone (.attr a) | underlined | a link in a line of text told by more than its colour (WCAG 1.4.1), as the history's |
 | Surveillance Go, the legend's box and the credit let the map through (`--veil`) | on the ground, opaque (`--bg`) | the hatching and the place names read through the classes' squares and words |
-| Surveillance Go, the breadcrumb of a panel whole (G-Commune-tel, G-Fiche-tel) | on a phone, too long for its line, it is cut from the middle, the longest step first, at a letter (`crumbfit.ts`), « carte » and the last step whole as long as they fit; each link 44 px to touch without taking the room | one line before the ✕; the panel's title says the place whole |
+| Surveillance Go, the breadcrumb of a panel whole (G-Commune-tel, G-Fiche-tel) | on a phone, too long for its line, it is cut from the middle, the longest step first, at a letter (`crumbfit.ts`), « carte » (the camera's sheet has none there, as its board: the département gives way with the others) and the last step whole as long as they fit; each link 44 px to touch without taking the room | one line before the ✕; the panel's title says the place whole |
 | No board between a phone and 1440 px | beside a panel, from 601 to 760 px wide, the folded legend stands over « + ajouter » and « me localiser », not beside them | the strip of map left is 217 px: one covered the other |
 | Surveillance Go, a tab's count at 0.7 opacity (« historique · 1 ») | 0.9 | at 0.7 it read at 3.3 to 4.2:1, under the 4.5:1 its size needs (WCAG 1.4.3) |
 | Surveillance Go, the panel 500 px wide (boards drawn at 1440 px) | `--panel-w`: 46 % of the window between 384 and 500 px; under 440 px the filters' seven shapes take two rows | at 768 px it left 268 px of map, the legend over « + ajouter » |

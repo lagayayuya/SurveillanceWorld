@@ -91,9 +91,10 @@ const crumbs = (person) =>
     .allTextContents()
     .then((all) => all.map((s) => s.trim()));
 
-/** The breadcrumb reads `wanted` (its steps after « carte »). */
+/** The breadcrumb reads `wanted` (its steps after « carte », which a phone's camera sheet leaves out,
+ * « partager » beside it: G-Fiche-tel). */
 async function trail(person, wanted, what) {
-  const expected = ["carte", ...wanted];
+  const expected = person.phone && wanted.at(-1) === "caméra" ? wanted : ["carte", ...wanted];
   await person.until(
     ([s, n]) => document.querySelectorAll(s).length === n,
     [`${go("shell.crumbs")} > :is(a, b)`, expected.length],
@@ -203,7 +204,7 @@ export default async function (j) {
   await climb("carte");
   j.ok(
     await me.until(() => {
-      const q = new URLSearchParams(location.search);
+      const q = new URLSearchParams(window.__go?.search() ?? location.search);
       return !q.has("dep") && !q.has("insee") && !q.has("cam");
     }),
     "the breadcrumb goes back to the map",
@@ -214,7 +215,7 @@ export default async function (j) {
 
   await me.back(
     "from the map",
-    ([code]) => new URLSearchParams(location.search).get("dep") === code,
+    ([code]) => new URLSearchParams(window.__go?.search() ?? location.search).get("dep") === code,
     [dep.code],
   );
   await outlined(me, dep.code, DEP, "after Back");

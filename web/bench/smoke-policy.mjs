@@ -3,6 +3,8 @@
 // local fake OpenStreetMap. Every screen is opened, and any violation fails, told by the page
 // (`securitypolicyviolation`) or by the console (a worker's). Chromium on a wide screen, WebKit
 // on a phone:
+//   - a commune, a département, a page of text and a camera at their addresses, their data
+//     blocks (application/ld+json) with them;
 //   - the registry's routes (window.__go.routes()), signed in and signed out; the legal pages,
 //     « + ajouter », « Modifier », the filters, the two modes; an old address of the register;
 //   - signing in with OpenStreetMap: there, back, the pseudonym's form;
@@ -175,6 +177,39 @@ async function screens() {
       await scene(`page ${p}`, page, () => open(page, `/?page=${p}`, MAP));
     await page.context().close();
   }
+}
+
+/** The written pages, as Caddy serves them: a place's says where it stands in the site in a block of
+ * data (application/ld+json) that no browser runs, so the policy lets it be. */
+async function written() {
+  const page = await person(null);
+  for (const [name, path, crumbs] of [
+    ["a commune's page", "/commune/92026", 3],
+    ["a département's page", "/departement/hauts-de-seine-92", 2],
+    ["« sources et licences »", "/sources", 2],
+    ["a camera's page", `/camera/${CAM.op.id}`, 0],
+  ])
+    await scene(`${name}, at its address`, page, async () => {
+      const answer = await page.goto(new URL(path, h.APP).href);
+      const served = await answer.text();
+      const data = /<script type="application\/ld\+json">([^<]*)<\/script>/.exec(served)?.[1];
+      const steps = data ? JSON.parse(data).itemListElement.length : 0;
+      const canonical = await page.evaluate(
+        () => document.querySelector("link[rel=canonical]")?.href,
+      );
+      await page.waitForFunction(() => window.__go?.current?.(), null, { timeout: 60_000 });
+      await drawn(page);
+      return {
+        ok:
+          answer.status() === 200 && steps === crumbs && !!canonical?.includes(path.split("/")[1]),
+        why: `${answer.status()}, ${steps} steps, ${canonical}`,
+      };
+    });
+  await scene("an address of no commune: 404, the site's words", page, async () => {
+    const answer = await page.goto(new URL("/commune/nulle-part", h.APP).href);
+    return { ok: answer.status() === 404, why: String(answer.status()) };
+  });
+  await page.context().close();
 }
 
 async function gestures() {
@@ -374,6 +409,7 @@ try {
   await team();
   await osm();
   await gestures();
+  await written();
   await screens();
 } catch (e) {
   check("the run", false, String(e?.stack ?? e));

@@ -122,7 +122,7 @@ export default async function (j) {
   await me.healthy("on the bare map, over the camera");
   await me.back(
     "from the bare map",
-    (code) => new URLSearchParams(location.search).get("insee") === code,
+    (code) => new URLSearchParams(window.__go?.search() ?? location.search).get("insee") === code,
     commune.insee,
   );
   await me.atRest();
@@ -144,7 +144,11 @@ export default async function (j) {
   await me.shot("ferme-ailleurs");
 
   const back = (what, name, value) =>
-    me.back(what, ([k, v]) => new URLSearchParams(location.search).get(k) === v, [name, value]);
+    me.back(
+      what,
+      ([k, v]) => new URLSearchParams(window.__go?.search() ?? location.search).get(k) === v,
+      [name, value],
+    );
   await back("from the bare map to the commune", "insee", commune.insee);
   await still(me, place, "Back gives the commune's place too", 12);
   await me.healthy("on the commune again");

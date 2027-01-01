@@ -67,6 +67,7 @@ from lacarte import buildings, direction, participation
 from lacarte.api import (
     areas,
     auth,
+    camera_page,
     changes,
     confirm,
     exports,
@@ -317,6 +318,9 @@ async def lifespan(_app: FastAPI):
         keep = retention.Job(retention_once, 60.0 * pace["check_minutes"],
                              float(pace["first_pass_s"]))  # fmt: skip
         keep.start()
+    # A camera's picture: the drawing's code and fonts, beside the first requests.
+    if os.environ.get("SITE_ROOT"):
+        threading.Thread(target=camera_page.warm, daemon=True, name="pictures").start()
     try:
         yield
     finally:
@@ -803,7 +807,7 @@ class Placement(BaseModel):
 
 # Kinds a shape answer may give (rules/questions.yaml shape.kinds): the direction preview
 # draws the field of the shape just answered.
-AimKind = Literal["dome", "fixed", "ptz", "panorama", "multidome"]
+AimKind = Literal["dome", "fixed", "ptz", "panorama", "multidome", "alpr"]
 
 
 class PreviewIn(Placement):
@@ -1073,7 +1077,7 @@ class ShapeIn(Common):
     refused (422)."""
 
     kind: Literal["shape"]
-    answer: Literal["dome", "bullet", "ptz", "multi", "multidome", "unknown"]
+    answer: Literal["dome", "bullet", "ptz", "multi", "multidome", "lapi", "unknown"]
     dome_count: int | None = None
 
     @model_validator(mode="after")
@@ -1178,7 +1182,7 @@ class ModifyPreviewIn(BaseModel):
     lon: float | None = None
     lat: float | None = None
     placement: Literal["facade", "free"] | None = None
-    shape: Literal["dome", "bullet", "ptz", "multi", "multidome"] | None = None
+    shape: Literal["dome", "bullet", "ptz", "multi", "multidome", "lapi"] | None = None
     direction: int | None = Field(default=None, ge=0, le=359)
     height: HeightClass | None = None
     tilt: TiltClass | None = None
@@ -4261,5 +4265,7 @@ tranche.install(sys.modules[__name__])
 areas.install(sys.modules[__name__])
 kept.install(sys.modules[__name__])
 exports.install(sys.modules[__name__])
+# A camera's page and its picture, for a link shown in a message.
+camera_page.install(sys.modules[__name__])
 # The team's access keys (migration 032).
 team_keys.install(sys.modules[__name__])

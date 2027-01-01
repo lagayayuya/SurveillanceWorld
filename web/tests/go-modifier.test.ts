@@ -61,6 +61,22 @@ test("« Multi-boules » with its number of domes: one piece", () => {
   assert.deepEqual(send(d), FROZEN.multidome);
 });
 
+test("LAPI, the boards' sixth shape: offered once the build names it, with a direction and a height", () => {
+  const q7 = { ...Q, shape_kinds: { ...Q.shape_kinds, lapi: "alpr" } };
+  const d = new Draft(cam(UNKNOWN), q7);
+  assert.deepEqual(d.choices("shape"), ["unknown", "bullet", "dome", "ptz", "multidome", "multi", "lapi"]);
+  assert.ok(!new Draft(cam(UNKNOWN), Q).choices("shape").includes("lapi"), "tiles made before questions@7");
+  d.set("shape", "lapi");
+  assert.equal(d.kindNow(), "alpr");
+  d.set("height", "ground");
+  assert.deepEqual(send(d), [
+    piece({ kind: "shape", answer: "lapi" }),
+    piece({ kind: "height", answer: "ground", aim_kind: "alpr" }),
+  ]);
+  // A camera read as a plate reader shows its shape pressed.
+  assert.equal(new Draft(cam({ ...UNKNOWN, k: "alpr", kc: 2 }), q7).ownChoice("shape"), "lapi");
+});
+
 test("who films: a class, a proposed name, a listed name", () => {
   const dome = cam({ ...UNKNOWN, k: "dome", kc: 2 });
   const a = new Draft(dome, Q);

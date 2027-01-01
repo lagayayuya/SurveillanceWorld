@@ -5,17 +5,18 @@
 /** A step cut to less says nothing. */
 const LEAST = 3;
 
-/** How many letters each name keeps, their « … » included, in `room` letters: the steps between the
- * first and the last give way, the longest first; the last one only when that is not enough. */
-export function keep(lengths: number[], room: number): number[] {
+/** How many letters each name keeps, their « … » included, in `room` letters: the steps before the
+ * last give way, the longest first; the last one only when that is not enough. `from`: the first
+ * that may, 1 when the breadcrumb starts by « carte », never cut. */
+export function keep(lengths: number[], room: number, from = 1): number[] {
   const kept = [...lengths];
   const last = kept.length - 1;
   let over = kept.reduce((sum, n) => sum + n, 0) - room;
   while (over > 0) {
-    let longest = 0;
-    for (let i = 1; i < last; i++)
-      if (kept[i] > LEAST && (!longest || kept[i] > kept[longest])) longest = i;
-    if (!longest) break;
+    let longest = -1;
+    for (let i = from; i < last; i++)
+      if (kept[i] > LEAST && (longest < 0 || kept[i] > kept[longest])) longest = i;
+    if (longest < 0) break;
     kept[longest]--;
     over--;
   }
@@ -23,8 +24,8 @@ export function keep(lengths: number[], room: number): number[] {
   return kept;
 }
 
-/** The names of `nav` cut to what its width holds. */
-export function fitCrumbs(nav: HTMLElement): void {
+/** The names of `nav` cut to what its width holds; `from`: keep's. */
+export function fitCrumbs(nav: HTMLElement, from: number): void {
   const steps = [...nav.children].filter(
     (e) => !e.hasAttribute("aria-hidden") && e.getClientRects().length,
   );
@@ -32,12 +33,12 @@ export function fitCrumbs(nav: HTMLElement): void {
   for (const n of names) n.style.width = "";
   const width = nav.clientWidth;
   if (names.length < 2 || !width) return;
-  // « carte » is never cut: a letter's width.
+  // Whole just above: a letter's width.
   const letter = names[0].getBoundingClientRect().width / (names[0].textContent ?? "").length;
   const gap = Number.parseFloat(getComputedStyle(nav).columnGap) || 0;
   const between = (steps.length - 1) * (letter + 2 * gap);
   const lengths = names.map((n) => (n.textContent ?? "").length);
-  keep(lengths, Math.floor((width - between) / letter)).forEach((n, i) => {
+  keep(lengths, Math.floor((width - between) / letter), from).forEach((n, i) => {
     // A hair more than its letters: rounded down, the box would lose the last one.
     if (n < lengths[i]) names[i].style.width = `${n * letter + 0.2}px`;
   });

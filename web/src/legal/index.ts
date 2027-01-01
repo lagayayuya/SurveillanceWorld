@@ -1,17 +1,20 @@
 // The legal pages: « Mentions légales », « Confidentialité et traceurs », « Conditions
 // d'utilisation et de contribution », « Sources et licences », each at its own address
-// (`?page=<slug>`, a link that opens it, indexable text). They are drawn as full pages by the
+// (/vos-donnees, /sources…: go/paths.ts; `?page=<slug>` opens it too). They are drawn as full pages by the
 // shell's `legal` route (go/pages/legal.ts); this module keeps what the other screens use: a
 // link to a page (the account's foot, the sign-up's acceptance), a paragraph's text with its
 // placeholders as the pages write them, and the opener every `?page=` link of the map's page
 // goes through (main.ts gives the router's). Their texts are fr.json's (`legal.*`, pages.ts says
 // which shows when), the contact address the deploy gives the build (contact.ts).
+
+import { inside, TEXTS } from "../go/paths.ts";
 import { t } from "../i18n";
 import { readParam } from "../url";
 import { isSlug, page, SLUGS, type Slug } from "./pages";
 
 /** A page's own address. */
-export const pageHref = (slug: Slug): string => `${window.location.pathname}?page=${slug}`;
+export const pageHref = (slug: Slug): string =>
+  Object.keys(TEXTS).find((path) => TEXTS[path][1] === slug) as string;
 
 /** What opens a page in place (main.ts: the router); without it, the link's own address. */
 let opener: ((slug: Slug) => void) | null = null;
@@ -60,7 +63,7 @@ export function pageAtStart(): Slug | null {
   return isSlug(p) ? p : null;
 }
 
-// Any link to a legal page (`/?page=<slug>`: the account's foot, a page's own links, the
+// Any link to a legal page (its address, or `/?page=<slug>`: the account's foot, a page's own links, the
 // register's « Signaler une erreur ») opens it in place, rather than loading the map's page again.
 document.addEventListener("click", (e) => {
   if (e.defaultPrevented || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey)
@@ -68,8 +71,9 @@ document.addEventListener("click", (e) => {
   const a = (e.target as Element | null)?.closest?.<HTMLAnchorElement>("a[href]");
   if (!a || a.target || a.hasAttribute("download") || !opener) return;
   const url = new URL(a.href, window.location.href);
-  const slug = url.searchParams.get("page");
-  if (url.origin !== window.location.origin || url.pathname !== "/" || !isSlug(slug)) return;
+  const { pathname, search } = inside(url);
+  const slug = new URLSearchParams(search).get("page");
+  if (url.origin !== window.location.origin || pathname !== "/" || !isSlug(slug)) return;
   e.preventDefault();
   opener(slug);
 });

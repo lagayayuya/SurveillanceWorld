@@ -21,8 +21,10 @@
 // Exits non-zero if a check failed.
 //   node bench/smoke-pose.mjs [--browser webkit|chromium] [--port N]
 // The gate runs it twice: WebKit on a phone, Chromium on a wide screen.
+
 import { spawn } from "node:child_process";
 import { chromium, devices, webkit } from "playwright";
+import { asked } from "./address.mjs";
 import { preview, requireTiles, WEB } from "./dist.mjs";
 import { launchOptions, pageErrors } from "./ui.mjs";
 
@@ -1146,8 +1148,8 @@ try {
       .catch(() => null);
     check(
       "thirty communes crossed by the mouse: not one tile read again, and a click opens its commune",
-      swept.crossed >= 30 && swept.read === 0 && /[?&]insee=/.test(page.url()),
-      JSON.stringify({ ...swept, url: page.url().split("?")[1] }),
+      swept.crossed >= 30 && swept.read === 0 && asked(page.url()).has("insee"),
+      JSON.stringify({ ...swept, url: page.url() }),
     );
     await context.close();
   }

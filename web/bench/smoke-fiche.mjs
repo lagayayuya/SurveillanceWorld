@@ -361,7 +361,9 @@ try {
     await settle(page);
     check(
       "2.2: the tab in the address",
-      (await page.evaluate(() => location.search)).includes("onglet=historique"),
+      (await page.evaluate(() => window.__go?.search() ?? location.search)).includes(
+        "onglet=historique",
+      ),
     );
     check("2.2: one row per entry", (await page.locator(hook("fiche.history-row")).count()) === 3);
     check(
@@ -393,7 +395,7 @@ try {
     check(
       "2.2: it opens the profile, and Back the sheet's history",
       (await page.evaluate(() => window.__go.current())) === "profil",
-      await page.evaluate(() => location.search),
+      await page.evaluate(() => window.__go?.search() ?? location.search),
     );
     await page.goBack();
     await page.waitForSelector(hook("fiche.history-row"));
@@ -426,7 +428,7 @@ try {
     check(
       "✕ closes the sheet",
       (await page.locator(hook("fiche")).count()) === 0 &&
-        !(await page.evaluate(() => location.search)).includes("cam="),
+        !(await page.evaluate(() => window.__go?.search() ?? location.search)).includes("cam="),
     );
     check("no page error", errors.length === 0, errors.slice(0, 2).join("; "));
     await context.close();
@@ -602,7 +604,7 @@ try {
     check(
       "« elle me concerne »: a message with its subject and the camera's link, the address to read, nothing sent",
       /^mailto:[^?]*\?subject=Demande de suppression d’une caméra&body=/.test(mail) &&
-        mail.includes(`?cam=${CAM}#18/48.89`) &&
+        mail.includes(`/camera/${CAM}#18/48.89`) &&
         /^si rien ne s’ouvre, écrivez à \S/.test(said ?? "") &&
         !posts.length &&
         at.join() === "fiche.delete-mail,true",
@@ -804,7 +806,7 @@ try {
       continue;
     }
     if (name === "signed out") {
-      const url = await page.evaluate(() => location.search);
+      const url = await page.evaluate(() => window.__go?.search() ?? location.search);
       check(
         "signed out, « fausse ou en double »: the sign-in first, nothing sent",
         url.includes("compte=connexion") && !posts.length,

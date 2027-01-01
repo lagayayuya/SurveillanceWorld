@@ -22,6 +22,8 @@ from lacarte.api import hidden
 @pytest.fixture
 def dsn(pg_loaded, pg_dsn):
     with psycopg.connect(pg_dsn, autocommit=True) as conn:
+        # What another file's tests said of its cameras would take them off the map as well.
+        conn.execute("TRUNCATE contributions CASCADE")
         conn.execute("DELETE FROM hidden_cameras")
     yield pg_dsn
     with psycopg.connect(pg_dsn, autocommit=True) as conn:

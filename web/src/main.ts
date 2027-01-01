@@ -49,10 +49,12 @@ import type { LegacyCtx, LegacyHooks } from "./go/legacy/hooks";
 import { scopeLegacy } from "./go/legacy/scope";
 import { attachLive } from "./go/livelayers";
 import { mountMissing } from "./go/pages/missing";
+import { inside, learn, outside, turn } from "./go/paths";
 import type { Params } from "./go/router";
 import { type Arrival, browserEnv, type Mounted, type RouteMatch, Router } from "./go/router";
 import { Shell } from "./go/shell";
 import { ALONE, leastField, watchStreetless } from "./go/streetless";
+import { follow, shareLink, textRead } from "./go/texte";
 import { boxFrom, onScreen } from "./go/turned";
 import { ROUTES, resolve, resolver, route } from "./go/views";
 import { onHandover, paintHandover, watchHandover } from "./handover";
@@ -122,6 +124,7 @@ import {
   isAside,
   mapAddress,
   onArrival,
+  putRight,
   readHash,
   readParam,
   resumed,
@@ -227,6 +230,13 @@ configureGoData({
   offline: offline.offline,
   fetch: offline.keptFetch,
   picture: offline.keptPicture,
+  // The address and the page's title say a place's name once it is read.
+  named: ({ departement, communes }) => {
+    learn(Object.entries(communes).map(([code, c]) => [code, c.name, c.cameras]));
+    if (departement) learn([[departement.code, departement.name]]);
+    putRight();
+    follow();
+  },
 });
 const archiveUrl = (name: string) =>
   name === "basemap" ? `${base}/basemap/basemap.pmtiles` : `${base}/tiles/${name}.pmtiles`;
@@ -306,7 +316,14 @@ steadyPinch(map);
 // Opened on the whole country: once that is drawn (go/france.ts).
 const far = watchFrance(map);
 watchStreetless(map);
-map.once("load", () => void far.then(endFirstLoad));
+map.once(
+  "load",
+  () =>
+    void far.then(() => {
+      endFirstLoad();
+      textRead();
+    }),
+);
 // The search's code beside the map at rest: what is typed as soon as its button is pressed is
 // typed in its field (the first letters were lost while it came).
 map.once("idle", () => void import("./go/recherche/recherche.ts").catch(() => {}));
@@ -530,8 +547,11 @@ const inSight = (): { zoom: number; center: [number, number] } => {
   const at = map.unproject([(p.left + w - p.right) / 2, (p.top + h - p.bottom) / 2]);
   return { zoom: map.getZoom(), center: [at.lng, at.lat] };
 };
+/** A link to a screen, as the browser's bar will show it. */
+const href = (change: Record<string, string | null>): string => turn(router.href(change), outside);
 const shell = new Shell(
   {
+    link: shareLink,
     home: () => void router.go({}),
     search: () => void router.go({ q: "" }),
     // From a page, the map first: it is what the filters, once closed, give back.
@@ -546,7 +566,7 @@ const shell = new Shell(
     },
     legal: () => void router.go({ page: "mentions-legales" }),
     go: (to) => void router.go(to),
-    href: (to) => router.href(to),
+    href,
     toggleMode,
     zoomIn: () => map.zoomIn(),
     zoomOut: () => map.zoomOut(),
@@ -605,6 +625,7 @@ watchHandover(map, () => watch.lacks("streets"));
 keepAround(map);
 shell.onDismiss = () => void router.close();
 router.onChange((m) => {
+  follow(true);
   panel.writeAddress();
   shell.update();
   if (m) shell.root.dataset.route = m.name;
@@ -663,7 +684,8 @@ onSession(() => forgetSync());
 // The welcome (go/accueil/) on a first visit; not over a return from OpenStreetMap or the
 // account's own address, whose sheet opens, nor over a screen's address (a legal page, a camera…), nor
 // without network, over what this device keeps.
-const screenAtStart = resolve(new URLSearchParams(window.location.search)) !== null;
+const screenAtStart =
+  resolve(new URLSearchParams(mapAddress().split("#")[0].split("?")[1] ?? "")) !== null;
 if (!landing && !screenAtStart && !registreAtStart && !offline.offline() && firstVisit())
   router.note({ accueil: "" });
 
@@ -1641,7 +1663,7 @@ async function mountRoute(m: RouteMatch, arrival: Arrival): Promise<Mounted | nu
     go: (change, opts) => router.go(change, opts),
     close: (parent) => router.close(parent),
     note: (change) => router.note(change),
-    href: (change) => router.href(change),
+    href,
     host,
     legend: (title) => shell.legend(title),
     freePadding,
@@ -1659,6 +1681,8 @@ async function mountRoute(m: RouteMatch, arrival: Arrival): Promise<Mounted | nu
     legacy,
   };
   const view = await mod.mount(host.el, m.params, ctx);
+  // A page of text is there: its text written with the page has been read.
+  if (def.host === "page") textRead();
   return {
     update: view.update ? (p) => view.update?.(p) : undefined,
     unmount: () => {
@@ -1676,6 +1700,7 @@ declare global {
     __go: {
       routes(): { name: string; example: string }[];
       current(): string | null;
+      search(): string;
       open(change: Record<string, string>): Promise<void>;
     };
   }
@@ -1686,6 +1711,7 @@ window.__go = {
   routes: () =>
     ROUTES.flatMap((r) => (r.example && r.load ? [{ name: r.name, example: r.example }] : [])),
   current: () => router.route?.name ?? null,
+  search: () => inside(window.location).search,
   open: (change) => router.go(change),
 };
 void (resumed() ? router.resume() : router.apply());

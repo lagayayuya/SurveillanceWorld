@@ -311,13 +311,19 @@ async function addJourney(page, k, frame, onEditor) {
   // 404 for the added camera there, so its sheet's content and the living layer's drawing of it
   // are proven by smoke-ajouter's mocked API, not here.)
   await page
-    .waitForFunction(() => /[?&]cam=c[0-9a-f]{12}/.test(location.search), null, { timeout: 20000 })
+    .waitForFunction(
+      () => /[?&]cam=c[0-9a-f]{12}/.test(window.__go?.search() ?? location.search),
+      null,
+      { timeout: 20000 },
+    )
     .catch(() => {});
   check(
     `${label}: the real API took the add (2xx), the new camera's sheet opens at ?cam=c…`,
     answers.length > 0 &&
       answers.every((st) => st >= 200 && st < 300) &&
-      /[?&]cam=c[0-9a-f]{12}/.test(await page.evaluate(() => location.search)) &&
+      /[?&]cam=c[0-9a-f]{12}/.test(
+        await page.evaluate(() => window.__go?.search() ?? location.search),
+      ) &&
       (await page.locator("[data-go='fiche']").count()) === 1,
     `statuses ${JSON.stringify(answers)}`,
   );

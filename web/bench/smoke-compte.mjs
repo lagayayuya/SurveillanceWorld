@@ -8,10 +8,12 @@
 // the dashboard refused (401) too; unreachable, a line and « réessayer ». axe-core, targets
 // 44 px on a phone, no page error. Exits non-zero if a check failed.
 //   node bench/smoke-compte.mjs [--browser webkit|chromium] [--port N] [--url http://…/]
+
 import { spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { chromium, devices, webkit } from "playwright";
+import { asked } from "./address.mjs";
 import { preview, requireTiles, WEB } from "./dist.mjs";
 import { launchOptions, pageErrors } from "./ui.mjs";
 
@@ -468,7 +470,7 @@ async function visit(path, opts = {}) {
 
 const hook = (name) => `[data-go='${name}']`;
 const current = (page) => page.evaluate(() => window.__go.current());
-const search = (page) => page.evaluate(() => window.location.search);
+const search = (page) => page.evaluate(() => window.__go?.search() ?? location.search);
 /** Another address: the map's tiles in first (WebKit says a fetch cancelled by the navigation
  * is an « access control » error). */
 const leaveFor = async (page, url) => {
@@ -1030,7 +1032,7 @@ try {
       near.asks > 0 &&
         near.rows.length > 0 &&
         near.rows.every((r) => /^\S.* \d+ m (TOUJOURS LÀ \?|À COMPLÉTER)$/.test(r.text)) &&
-        near.rows.every((r) => /[?&]cam=/.test(r.href)),
+        near.rows.every((r) => /\/camera\//.test(r.href)),
       JSON.stringify(near),
     );
     const lat = String(HERE.latitude);
@@ -1104,7 +1106,7 @@ try {
       "its three cameras: the one apart a link named with its name, the two a few metres apart one pin that counts them",
       v.pins.length === 1 &&
         v.pins[0].label === "Pie Vive, votre caméra" &&
-        /[?&]cam=n3/.test(v.pins[0].href) &&
+        /\/camera\/n3\b/.test(v.pins[0].href) &&
         v.pins[0].sticker &&
         v.groups.length === 1 &&
         v.groups[0].count === "2" &&
@@ -1113,7 +1115,7 @@ try {
     );
     check(
       "« ouvrir sur la carte → »: the commune shown",
-      /[?&]insee=92026/.test(v.map ?? ""),
+      /\/commune\/([a-z-]+-)?92026\b/.test(v.map ?? ""),
       v.map,
     );
     const order = await page.evaluate(() => ({
@@ -1155,7 +1157,7 @@ try {
       return {
         focus: box.contains(document.activeElement),
         rows: [...box.querySelectorAll("[data-go='compte.plan-list-row']")].map(
-          (a) => `${a.textContent.trim()}|${/[?&]cam=(\w+)/.exec(a.getAttribute("href"))?.[1]}`,
+          (a) => `${a.textContent.trim()}|${/\/camera\/(\w+)/.exec(a.getAttribute("href"))?.[1]}`,
         ),
         open: document.querySelector("[data-go='compte.plan-group']").getAttribute("aria-expanded"),
       };
@@ -1187,7 +1189,7 @@ try {
         JSON.stringify(v.pins.map((p) => p.cam).sort()) === JSON.stringify(["n4", "n5"]) &&
         v.pins.some((p) => p.label === "caméra sans nom, votre caméra") &&
         /^Vue 3D de Asnières-sur-Seine/.test(v.label) &&
-        /insee=92004/.test(v.map),
+        /\/commune\/([a-z-]+-)?92004\b/.test(v.map),
       `${v.name} ${v.said} ${JSON.stringify(v.pins)}`,
     );
     await press(page.locator(hook("compte.plan-prev")));
@@ -1337,7 +1339,7 @@ try {
     await settle(page, 600);
     check(
       "a pin opens its camera's sheet",
-      /[?&]cam=n3/.test(await search(page)),
+      /[?&]cam=n3\b/.test(await search(page)),
       await search(page),
     );
     check("no page error", errors.length === 0, errors.join(" | "));
@@ -2147,7 +2149,7 @@ try {
     const row = await leftAndBack(page.locator(hook("profil.camera")).nth(4));
     check(
       "a profile's tab come back to: the keyboard is on the row it was left on",
-      row[0].startsWith("profil.camera /?cam=") && row[1] === row[0],
+      row[0].startsWith("profil.camera /camera/") && row[1] === row[0],
       JSON.stringify(row),
     );
     const pin = await leftAndBack(page.locator(hook("compte.plan-pin")).first());
@@ -2586,7 +2588,7 @@ try {
     check(
       "Paris is one town on the plan as in the figures: one edge, two lines inside, three numbers",
       said[0] === "Paris" &&
-        /insee=75056/.test(said[1]) &&
+        /\/commune\/([a-z-]+-)?75056\b/.test(said[1]) &&
         said[2] === "1" &&
         said[3] === 0 &&
         paris.lines.in === 2 &&
@@ -2952,7 +2954,7 @@ try {
     const from = pin && (await does(stroke(...pin, -40, 30)));
     await goes(
       "approached, one finger from a pin moves the plan and opens nothing",
-      (g) => g && plans(g) && !/cam=/.test(page.url()),
+      (g) => g && plans(g) && !asked(page.url()).has("cam"),
       from,
     );
     // Around the plan the page scrolls as before.
@@ -3113,7 +3115,7 @@ try {
     const rows = async () =>
       page.evaluate(() =>
         [...document.querySelectorAll("[data-go='compte.plan-list-row']")].map((a) =>
-          Number(/cam=n(\d+)/.exec(a.getAttribute("href"))[1]),
+          Number(/\/camera\/n(\d+)/.exec(a.getAttribute("href"))[1]),
         ),
       );
     await box.dispatchEvent("click");
@@ -3472,7 +3474,7 @@ try {
         its.todo === 0 &&
         its.add === 0 &&
         its.zoom === 2 &&
-        /insee=92026/.test(its.map ?? "") &&
+        /\/commune\/([a-z-]+-)?92026\b/.test(its.map ?? "") &&
         its.days === 0 &&
         its.name === "Courbevoie" &&
         /Courbevoie.*ses caméras/.test(its.said ?? ""),
@@ -4115,9 +4117,13 @@ try {
       JSON.stringify({ said, saved: saved.length, name: file.suggestedFilename() }),
     );
     await press(page.locator(hook("reglages.signout")));
-    await page.waitForFunction(() => !new URLSearchParams(location.search).has("compte"), null, {
-      timeout: 10000,
-    });
+    await page.waitForFunction(
+      () => !new URLSearchParams(window.__go?.search() ?? location.search).has("compte"),
+      null,
+      {
+        timeout: 10000,
+      },
+    );
     check(
       "« se déconnecter »: DELETE /api/session, the page leaves",
       api.posted.at(-1) === "signout",

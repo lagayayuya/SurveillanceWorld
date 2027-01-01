@@ -322,7 +322,7 @@ async function light(browser) {
   const sheet = () =>
     page.evaluate(() => [
       window.__go.current(),
-      new URLSearchParams(location.search).get("cam"),
+      new URLSearchParams(window.__go?.search() ?? location.search).get("cam"),
       Boolean(document.querySelector("[data-go='shell.panel']")?.innerText.includes("Méduse")) ||
         Boolean(document.querySelector("[data-go='shell.panel']")?.innerText.includes("MÉDUSE")),
     ]);
@@ -722,7 +722,7 @@ async function noMap(browser) {
   await shows("a commune", /caméras? répertoriées?/i);
   check(
     "found by the search",
-    (await page.evaluate(() => location.search)).includes("insee=92026"),
+    (await page.evaluate(() => window.__go?.search() ?? location.search)).includes("insee=92026"),
   );
   await page.evaluate(() => window.__go.open({ dep: "92" }));
   await shows("a département", /communes/i);

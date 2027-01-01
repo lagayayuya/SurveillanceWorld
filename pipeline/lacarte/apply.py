@@ -65,7 +65,7 @@ CLASSED = ("height", "tilt")  # answers are classes of rules/questions.yaml
 # Answers a build applies; "Je ne sais pas" / "Je ne vois pas" are never exported.
 ANSWERS = {
     "verify": ("present", "not_found"),
-    "shape": ("dome", "bullet", "ptz", "multi", "multidome"),
+    "shape": ("dome", "bullet", "ptz", "multi", "multidome", "lapi"),
     "operator": ("public", "business", "household"),
 }
 D2_COLUMNS = (

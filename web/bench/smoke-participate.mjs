@@ -26,12 +26,14 @@
 // bench's accounts of tests/apiserver.py, web/bench/session.mjs; rev, an administrator, by
 // /revue's privileged entry, POST /api/review/session, once through /revue's own form).
 //   node bench/smoke-participate.mjs [--browser webkit|chromium] [--proxy auto|caddy|node]
+
 import { execFileSync, spawn } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import http from "node:http";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { chromium, devices, webkit } from "playwright";
+import { asked } from "./address.mjs";
 import { DIST, INDEX, preview, requireTiles, WEB } from "./dist.mjs";
 import { forward } from "./forward.mjs";
 import { BENCH_PASSWORD, COOKIE, entryOf, reauthOf, sessionOf } from "./session.mjs";
@@ -569,7 +571,7 @@ async function aimOnMap(page, from) {
 /** After « envoyer » (the name shown is the one that goes): the new camera's sheet open. */
 async function newSheet(page, { sheet = true } = {}) {
   await page.waitForFunction(
-    () => new URLSearchParams(location.search).get("cam")?.startsWith("c"),
+    () => new URLSearchParams(window.__go?.search() ?? location.search).get("cam")?.startsWith("c"),
     null,
     { timeout: 20000 },
   );
@@ -874,7 +876,7 @@ try {
     await page6.waitForSelector(hook("fiche.pending"), { timeout: 15000 });
     check(
       "add: the new camera's sheet opens on its id, its points and « annuler », its camera drawn at once on the map",
-      new URL(page6.url()).searchParams.get("cam") === full.camera &&
+      asked(page6.url()).get("cam") === full.camera &&
         (await hasHook(page6, "fiche.pending-undo")) &&
         (await liveShown(page6, [full.lon, full.lat])),
       page6.url(),
@@ -938,7 +940,7 @@ try {
       page6.locator(`${hook("ajouter.near-camera")}[data-camera='${ADD.nearCamera}']`),
     );
     await page6.waitForFunction(
-      (c) => new URLSearchParams(location.search).get("cam") === c,
+      (c) => new URLSearchParams(window.__go?.search() ?? location.search).get("cam") === c,
       ADD.nearCamera,
       { timeout: 15000 },
     );
@@ -961,9 +963,13 @@ try {
     await answerAdd(page6, "shape", "shape", "dome");
     await page6.keyboard.press("Escape");
     await tap(page6, page6.locator(hook("ajouter.abandon")));
-    await page6.waitForFunction(() => !location.search.includes("ajouter"), null, {
-      timeout: 10000,
-    });
+    await page6.waitForFunction(
+      () => !(window.__go?.search() ?? location.search).includes("ajouter"),
+      null,
+      {
+        timeout: 10000,
+      },
+    );
     await page6.waitForTimeout(1500);
     check(
       "add: abandoned after an answer, nothing sent nor queued",

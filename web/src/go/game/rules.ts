@@ -45,6 +45,8 @@ export type GameRules = {
     refused_alone: string[];
     first_names: string[];
     civilities: string[];
+    particles: string[];
+    particles_not_after: string[];
   };
 };
 

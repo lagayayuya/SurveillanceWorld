@@ -7,7 +7,7 @@
 // « Multi-boules » (multidome, DECISIONS 2026-10-23) is answered in the punk editor
 // (participate/modify.ts) with its number of domes; « Compléter » does not offer it.
 
-export const SHAPES = ["dome", "bullet", "ptz", "multi", "multidome"] as const;
+export const SHAPES = ["dome", "bullet", "ptz", "multi", "multidome", "lapi"] as const;
 export type Shape = (typeof SHAPES)[number];
 /** The shapes offered, in this order. */
 export const OFFERED: readonly Shape[] = ["dome", "bullet", "ptz"];
@@ -34,6 +34,11 @@ const DRAWINGS: Record<Shape, string> = {
     <rect x="29" y="11" width="6" height="7"/>
     <rect x="4" y="18" width="56" height="7" rx="2"/>
     <path d="M5 25 h16 a8 8 0 0 1 -16 0 z M20 25 h24 a12 12 0 0 1 -24 0 z M43 25 h16 a8 8 0 0 1 -16 0 z"/>`,
+  // A plate reader: the tube of the wall arm, its lamp beside the lens (two outlines).
+  lapi: `<rect x="3" y="14" width="6" height="32" rx="1.5"/>
+    <path d="M9 34 l13 -7 v7 l-13 7 z"/>
+    <rect x="20" y="17" width="38" height="12" rx="2"/>
+    <rect x="20" y="32" width="38" height="12" rx="2"/>`,
 };
 
 /** The drawing as an inline SVG element (decorative: the button carries the label). */

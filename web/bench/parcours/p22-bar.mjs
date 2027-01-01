@@ -103,11 +103,14 @@ async function phone(j, me) {
   const estimate = `${go("filters.estimate")} >> nth=1`;
   await me.press(estimate);
   j.ok(
-    await me.until(() => new URLSearchParams(location.search).has("est")),
+    await me.until(() => new URLSearchParams(window.__go?.search() ?? location.search).has("est")),
     "« prudent » chosen from there",
     me.page.url(),
   );
-  await me.back("Back gives the map", () => !new URLSearchParams(location.search).has("filtres"));
+  await me.back(
+    "Back gives the map",
+    () => !new URLSearchParams(window.__go?.search() ?? location.search).has("filtres"),
+  );
 
   j.step("« ⋯ »");
   await me.press(go("shell.menu"));
@@ -150,7 +153,9 @@ async function wide(j, me) {
   j.ok(await me.shows(go("shell.legend")), "the legend is on the map");
   await me.press("#fab-filters");
   j.need(
-    await me.until(() => new URLSearchParams(location.search).has("filtres")),
+    await me.until(() =>
+      new URLSearchParams(window.__go?.search() ?? location.search).has("filtres"),
+    ),
     "the filters are open",
     me.page.url(),
   );
@@ -162,7 +167,9 @@ async function wide(j, me) {
   await me.see(go("projet"));
   await me.press("#fab-filters");
   j.ok(
-    await me.until(() => new URLSearchParams(location.search).has("filtres")),
+    await me.until(() =>
+      new URLSearchParams(window.__go?.search() ?? location.search).has("filtres"),
+    ),
     "they open on the map",
     me.page.url(),
   );

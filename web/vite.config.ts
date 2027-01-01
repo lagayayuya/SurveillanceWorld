@@ -6,6 +6,7 @@ import { shipped } from "./scripts/index-keys.ts";
 import { licences } from "./scripts/licences.mjs";
 import { offlineShell } from "./scripts/offline-shell.mjs";
 import { tileNumbers } from "./scripts/tile-numbers.mjs";
+import { slug } from "./src/go/paths.ts";
 
 // Every string of the pages' <head> (title, share metadata) comes from the catalogue, as the
 // interface's do: %t:key% is replaced at build time, so that link previews, which run no
@@ -35,6 +36,17 @@ const print = (content: string | Buffer) =>
   createHash("sha256").update(content).digest("hex").slice(0, 8);
 const icon = (path: string) =>
   `${path}?v=${print(readFileSync(resolve(import.meta.dirname, "public", path.slice(1))))}`;
+// The départements' pages, linked from the welcome's text (index.html, <main>): their names from the
+// catalogue (« le Rhône », `lieu.dep.69`), their addresses by the site's one rule (src/go/paths.ts).
+const departements = () =>
+  Object.entries(catalogue)
+    .filter(([k]) => k.startsWith("lieu.dep."))
+    .map(([k, said]) => [k.slice("lieu.dep.".length), said.replace(/^(?:l’|(?:le|la|les) )/, "")])
+    .map(
+      ([code, name]) =>
+        `<li><a href="/departement/${slug(name)}-${code}">${escapeHtml(name)}</a></li>`,
+    )
+    .join("\n");
 const headStrings: Plugin = {
   name: "head-strings",
   transformIndexHtml: (html) => {
@@ -44,6 +56,7 @@ const headStrings: Plugin = {
     if (sited.includes("%site%")) throw new Error("head-strings: %site% outside <!-- site -->");
     const out = sited
       .replace(/%index%/g, INDEX ? "on" : "off")
+      .replace("%departements%", departements)
       .replace(/%t:([\w.]+)%/g, (_, key: string) => {
         const value = catalogue[key];
         if (value === undefined) throw new Error(`head-strings: no "${key}" in fr.json`);
@@ -109,6 +122,27 @@ const registreCatalogue: Plugin = {
   configurePreviewServer: (server) => {
     server.middlewares.use((req, _res, next) => {
       if (req.url && /^\/registre(\/|\?|$)/.test(req.url)) req.url = "/index.html";
+      next();
+    });
+  },
+};
+
+// The written pages (pipeline/lacarte_pages/), once they are in the folder previewed: answered by
+// their code as Caddy does (deploy/preview.caddy); any other address of the site's own has the map's
+// page, Vite's own fallback.
+const writtenPages: Plugin = {
+  name: "written-pages",
+  configurePreviewServer: (server) => {
+    const { root, build } = server.config;
+    server.middlewares.use((req, _res, next) => {
+      const [path, ...query] = (req.url ?? "").split("?");
+      const place = /^\/(commune|departement)\/(?:[^/]*-)?([\dAB]+)\/?$/.exec(path);
+      const page = place ? `/${place[1]}/${place[2]}.html` : `${path}.html`;
+      if (
+        /^\/[\w-]+(\/[\w-]+)?\.html$/.test(page) &&
+        existsSync(resolve(root, build.outDir, page.slice(1)))
+      )
+        req.url = [page, ...query].join("?");
       next();
     });
   },
@@ -195,6 +229,7 @@ export default defineConfig({
     manifest,
     licences(catalogue),
     registreCatalogue,
+    writtenPages,
     siteCatalogue,
     publicFiles,
     registreEntry,

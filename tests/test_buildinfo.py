@@ -30,6 +30,17 @@ def test_build_id_changes_with_any_input(tmp_path, monkeypatch):
     assert buildinfo.digest(a) != buildinfo.digest(b)
 
 
+def test_the_rule_of_persons_changes_the_build_id_not_the_cameras_names(tmp_path, monkeypatch):
+    """rules/names.yaml: what the map's files read of it (camerafilters.shown_operator)."""
+    _, d = _build(tmp_path, ["2026-09-28T20:15:02+00:00"])
+    names, before = buildinfo.jeu.names(), buildinfo.digest(d)
+    changes = [("creatures", {}, True), ("operator_persons", {"civilities": []}, False),
+               ("first_names", {"values": []}, False)]  # fmt: skip
+    for part, change, same in changes:
+        monkeypatch.setattr(buildinfo.jeu, "names", lambda p=part, c=change: {**names, p: c})
+        assert (buildinfo.digest(d) == before) is same, part
+
+
 def test_an_export_made_again_changes_the_build_id(tmp_path, monkeypatch):
     """The contributions' and the hidden cameras' files, of a region and of one built in parts:
     deploy/deploy.sh stops tiles made before such an export by that alone."""

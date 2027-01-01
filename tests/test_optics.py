@@ -220,3 +220,98 @@ def test_a_band_on_the_grid_survives_its_weld():
     assert shapely.get_precision(gridded) == pytest.approx(0.001)
     welded = optics.closed(gridded)
     assert welded.area == pytest.approx(quad.area, abs=0.01)
+
+
+# Every form but the panorama, as computed at 5ae69e8b, before the panorama counted by one of its
+# sensors (DECISIONS 2026-12-31): (opening in degrees, range_m, reach per level: certain,
+# probable, cautious).
+UNCHANGED = {
+    "dome": (103.3527, 180.000, {
+        "detection": (38.172, 55.67, 177.208),
+        "recognition": (7.634, 11.134, 35.442),
+        "identification": (3.817, 5.567, 17.721),
+    }),
+    "multidome": (360.0000, 180.000, {
+        "detection": (38.172, 55.67, 177.208),
+        "recognition": (7.634, 11.134, 35.442),
+        "identification": (3.817, 5.567, 17.721),
+    }),
+    "fixed": (104.8286, 154.905, {
+        "detection": (34.96, 54.905, 126.218),
+        "recognition": (6.992, 10.981, 25.244),
+        "identification": (3.496, 5.491, 12.622),
+    }),
+    "ptz": (82.3232, 180.000, {
+        "detection": (52.912, 89.286, 137.601),
+        "recognition": (10.582, 17.857, 27.52),
+        "identification": (5.291, 8.929, 13.76),
+    }),
+    "alpr": (72.2267, 180.000, {
+        "detection": (47.63, 133.143, 180),
+        "recognition": (9.526, 26.629, 150.425),
+        "identification": (4.763, 13.314, 75.212),
+    }),
+    "doorbell": (174.5272, 33.957, {
+        "detection": (8.956, 20.124, 33.957),
+        "recognition": (1.791, 4.025, 6.791),
+        "identification": (0.896, 2.012, 3.396),
+    }),
+    "unknown": (104.8286, 180.000, {
+        "detection": (38.172, 55.67, 154.905),
+        "recognition": (7.634, 11.134, 30.981),
+        "identification": (3.817, 5.567, 15.49),
+    }),
+}  # fmt: skip
+
+
+def reaches(kind: str) -> dict:
+    s, levels = optics.samples(kind), optics.rules()["levels"]
+    return {level: tuple(optics.reach_at_share(s, levels[level], t) for t in optics.thresholds())
+            for level in optics.DISPLAYED_LEVELS}  # fmt: skip
+
+
+@pytest.mark.parametrize("kind", list(UNCHANGED))
+def test_every_form_but_the_panorama_keeps_its_reaches(kind):
+    opening, range_m, by_level = UNCHANGED[kind]
+    assert optics.opening_deg(kind) == pytest.approx(opening, abs=1e-3)
+    assert optics.max_reach(kind) == pytest.approx(range_m, abs=1e-3)
+    for level, want in by_level.items():
+        assert reaches(kind)[level] == pytest.approx(want, abs=1e-3), level
+    assert optics.samples(kind).openings == ()
+
+
+def test_a_panorama_reaches_what_one_of_its_sensors_does():
+    """Frozen (DECISIONS 2026-12-31): 33.2 m in Standard and 46.1 in Prudent until version 4,
+    one sensor's pixels over the angle of all of them together."""
+    got = reaches("panorama")
+    assert got["detection"] == pytest.approx((41.680, 59.465, 82.042), abs=1e-3)
+    assert got["recognition"] == pytest.approx((8.336, 11.893, 16.408), abs=1e-3)
+    assert got["identification"] == pytest.approx((4.168, 5.946, 8.204), abs=1e-3)
+    assert optics.max_reach("panorama") == pytest.approx(82.042, abs=1e-3)
+    assert 50 < got["detection"][1] < 65  # Standard
+
+
+def test_a_panorama_s_field_keeps_its_shape():
+    """The sector of a panorama with a direction is all its sensors', not one lens's: the same
+    openings as at 5ae69e8b, for every level; without a direction, the full circle."""
+    assert optics.opening_deg("panorama") == pytest.approx(335.9403, abs=1e-4)
+    s = optics.samples("panorama")
+    assert sum(w for _, w in s.openings) == pytest.approx(1.0)
+    assert optics.fov_bounds("panorama")[1] < 120  # one lens
+    # Half the width of the sector each estimate draws: 130.65, 185 and 335.94 degrees.
+    for share, half in zip(optics.thresholds(), (65.325, 92.5, 167.97), strict=True):
+        for ppm in optics.rules()["levels"].values():
+            band = optics.coverage(30.0, s, ppm, share)
+            for side in (-1, 1):
+                for turn, inside in ((half - 1, True), (half + 1, False)):
+                    b = math.radians(30.0 + side * turn)
+                    at = Point(math.sin(b), math.cos(b))  # 1 m from the camera
+                    assert band.contains(at) == inside, (share, ppm, side, turn)
+    around = optics.coverage(None, s, 25, 0.5)
+    r = optics.reach_at_share(s, 25, 0.5)
+    assert around.area == pytest.approx(math.pi * r * r, rel=2e-3)
+
+
+def test_an_angle_read_back_from_a_reach():
+    assert optics.hfov_at_range(1920, 38.4, 25) == pytest.approx(90)
+    assert optics.level_range(2688, optics.hfov_at_range(2688, 63, 25), 25) == pytest.approx(63)

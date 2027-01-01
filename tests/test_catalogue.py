@@ -10,12 +10,18 @@ from lacarte import regions
 
 PATH = regions.ROOT / "catalogue" / "models.csv"
 COLUMNS = [
-    "manufacturer", "model", "kind", "market", "release_year", "release_year_source",
-    "resolution_px", "sensor", "focal_min_mm", "focal_max_mm", "hfov_min_deg", "hfov_max_deg",
-    "optical_zoom", "ir_range_m", "plate_reading", "analytics", "url_source", "url_archive",
-    "consulted", "visual_cues",
+    "manufacturer", "model", "kind", "design", "setting", "market", "release_year",
+    "release_year_source", "resolution_px", "sensor", "focal_min_mm", "focal_max_mm",
+    "hfov_min_deg", "hfov_max_deg", "opening_deg", "detect_m", "optical_zoom", "ir_range_m",
+    "plate_reading", "analytics", "url_source", "url_archive", "consulted", "visual_cues",
 ]  # fmt: skip
 KINDS = {"dome", "fixed", "ptz", "panorama", "alpr", "doorbell"}
+# What is sold as « panoramic » (panorama rows only): several sensors in one head, one fisheye
+# lens looking down, a corridor's two heads, a wall's one wide lens at eye level.
+DESIGNS = {"multi_sensor", "fisheye", "dual_head", "wall_wide"}
+# Where the maker says it may stand (panorama rows only; outdoor: said so, or sealed against
+# the weather); empty when the page could not be read.
+SETTINGS = {"outdoor", "indoor", ""}
 MARKETS = {"pro", "consumer"}
 # Where the release year comes from: the datasheet or a manufacturer announcement, else the
 # first archived copy of the manufacturer's page (an upper bound).
@@ -63,6 +69,25 @@ def test_row(row):
     assert row["url_source"].startswith("https://")
     assert row["url_archive"] == "" or row["url_archive"].startswith("https://web.archive.org/")
     assert re.fullmatch(r"\d{4}-\d{2}-\d{2}", row["consulted"])
+
+
+@pytest.mark.parametrize("row", rows(), ids=lambda r: f"{r['manufacturer']} {r['model']}")
+def test_a_panorama_says_one_sensor_s_angle_and_all_of_them_apart(row):
+    """`resolution_px`, `hfov_*_deg` and `detect_m` are one sensor's, as the datasheet gives
+    them (empty when it does not); `opening_deg` is what the whole camera covers. Mixed up, one
+    sensor's pixels over the angle of the four, a panorama saw 33 m (DECISIONS 2026-12-31)."""
+    if row["kind"] != "panorama":
+        assert {row[c] for c in ("design", "setting", "opening_deg", "detect_m")} == {""}
+        return
+    assert row["design"] in DESIGNS and row["setting"] in SETTINGS
+    opening, detect, hfov = (_num(row[c]) for c in ("opening_deg", "detect_m", "hfov_max_deg"))
+    assert opening is None or 0 < opening <= 360
+    assert detect is None or 5 <= detect <= 1000
+    if row["design"] == "multi_sensor":
+        assert opening is not None
+        # A sensor behind an ordinary lens, never a fisheye nor the sum of its neighbours.
+        assert hfov is None or hfov <= 120
+        assert hfov is None or hfov < opening
 
 
 def test_models_are_unique():

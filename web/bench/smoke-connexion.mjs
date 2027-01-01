@@ -113,7 +113,7 @@ async function visit(path, opts = {}) {
 
 const hook = (name) => `[data-go='${name}']`;
 const current = (page) => page.evaluate(() => window.__go.current());
-const search = (page) => page.evaluate(() => window.location.search);
+const search = (page) => page.evaluate(() => window.__go?.search() ?? location.search);
 const settle = (page, ms = 500) => page.waitForTimeout(ms);
 /** What is read, a hard space as a space. */
 const text = async (page, sel) =>

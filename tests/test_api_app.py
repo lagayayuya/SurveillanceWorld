@@ -615,9 +615,11 @@ def test_move_limit_is_the_rules_value():
 
 
 def test_no_route_carries_a_contribution_id_in_its_path():
-    """Caddy logs the URI of a failed proxied request: no uuid may be in it."""
+    """Caddy logs the URI of a failed proxied request: no uuid may be in it. A camera's page alone
+    has its public id in its address, which every link to it carries (lacarte.api.camera_page)."""
     paths = [getattr(r, "path", "") for r in api.app.routes]
-    assert paths and not [p for p in paths if "{" in p]
+    camera = ["/camera/{camera}", "/camera/{camera}/image.png"]
+    assert paths and [p for p in paths if "{" in p] == camera
 
 
 def test_facades_come_in_the_camera_s_plane_with_an_exact_enough_frame(client, near_wall, pg_dsn):

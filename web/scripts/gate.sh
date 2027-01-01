@@ -39,6 +39,9 @@ ONLY=("$@")
 LOCK_TOKEN="$(cd "$ROOT" && uv run --quiet python -m lacarte.lock acquire --pid $$ --what "make smoke $*")" ||
   exit
 export LACARTE_LOCK_TOKEN="$LOCK_TOKEN"
+# The browsers' own files in an empty home: Firefox does not start where macOS keeps the user's
+# from the shell that runs this.
+export CFFIXED_USER_HOME="${CFFIXED_USER_HOME:-$(mktemp -d)}"
 trap '(cd "$ROOT" && uv run --quiet python -m lacarte.lock release --token "$LOCK_TOKEN")' EXIT
 
 missing() {
@@ -112,7 +115,10 @@ build_web() {
   [ -f "$w/package.json" ] && [ -f "$w/index.html" ] || return 1
   link_public "$w"
   (cd "$w" && VITE_SITE_INDEX="$2" npm run --silent build -- --logLevel warn) || return 1
-  put_data "$w/dist"
+  put_data "$w/dist" || return 1
+  # A commune's page, a département's, the texts': as a deploy writes them (deploy/deploy.sh).
+  (cd "$ROOT" && uv run --quiet lacarte-pages ecrire --region ci --site https://surveillance.example \
+    --dist "$w/dist" --work "$GATE/$1/pages") || return 1
 }
 # The public site's build (no index), every step's but the register's.
 build_current() { build_web current off; }

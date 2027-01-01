@@ -1517,7 +1517,7 @@ try {
       const h = await page
         .evaluate(() => ({
           bands: JSON.stringify(window.__map.getFilter("bands")),
-          url: window.location.search,
+          url: window.__go?.search() ?? location.search,
           open: !document.querySelector("[data-go='shell.panel']").hidden,
         }))
         .catch(() => null);

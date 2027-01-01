@@ -118,6 +118,9 @@ class Echo(http.server.BaseHTTPRequestHandler):
     body it read)."""
 
     def do_GET(self):  # noqa: N802
+        if self.path.startswith("/camera/away"):  # an API gone: nothing answered (Caddy: 502)
+            self.close_connection = True
+            return
         got = dict(self.headers.items())
         if self.command == "POST":
             got["read"] = str(len(self.rfile.read(int(self.headers.get("Content-Length", 0)))))
@@ -261,6 +264,106 @@ def test_a_record_s_address_serves_its_entry_page_else_the_map_s(public_server, 
                  "/registre/", "/registre/entreprises"):  # fmt: skip
         status, _, body = authed(public_server + path, None)
         assert status == 200 and b"la-carte" in body, path
+
+
+def written_pages(web: Path, base: str) -> None:
+    """A release's written pages (lacarte-pages), two places and a text, small."""
+    from lacarte_pages import pages, shell
+
+    plain = (
+        "<html><head><title>la-carte</title></head>"
+        '<body><main id="texte" data-at="/"></main></body></html>'
+    )
+
+    def page(path, at, image=None):
+        return shell.page(plain, site=base, path=path, at=at, title=f"title of {at}",
+                          description="d", body="<h1>h</h1>", image=image)  # fmt: skip
+
+    (web / "index.html").write_text(page("/", "/"))
+    for folder in ("commune", "departement", "partage"):
+        (web / folder).mkdir()
+    image = ("/partage/0123.png", 1200, 630, "image/png", "words")
+    (web / "partage" / "0123.png").write_bytes(b"png")
+    place = page("/commune/villeurbanne-69266", "/commune/69266", image)
+    (web / "commune" / "69266.html").write_text(place)
+    (web / "commune" / "69001.none").touch()
+    (web / "departement" / "69.html").write_text(
+        page("/departement/rhone-69", "/departement/69", image)
+    )
+    (web / "sources.html").write_text(page("/sources", "/sources"))
+    (web / "robots.txt").write_text(pages.robots(base))
+    dated = ["/", "/departement/rhone-69", "/commune/villeurbanne-69266"]
+    (web / "sitemap.xml").write_text(pages.sitemap(base, dated, ["/sources"], "2026-10-15"))
+
+
+@needs_caddy
+def test_a_place_s_page_is_served_by_its_code_whatever_the_name(public_server, tmp_path):
+    """The code decides: its file for any name, the map's page for a commune that has none (its
+    mark), 404 for a code of nothing and for the files' own addresses."""
+    written_pages(tmp_path / "web", public_server)
+    for path, said in {
+        "/commune/villeurbanne-69266": b"title of /commune/69266",
+        "/commune/lyon-69266/": b"title of /commune/69266",
+        "/commune/69266?est=2": b"title of /commune/69266",
+        "/departement/rhone-69": b"title of /departement/69",
+        "/departement/69": b"title of /departement/69",
+        "/commune/affoux-69001": b"title of /<",
+        "/sources": b"title of /sources",
+    }.items():
+        status, headers, body = authed(public_server + path, None)
+        assert status == 200 and said in body, (path, status)
+        assert headers["Cache-Control"] == "no-cache" and "X-Robots-Tag" not in headers, path
+        assert headers["Content-Security-Policy"] == site.CSP
+    for path in ("/commune/00000", "/commune/69266.html", "/commune/69001.none", "/commune/",
+                 "/commune/69", "/departement/00", "/departement/69266", "/commune/villeurbanne",
+                 "/commune/69266/x", "/departement/69.html", "/projet"):  # fmt: skip
+        assert authed(public_server + path, None)[0] == 404, path
+
+
+@needs_caddy
+def test_a_camera_s_page_opens_the_map_while_the_api_is_away(public_server):
+    """Each deploy starts the API again, and the address of an open camera is /camera/<id>: read
+    again then, the map's page, with the error's status; nothing else changes its error."""
+    status, headers, body = authed(public_server + "/camera/away", None)
+    assert status == 502 and body == (b"<title>la-carte</title>example-brand")
+    assert headers["Cache-Control"] == "no-store" and "Server" not in headers
+    assert headers["Content-Security-Policy"] == site.CSP
+    status, headers, body = authed(public_server + "/camera/away/image.png", None)
+    assert (status, body) == (502, b"") and "Cache-Control" not in headers
+    status, _, body = authed(public_server + "/commune/nowhere", None)
+    assert (status, body) == (404, b"")
+
+
+@needs_caddy
+def test_a_camera_s_page_is_the_api_s_and_knows_nobody(public_server):
+    """/camera/<id> goes to the API, without the session nor the password's name."""
+    headers = {"Cookie": "session=abc", "X-Author": "x"}
+    status, _, body = authed(public_server + "/camera/n1", "reviewer", headers)
+    said = body.decode().lower()
+    assert status == 200 and '"via"' in said  # the API's echo
+    assert "session=abc" not in said and "authorization" not in said and "x-author" not in said
+
+
+@needs_caddy
+def test_the_check_reads_the_written_pages(public_server, tmp_path):
+    def check(**more):
+        return site.check(public_server, mode="public", resolve=lambda *_: ["unused"],
+                          pages=True, **more)  # fmt: skip
+
+    assert "/sitemap.xml: status 404, expected 200" in check()
+    written_pages(tmp_path / "web", public_server)
+    assert check() == []
+    (tmp_path / "web" / "partage" / "0123.png").unlink()
+    (tmp_path / "web" / "sources.html").write_text("<title>la-carte</title>")
+    assert check() == [
+        "/partage/0123.png: status 404, expected 200",
+        "/partage/0123.png: not a picture",
+        "/partage/0123.png: status 404, expected 200",
+        "/partage/0123.png: not a picture",
+        "/sources: canonical address is not /sources",
+    ]
+    # The tests' API answers everything alike: no page of a camera there.
+    assert "/camera/n1: canonical address is not /camera/n1" in check(camera="n1")
 
 
 def unfollowed(url: str, who: str | None = None) -> tuple[int, dict[str, str]]:
@@ -903,6 +1006,10 @@ def test_deploy_without_the_index_needs_builds_and_sends_none_of_the_register(tm
     assert r.returncode == 0 and "dry run: nothing changed" in r.stdout, r.stderr + log
     assert "lacarte-registre" not in log, log
     assert "npm --prefix web run build VITE_SITE_INDEX=off" in log
+    lines = log.splitlines()
+    written = next(i for i, x in enumerate(lines) if x.startswith("uv run lacarte-pages ecrire"))
+    assert lines.index("npm --prefix web run build VITE_SITE_INDEX=off") < written
+    assert written < next(i for i, x in enumerate(lines) if x.startswith("rsync"))
     assert not (export / "registre-recherche.tsv.gz").exists()
     assert (root / "web" / "dist" / "og.jpg").exists()
     assert not (root / "web" / "dist" / "data" / "registre").exists()
@@ -1254,6 +1361,7 @@ def site_env(*argv, env: dict, path: str | None = None) -> subprocess.CompletedP
     ({"PUBLISHER_IDENTITY": "x" * 201}, "PUBLISHER_IDENTITY is longer than 200"),
     ({"PREVIEW_HOST": "https://example.org"}, "PREVIEW_HOST is a bare host name"),
     ({"PREVIEW_HOST": "example.org\nSESSION_COOKIE=local"}, "PREVIEW_HOST is a bare host name"),
+    ({"DEPLOY_PATH": "/srv/x\nSESSION_COOKIE=local"}, "DEPLOY_PATH is an absolute path"),
 ])  # fmt: skip
 def test_the_site_settings_are_refused_when_unsafe(changes, message):
     """A newline would write a second setting; deploy.sh stops on them before anything is
@@ -1277,7 +1385,10 @@ def test_the_site_env_is_written_600_quoted_for_systemd_and_never_shown(tmp_path
     origin = "ALLOWED_ORIGIN=https://example.org\n"
     r = site_env("write", str(dest), env=env, path=path)
     assert (r.returncode, r.stdout) == (0, "site.env written (values not shown)\n"), r.stderr
-    assert dest.read_text() == origin + 'PUBLISHER_IDENTITY=""\nSITE_INDEX=off\n' and not r.stderr
+    # Where the served release is: a camera's page is that release's (lacarte.api.camera_page).
+    root = "SITE_ROOT=/srv/preview/current\n"
+    assert dest.read_text() == origin + 'PUBLISHER_IDENTITY=""\nSITE_INDEX=off\n' + root
+    assert not r.stderr
     assert stat.S_IMODE(dest.stat().st_mode) == 0o600
     env |= {"CONTRIBUTIONS_OPEN": "no", "PUBLISHER_IDENTITY": IDENTITY, "SITE_INDEX": "on"}
     r = site_env("write", str(dest), env=env, path=path)
@@ -1285,11 +1396,11 @@ def test_the_site_env_is_written_600_quoted_for_systemd_and_never_shown(tmp_path
     assert "CONTRIBUTIONS_OPEN is ignored" in r.stderr
     assert dest.read_text() == origin + (
         """PUBLISHER_IDENTITY="Jeanne d'Exemple \\"J.\\" \\$HOME \\`id\\` \\\\ 12 rue de l'Essai,"""
-        ' 75000 Ville"\nSITE_INDEX=on\n'
+        ' 75000 Ville"\nSITE_INDEX=on\n' + root
     )
     # The index: `on`, or `off` for anything else (a value written as is never reaches it).
     r = site_env("write", str(dest), env=env | {"SITE_INDEX": "yes\nX=1"}, path=path)
-    assert r.returncode == 0 and dest.read_text().endswith("\nSITE_INDEX=off\n"), r.stderr
+    assert r.returncode == 0 and "\nSITE_INDEX=off\n" in dest.read_text(), r.stderr
     assert IDENTITY not in argv.read_text() and "Jeanne" not in r.stdout + r.stderr
     # What a POSIX shell's double quotes give back is the identity, unchanged.
     value = dest.read_text().splitlines()[1].removeprefix("PUBLISHER_IDENTITY=")
@@ -1701,7 +1812,7 @@ def test_rollback_checks_the_site_as_the_release_it_serves_was_built():
     text = (ROOT / "deploy" / "rollback.sh").read_text()
     probe = "current/data/registre/index.json' ] && echo on || echo off"
     assert probe in text
-    assert text.index(probe) < text.index('SITE_INDEX="$INDEX" uv run python deploy/site.py check')
+    assert text.index(probe) < text.index('SITE_INDEX="$INDEX" SITE_PAGES=')
     assert text.count("deploy/site.py check") == 1
 
 
@@ -1714,6 +1825,26 @@ def test_rollback_swaps_the_tables_back_before_the_releases():
     assert "deploy/site.py check" in text and "lacarte.lock acquire" in text
     # Not twice: the tables kept back must be the release before's build.
     assert text.index("SELECT build_id FROM meta_prev") < text.index("db/rollback.sh '$DB_DSN'")
+    # The answers that API does not know, before it starts.
+    assert text.index("current.new") < text.index("answers_aside.sql")
+    assert text.index("answers_aside.sql") < text.index("systemctl restart preview-api")
+
+
+def test_the_deploy_draws_the_living_fields_again_and_puts_the_answers_back():
+    """In the release's folder: answers_back.sql before the build is settled, the fields after the
+    tables and before the API that serves them."""
+    text = (ROOT / "deploy" / "deploy.sh").read_text()
+    back = text.index("-f db/answers_back.sql")
+    assert text.index("db/migrate.sh '$DB_DSN'") < back < text.index("db/load.sh '$API/exports")
+    fields = text.index("-m lacarte.api.fields '$DB_DSN'")
+    assert text.index("db/settle.sh '$API/exports/$STAMP'") < fields
+    assert fields < text.index("systemctl restart preview-api")
+
+
+def test_the_deploy_asks_the_page_of_a_camera_nobody_took_off():
+    text = (ROOT / "deploy" / "deploy.sh").read_text()
+    line = next(x for x in text.splitlines() if x.startswith("CAMERA="))
+    assert "hidden_cameras" in line and "contributions" in line
 
 
 # --- deploy/collecte-bootstrap.sh: the collection's user, unit and timer, in a dry run ------

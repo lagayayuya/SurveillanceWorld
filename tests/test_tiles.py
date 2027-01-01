@@ -314,9 +314,9 @@ def test_position_check_flags_tiny_fields_and_cameras_inside_buildings():
     }  # fmt: skip
 
 
-def test_merged_intervals_at_z11_go_to_their_own_zooms():
-    # Streets one zoom earlier (2026-10-23): z11 is written apart (portions_low) and tiled at
-    # a coarser grid; the other merged zooms stay in portions.
+def test_merged_intervals_at_z11_and_z12_go_to_their_own_zooms():
+    # Streets one zoom earlier (2026-10-23), z12 lighter (2026-12-31): written apart
+    # (portions_low) and tiled at a coarser grid; the other merged zooms stay in portions.
     import json
 
     rows = [(0, 1, 1, ["n1:1"], LineString([(0, 0), (10, 0)])),
@@ -324,8 +324,8 @@ def test_merged_intervals_at_z11_go_to_their_own_zooms():
     portions = portions_frame(rows)
     fb, axis = np.zeros(2, dtype=np.int64), np.array([True, True])
     low = [json.loads(f) for f in tiles._merged_features(portions, fb, axis, tiles.LOW_ZOOMS)]
-    assert [f["tippecanoe"] for f in low] == [{"minzoom": 11, "maxzoom": 11}]
-    assert tiles.LOW_ZOOMS == (11,) and tiles.STREETS_MIN == 11
+    assert [f["tippecanoe"] for f in low] == [{"minzoom": z, "maxzoom": z} for z in (11, 12)]
+    assert tiles.LOW_ZOOMS == (11, 12) and tiles.STREETS_MIN == 11
 
 
 def test_streets_start_at_z11_and_the_communes_outlines_have_their_own_z7_archive(ci_pipeline):

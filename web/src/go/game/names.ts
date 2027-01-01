@@ -144,17 +144,22 @@ export function saysARefusedWord(text: string, rules: GameRules = RULES): boolea
 }
 
 /** An operator that reads as a private person (rules/names.yaml operator_persons): a civility
- * first, two words or more, all first names, or two people of one family (« X et first name
- * Family »). The site never shows it. */
+ * first, two words or more, all first names, a first name then a particle (« X de Family »), or
+ * two people of one family (« X et first name Family »). The site never shows it. */
 export function personOperator(name: string, rules: GameRules = RULES): boolean {
   const words = fold(normalised(name, rules))
     .split(" ")
     .filter((w) => w !== "");
   const first = firstOf(rules);
+  const { civilities, particles, particles_not_after } = rules.names;
   return (
     words.length > 1 &&
-    (rules.names.civilities.includes(words[0]) ||
+    (civilities.includes(words[0]) ||
       words.every((w) => first.has(w)) ||
+      (words.length > 2 &&
+        first.has(words[0]) &&
+        !particles_not_after.includes(words[0]) &&
+        particles.includes(words[1])) ||
       (words.length > 3 && words[1] === "et" && first.has(words[2])))
   );
 }

@@ -9,7 +9,7 @@
 // server), the outcome coming back as `?osm=write_*`; then the API's job sends each of her
 // accepted on-site contributions in her name, no gesture more (GET/POST /api/osm/sync).
 import { ApiError, call } from "../participate/api";
-import { writeParams } from "../url";
+import { mapAddress, writeParams } from "../url";
 import { parseReturn, type Return } from "./back";
 
 export type { Outcome, Return, Why } from "./back";
@@ -173,9 +173,9 @@ export function takeReturn(): Return {
 
 /** A camera's address: this page with `?cam=<id>` and the map where it is. */
 export function cameraAddress(id: string): string {
-  const q = new URLSearchParams(window.location.search);
-  q.set("cam", id);
-  return `${window.location.pathname}?${q.toString()}${window.location.hash}`;
+  const at = new URL(mapAddress(), window.location.origin);
+  at.searchParams.set("cam", id);
+  return `${at.pathname}${at.search}${at.hash}`;
 }
 
 /** GET /api/osm/signup: the pseudonym suggested and the name on OSM; null when the signup
